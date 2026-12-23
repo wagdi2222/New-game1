@@ -251,7 +251,8 @@
         players: result.players, noDamage: result.noDamage, bossType: result.bossType,
         stats: { deaths: st.deaths, hpLost: st.hpLost, wellDamaged: st.wellDamaged, camelsLost: st.camelsLost, camelsArrived: st.camelsArrived,
           skinsCollected: st.skinsCollected, skinsStolen: st.skinsStolen, combo: st.combo, towers: st.towers, boss: st.boss, falconUses: st.falconUses, kills: st.kills,
-          prisonersSaved: st.prisonersSaved, prisonersLost: st.prisonersLost, vipHit: st.vipHit, storms: st.storms },
+          prisonersSaved: st.prisonersSaved, prisonersLost: st.prisonersLost, vipHit: st.vipHit, storms: st.storms,
+          maxCombo: st.maxCombo, furies: st.furies, crates: st.crates, barrelBest: st.barrelBest },
       },
     }, true);
     O.inGame = false;

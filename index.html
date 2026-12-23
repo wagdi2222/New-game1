@@ -36,6 +36,37 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;overflow-y:auto;touch-action:pan-y;
   padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .overlay{position:fixed;inset:0;z-index:20;display:flex;background:rgba(6,10,20,.78);padding:16px;overflow-y:auto;touch-action:pan-y}
+/* ---------- motion: screens slide in, cards pop, the menu breathes ---------- */
+.screen:not([hidden]){animation:scrin .34s cubic-bezier(.2,.8,.3,1)}
+@keyframes scrin{from{opacity:0;transform:translateY(12px)}}
+.overlay:not([hidden]){animation:fadein .22s ease-out}
+.overlay:not([hidden])>.card{animation:cardin .42s cubic-bezier(.2,1.35,.4,1)}
+@keyframes fadein{from{opacity:0}}
+@keyframes cardin{from{opacity:0;transform:scale(.86) translateY(18px)}}
+#menu:not([hidden]) .menu-btns>*{animation:btnin .5s cubic-bezier(.2,1.2,.4,1) backwards}
+#menu .menu-btns>:nth-child(1){animation-delay:.05s}#menu .menu-btns>:nth-child(2){animation-delay:.1s}#menu .menu-btns>:nth-child(3){animation-delay:.15s}
+#menu .menu-btns>:nth-child(4){animation-delay:.2s}#menu .menu-btns>:nth-child(5){animation-delay:.25s}#menu .menu-btns>:nth-child(6){animation-delay:.3s}
+@keyframes btnin{from{opacity:0;transform:translateX(-26px) scale(.96)}}
+#menu-bg{animation:kenburns 38s ease-in-out infinite alternate}
+@keyframes kenburns{from{transform:scale(1.04) translate(0,0)}to{transform:scale(1.18) translate(-3%,2%)}}
+#menu-sand{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.logo canvas{animation:logofloat 5s ease-in-out infinite}
+@keyframes logofloat{0%,100%{transform:translateY(0);filter:drop-shadow(0 6px 10px rgba(0,0,0,.45)) drop-shadow(0 0 0 rgba(242,177,52,0))}50%{transform:translateY(-5px);filter:drop-shadow(0 10px 14px rgba(0,0,0,.4)) drop-shadow(0 0 14px rgba(242,177,52,.35))}}
+.btn{position:relative;overflow:hidden;transition:transform .12s,box-shadow .12s,filter .15s}
+@media (hover:hover){.btn:not([disabled]):hover{filter:brightness(1.08);transform:translateY(-1px)}}
+.btn:not(.ghost):not([disabled])::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-18deg);animation:shine 4.5s ease-in-out infinite;pointer-events:none}
+@keyframes shine{0%,72%{left:-60%}100%{left:130%}}
+.btn:active{transform:translateY(3px) scale(.985)}
+#toast.show{animation:toastin .32s cubic-bezier(.2,1.4,.4,1)}
+@keyframes toastin{from{transform:translateX(-50%) translateY(-10px) scale(.9)}}
+.result-stars .star.on{animation:starpop .5s cubic-bezier(.2,1.6,.4,1);filter:drop-shadow(0 0 10px rgba(242,177,52,.8))}
+@keyframes starpop{0%{transform:scale(.3) rotate(-30deg)}60%{transform:scale(1.35) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+#result .big-num{transition:transform .15s}
+#result .big-num.tick{transform:scale(1.08)}
+.confetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+#result h2{animation:titlein .6s cubic-bezier(.2,1.5,.4,1) backwards .1s}
+@keyframes titlein{from{opacity:0;transform:scale(.4)}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 #settings{z-index:21}
 #codebox{z-index:22}
 .overlay>.card{margin:auto}
@@ -354,6 +385,13 @@ kbd{direction:ltr;display:inline-block;background:rgba(0,0,0,.3);border:1px soli
 .chip.me{border-color:var(--gold)}
 .chip .nm{font-size:.72rem;color:var(--sand);max-width:64px;overflow:hidden;text-overflow:ellipsis}
 .chip.gone{opacity:.45}
+.chip{position:relative}
+.chip .fury{position:absolute;left:8px;right:8px;bottom:2px;height:3px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden}
+.chip .fury i{display:block;height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,#F2B134,#FF6B2C);transition:width .35s ease-out}
+.chip.fury-on{border-color:#FF8A3C;animation:furyglow .45s infinite alternate}
+.chip.fury-on .fury i{background:linear-gradient(90deg,#FFE27A,#FF6B2C,#FFE27A);background-size:200% 100%;animation:furyflow .6s linear infinite}
+@keyframes furyglow{from{box-shadow:0 0 0 0 rgba(255,138,60,.2)}to{box-shadow:0 0 14px 2px rgba(255,138,60,.65)}}
+@keyframes furyflow{to{background-position:-200% 0}}
 #on-join{flex:none;min-width:96px;white-space:nowrap}
 #netwarn{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);z-index:2;background:rgba(10,16,30,.88);border:1px solid rgba(242,177,52,.4);
   border-radius:99px;padding:5px 14px;font-weight:800;font-size:.85rem;white-space:nowrap;display:flex;align-items:center;gap:8px;pointer-events:none}
@@ -379,6 +417,7 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
 <!-- main menu -->
 <section id="menu" class="screen">
   <canvas id="menu-bg" width="208" height="208" aria-hidden="true"></canvas>
+  <canvas id="menu-sand" aria-hidden="true"></canvas>
   <div class="menu-wrap">
     <div class="logo">
       <canvas id="logo" aria-label="حُرّاس الواحة"></canvas>
@@ -483,6 +522,7 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
     <section><h3>الأرض</h3><div class="items" id="help-terrain"></div></section>
     <section><h3>عصابة العقارب</h3><div class="items" id="help-foes"></div><p style="margin-top:8px">المركبة التي تومض بالفيروزي تُسقط مكافأة عند إصابتها.</p></section>
     <section><h3>المكافآت</h3><div class="items" id="help-items"></div></section>
+    <section><h3>مفاجآت المعركة</h3><div class="items" id="help-extras"></div></section>
     <section><h3>الدراهم والسوق والنجوم</h3><p>تكسب دراهم من كل معركة، وتشتري بها من السوق درعاً أقوى ومدفعاً ومحركاً وصقوراً. وتنال في كل مرحلة حتى ثلاث نجوم: نجمة للفوز، ونجمة إن لم تخسر دبابة، ونجمة لإتقان المهمة (بئر سليم، أو قافلة كاملة، أو كل القِرَب).</p></section>
     <section><h3>التثبيت على أندرويد</h3><p>افتح اللعبة في Chrome، ثم من القائمة ⋮ اختر «تثبيت التطبيق». ستعمل بملء الشاشة وبدون إنترنت.</p></section>
   </div>
@@ -498,6 +538,9 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
     <div class="set-row"><label>الموسيقى<small>ألحان على المقامات العربية</small></label><button class="toggle" id="s-music" aria-label="الموسيقى"></button></div>
     <div class="set-row"><label>صوت المحرك</label><button class="toggle" id="s-engine" aria-label="صوت المحرك"></button></div>
     <div class="set-row"><label>الاهتزاز</label><button class="toggle" id="s-vibrate" aria-label="الاهتزاز"></button></div>
+    <div class="set-row"><label>اهتزاز الشاشة<small>عند الانفجارات والإصابات</small></label><button class="toggle" id="s-shake" aria-label="اهتزاز الشاشة"></button></div>
+    <div class="set-row"><label>المؤثرات المرئية<small>اختر «خفيفة» إن كان جوالك بطيئاً</small></label>
+      <div class="seg" id="s-fx"><button data-v="full">كاملة</button><button data-v="lite">خفيفة</button></div></div>
     <div class="set-row"><label>الأرقام</label>
       <div class="seg" id="s-digits"><button data-v="arabic">١٢٣</button><button data-v="latin">123</button></div></div>
     <div class="set-row"><label>التحريك</label>
@@ -678,6 +721,7 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
 <script src="js/share.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
+<script src="js/fx.js"></script>
 <script src="js/net.js"></script>
 <script src="js/online.js"></script>
 <script src="js/ui.js"></script>

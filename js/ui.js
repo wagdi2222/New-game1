@@ -18,7 +18,7 @@
     get(k, d) { try { const v = localStorage.getItem('waha.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('waha.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
   };
-  const settings = Object.assign({ difficulty: 'normal', sound: true, music: true, engine: true, vibrate: true, digits: 'arabic', pad: 'm', lefty: false, full: true, name: '', move: 'pad', tiltSens: 'mid', autofire: false }, store.get('settings', {}));
+  const settings = Object.assign({ difficulty: 'normal', sound: true, music: true, engine: true, vibrate: true, digits: 'arabic', pad: 'm', lefty: false, full: true, name: '', move: 'pad', tiltSens: 'mid', autofire: false, shake: true, fx: 'full' }, store.get('settings', {}));
   // A save from any version, or one brought from another phone, filled out with everything it lacks
   function fillSave(s) {
     s = Object.assign({ unlocked: 1, stars: {}, best: {}, dirhams: 0, falcons: 1, medals: {}, dailyBest: {}, xp: 0, gift: {}, skins: [], skin: '' }, s);
@@ -53,6 +53,10 @@
     event: onGameEvent,
   });
   const preview = new TB.Game({});
+  // Sparks, smoke, glows, shake and slow motion drawn at the screen's own resolution (js/fx.js)
+  const vfx = new TB.FX();
+  vfx.font = getComputedStyle(document.body).fontFamily;
+  vfx.fmt = t => fmt(t);
 
   // ---------- icons: vector drawings that stay sharp at any size (js/icons.js) ----------
   const fx = S.effects();
@@ -64,7 +68,8 @@
     pu: {}, region: {},
   };
   ICON.p1 = ICON.players[0]; ICON.p2 = ICON.players[1];
-  for (const k of ['shield', 'whirl', 'mason', 'hammer', 'falcon', 'dates', 'coffee', 'qirba', 'najda']) ICON.pu[k] = V(k);
+  for (const k of ['shield', 'whirl', 'mason', 'hammer', 'falcon', 'dates', 'coffee', 'qirba', 'najda', 'triple']) ICON.pu[k] = V(k);
+  ICON.barrel = V('barrel'); ICON.crate = V('crate'); ICON.fury = V('fury');
   for (const r of ['desert', 'oasis', 'mountains', 'coast', 'oldcity']) ICON.region[r] = V('region:' + r);
   ICON.bosses = { fort: ICON.boss, king: V('king'), catapult: V('catapult'), ship: V('ship'), chief: V('chief') };
   const BOSS_ORDER = ['king', 'fort', 'catapult', 'ship', 'chief'];
@@ -89,10 +94,12 @@
     coffee: ['دلّة القهوة', 'سرعة مضاعفة وإطلاق أسرع لعشر ثوانٍ'],
     qirba: ['قِربة الماء', 'ترمّم البئر، أو تروي الجمال، أو تشفي دباباتك'],
     najda: ['راية النجدة', 'تظهر حين يخرج رفيق من المعركة، وتعيده إليها'],
+    triple: ['الطلقة الثلاثية', 'ثلاث قذائف متجاورة مع كل إطلاقة لاثنتي عشرة ثانية'],
   };
   const TOAST = {
     shield: 'الدرع الدمشقي: أنت محمي!', whirl: 'زوبعة! العقارب تائهون', mason: 'البنّاء: سور حجري للبئر', hammer: 'مطرقة الحدّاد: مدفع أقوى',
     falcon: 'انطلق الصقر!', dates: 'تمر: حياة إضافية', coffee: 'دلّة القهوة: سرعة!', qirba: 'قِربة ماء: ترميم وشفاء', najda: 'راية النجدة: عاد الرفاق إلى المعركة!',
+    triple: 'الطلقة الثلاثية: ثلاث قذائف معاً!',
   };
 
   // ---------- screens ----------
@@ -416,8 +423,8 @@
   $('briefing').addEventListener('click', e => { if (e.target === $('briefing')) $('briefing').hidden = true; });
 
   // ---------- settings ----------
-  const SEGS = [['s-diff', 'difficulty'], ['s-pad', 'pad'], ['s-digits', 'digits'], ['s-move', 'move'], ['s-tiltsens', 'tiltSens']];
-  const TOGGLES = [['s-sound', 'sound'], ['s-music', 'music'], ['s-engine', 'engine'], ['s-vibrate', 'vibrate'], ['s-lefty', 'lefty'], ['s-full', 'full'], ['s-auto', 'autofire']];
+  const SEGS = [['s-diff', 'difficulty'], ['s-pad', 'pad'], ['s-digits', 'digits'], ['s-move', 'move'], ['s-tiltsens', 'tiltSens'], ['s-fx', 'fx']];
+  const TOGGLES = [['s-sound', 'sound'], ['s-music', 'music'], ['s-engine', 'engine'], ['s-vibrate', 'vibrate'], ['s-lefty', 'lefty'], ['s-full', 'full'], ['s-auto', 'autofire'], ['s-shake', 'shake']];
   function renderSettings() {
     for (const [id, key] of SEGS) for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.v === settings[key]));
     for (const [id, key] of TOGGLES) $(id).setAttribute('aria-pressed', String(!!settings[key]));
@@ -431,6 +438,8 @@
     document.documentElement.style.setProperty('--pad', pad + 'px');
     document.documentElement.style.setProperty('--fire', Math.round(pad * 0.72) + 'px');
     $('play').classList.toggle('lefty', settings.lefty);
+    vfx.shake = !!settings.shake;
+    vfx.lite = settings.fx === 'lite';
   }
   function openSettings() { renderSettings(); $('settings').hidden = false; }
   function closeSettings() {
@@ -520,6 +529,13 @@
     };
     for (const b of BOSS_ORDER) $('help-foes').append(item(ICON.bosses[b], C.BOSSES[b].name, BOSS_HELP[b]));
     for (const k of Object.keys(PU_INFO)) $('help-items').append(item(ICON.pu[k], PU_INFO[k][0], PU_INFO[k][1]));
+    const EXTRAS = [
+      [ICON.fury, 'سلسلة الضربات', 'دمّر الأعداء واحداً تلو الآخر خلال ثلاث ثوانٍ، فتتضاعف النقاط حتى أربعة أضعاف'],
+      [ICON.fury, 'الحميّة', 'كل إصابة تملأ شريطاً تحت دبابتك؛ إذا امتلأ اشتعل مدفعك ثماني ثوانٍ: أسرع، وأقوى، وقذائفه تخترق ثلاثة أعداء'],
+      [ICON.barrel, 'براميل الزيت', 'أصبها فتنفجر وتدمّر من حولها، وقد تشعل جاراتها. احذر: تؤذيك أنت أيضاً'],
+      [ICON.crate, 'الإمداد الجوي', 'طائرة تُسقط صندوقاً بمظلّة كل حين. سابق العقارب إليه: فيه دراهم أو حميّة أو مكافأة'],
+    ];
+    for (const [ic, t, d] of EXTRAS) $('help-extras').append(item(ic, t, d));
   }
 
   // ---------- souq ----------
@@ -625,6 +641,10 @@
     { id: 'loyal', name: 'الرفيق الوفي', desc: 'أعطِ رفيقاً عربة من عرباتك', icon: ICON.pu.najda, test: () => (save.stats.gave || 0) >= 1 },
     { id: 'duelist', name: 'بطل المبارزة', desc: 'افز بمبارزة مع أصدقائك', icon: V('duel'), test: c => c.r && c.r.duel && c.r.iWon },
     { id: 'bearer', name: 'حامل الراية', desc: 'اخطف ثلاث رايات', icon: V('flag'), test: () => (save.stats.flags || 0) >= 3 },
+    { id: 'chain', name: 'سلسلة النار', desc: 'حقّق سلسلة من خمس ضربات متتالية', icon: ICON.fury, test: c => c.r && c.r.stats.maxCombo >= 5 },
+    { id: 'fury', name: 'نار لا تنطفئ', desc: 'أشعل الحميّة عشر مرات', icon: ICON.fury, test: () => (save.stats.furies || 0) >= 10 },
+    { id: 'powder', name: 'برميل البارود', desc: 'دمّر مركبتين بانفجار برميل واحد', icon: ICON.barrel, test: c => c.r && c.r.stats.barrelBest >= 2 },
+    { id: 'supply', name: 'صيّاد الإمدادات', desc: 'التقط خمسة صناديق إمداد', icon: ICON.crate, test: () => (save.stats.crates || 0) >= 5 },
   ];
   function checkMedals(result) {
     const fresh = [];
@@ -701,6 +721,7 @@
     });
     game.remote = !!extra.remote;
     game.logCells = hosting();
+    vfx.mine = NET.active ? [myPid] : null;
     hideOverlays();
     paused = false;
     configureControls();
@@ -815,6 +836,8 @@
     save.stats.towers += r.stats.towers;
     save.stats.falcon += r.stats.falconUses;
     save.stats.bosses += r.stats.boss;
+    save.stats.furies = (save.stats.furies || 0) + (r.stats.furies || 0);
+    save.stats.crates = (save.stats.crates || 0) + (r.stats.crates || 0);
     if (r.won && r.bossType && r.stats.boss && !save.stats.bossTypes.includes(r.bossType)) save.stats.bossTypes.push(r.bossType);
     if (run.mode === 'daily' && !save.stats.daily.includes(r.stage.daily)) save.stats.daily.push(r.stage.daily);
   }
@@ -919,6 +942,9 @@
     const stars = [...document.querySelectorAll('#result .result-stars .star')];
     stars.forEach(s => s.classList.remove('on'));
     $('result').hidden = false;
+    for (const old of $('result').querySelectorAll('.confetti')) old.remove();
+    setTimeout(() => confetti($('result').querySelector('.card')), 180);
+    countUp($('r-score'), r.score, 900);
     for (let i = 0; i < r.stars; i++) { await wait(320); stars[i].classList.add('on'); TB.audio.play('coin'); }
   }
   // Experience from the battle, the rank bar, and a word when it brings a promotion
@@ -1052,11 +1078,13 @@
       const give = el('span', 'give', '+ عربة'), kills = el('span', 'kills');
       give.hidden = true;
       kills.hidden = !game.duel;
-      c.append(lives, hp, lvl, kills, give);
+      const fury = el('div', 'fury');
+      fury.append(el('i'));
+      c.append(lives, hp, lvl, kills, give, fury);
       if (game.duel === 'flag') c.style.borderColor = TEAM_COLORS[i & 1];
       c.onclick = () => rescue(i);
       box.append(c);
-      return { c, lives, hp, lvl, give, kills };
+      return { c, lives, hp, lvl, give, kills, fury };
     });
   }
   // ---------- helping teammates: giving a car, quick chat ----------
@@ -1116,6 +1144,11 @@
         [...chip.lvl.children].forEach((s, j) => s.classList.toggle('on', j < pl.level));
         chip.c.classList.toggle('gone', pl.lives <= 0 && !t);
         chip.c.classList.toggle('away', !!pl.away);
+      });
+      set('f' + i, Math.round(pl.fury || 0) + '/' + (pl.furyT > 0), () => {
+        chip.fury.firstChild.style.width = (pl.furyT > 0 ? 100 : Math.round(pl.fury || 0)) + '%';
+        chip.c.classList.toggle('fury-on', pl.furyT > 0);
+        chip.fury.hidden = !!game.duel || game.mission === 'tutorial';
       });
       const canHelp = giverFor(i) >= 0;
       if (chip.give.hidden === canHelp) { chip.give.hidden = !canHelp; chip.c.classList.toggle('rescue', canHelp); }
@@ -1211,7 +1244,20 @@
     const c = $('cv'), s = c.width / 224;
     cvx.imageSmoothingEnabled = false;
     cvx.drawImage(border, 0, 0, c.width, c.height);
+    const cam = vfx.camera();
+    cvx.save();
+    cvx.beginPath(); cvx.rect(8 * s, 8 * s, 208 * s, 208 * s); cvx.clip();
+    if (cam.dx || cam.dy || cam.zoom !== 1) { cvx.fillStyle = '#20160C'; cvx.fillRect(8 * s, 8 * s, 208 * s, 208 * s); }
+    cvx.translate((8 + cam.fx + cam.dx) * s, (8 + cam.fy + cam.dy) * s);
+    cvx.scale(cam.zoom, cam.zoom);
+    cvx.translate(-(8 + cam.fx) * s, -(8 + cam.fy) * s);
     cvx.drawImage(game.render(), 8 * s, 8 * s, 208 * s, 208 * s);
+    vfx.draw(cvx, 8 * s, 8 * s, s, game);
+    drawLabels(s);
+    cvx.restore();
+    vfx.overlay(cvx, s, game);
+  }
+  function drawLabels(s) {
     if (names) {
       cvx.font = '800 ' + Math.round(6 * s) + 'px ' + getComputedStyle(document.body).fontFamily;
       cvx.textAlign = 'center';
@@ -1250,16 +1296,19 @@
       cvx.globalAlpha = 0.25; cvx.fillStyle = '#F2B134'; cvx.fill(); cvx.globalAlpha = 1;
     }
     if (!game.popups.length) return;
-    cvx.font = '900 ' + Math.round(7.5 * s) + 'px ' + getComputedStyle(document.body).fontFamily;
+    // Points pop out with a little bounce and float up; big ones are bigger and golden
     cvx.textAlign = 'center';
     cvx.lineJoin = 'round';
-    cvx.lineWidth = Math.max(2, s * 1.4);
     cvx.strokeStyle = '#2A1800';
-    cvx.fillStyle = '#FFF3C4';
     for (const p of game.popups) {
-      cvx.globalAlpha = Math.max(0, 1 - p.t / 50);
-      const x = (8 + p.x) * s, y = (8 + p.y - p.t * 0.3) * s, text = fmt(p.text);
+      const k = p.t / 50, n = parseInt(String(p.text).replace(/[^0-9]/g, ''), 10) || 0, big = n >= 1000;
+      const pop = p.t < 5 ? 0.4 + 0.9 * (p.t / 5) : p.t < 10 ? 1.3 - 0.3 * ((p.t - 5) / 5) : 1;
+      cvx.globalAlpha = k > 0.6 ? Math.max(0, 1 - (k - 0.6) / 0.4) : 1;
+      cvx.font = '900 ' + Math.round((big ? 10 : n >= 500 ? 8.5 : 7.5) * s * pop) + 'px ' + vfx.font;
+      cvx.lineWidth = Math.max(2, s * 1.6);
+      const x = (8 + Math.max(14, Math.min(194, p.x))) * s, y = (8 + p.y - 3 - 16 * (1 - Math.pow(1 - k, 3))) * s, text = fmt(p.text);
       cvx.strokeText(text, x, y);
+      cvx.fillStyle = big ? '#FFC94A' : n >= 500 ? '#FFE27A' : '#FFF3C4';
       cvx.fillText(text, x, y);
     }
     cvx.globalAlpha = 1;
@@ -1630,6 +1679,62 @@
     }
   }
 
+  // ---------- the menu's drifting sand: motes on the wind and the odd glint of gold ----------
+  const sandCv = $('menu-sand'), sandCtx = sandCv.getContext('2d');
+  let motes = [];
+  function menuSand(dt) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
+    if (sandCv.width !== w || sandCv.height !== h) { sandCv.width = w; sandCv.height = h; motes = []; }
+    const n = Math.round(Math.min(70, (w * h) / (14000 * dpr * dpr)));
+    while (motes.length < n) motes.push({ x: Math.random() * w, y: Math.random() * h, v: 0.3 + Math.random() * 1.1, r: (0.6 + Math.random() * 1.8) * dpr, p: Math.random() * 6.3, gold: Math.random() < 0.12 });
+    const k = Math.min(3, dt / 16.7);
+    sandCtx.clearRect(0, 0, w, h);
+    for (const m of motes) {
+      m.x += m.v * k * dpr * 0.9; m.y += Math.sin(m.p += 0.02 * k) * 0.25 * dpr;
+      if (m.x > w + 10) { m.x = -10; m.y = Math.random() * h; }
+      const a = m.gold ? 0.35 + 0.35 * Math.sin(m.p * 3) : 0.22;
+      sandCtx.fillStyle = m.gold ? 'rgba(255,210,110,' + a.toFixed(2) + ')' : 'rgba(230,200,150,' + a + ')';
+      sandCtx.beginPath(); sandCtx.arc(m.x, m.y, m.r, 0, 6.283); sandCtx.fill();
+    }
+  }
+
+  // ---------- celebration: confetti over the victory card, numbers that count up ----------
+  function confetti(host) {
+    const c = el('canvas', 'confetti');
+    host.append(c);
+    const dpr = Math.min(2, window.devicePixelRatio || 1), w = c.width = Math.round(host.clientWidth * dpr), h = c.height = Math.round(host.clientHeight * dpr), g = c.getContext('2d');
+    const cols = ['#F2B134', '#FFE27A', '#3FB36A', '#4A9BE0', '#E0699C', '#FFFFFF', '#FF8A3C'];
+    const bits = Array.from({ length: 90 }, () => ({
+      x: w / 2 + (Math.random() - 0.5) * w * 0.3, y: h * 0.28, vx: (Math.random() - 0.5) * 14 * dpr, vy: (-4 - Math.random() * 10) * dpr,
+      r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 0.4, s: (4 + Math.random() * 5) * dpr, c: cols[Math.floor(Math.random() * cols.length)],
+    }));
+    let t0 = performance.now();
+    const step = now => {
+      const t = now - t0;
+      g.clearRect(0, 0, w, h);
+      for (const b of bits) {
+        b.vy += 0.35 * dpr; b.vx *= 0.985; b.vy *= 0.985; b.x += b.vx; b.y += b.vy; b.r += b.vr;
+        g.save(); g.translate(b.x, b.y); g.rotate(b.r); g.scale(1, Math.abs(Math.cos(b.r * 2)) * 0.8 + 0.2);
+        g.globalAlpha = Math.max(0, 1 - t / 2600);
+        g.fillStyle = b.c; g.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2);
+        g.restore();
+      }
+      if (t < 2600 && c.isConnected) requestAnimationFrame(step); else c.remove();
+    };
+    requestAnimationFrame(step);
+  }
+  function countUp(node, to, ms, prefix, suffix) {
+    const t0 = performance.now(), from = 0;
+    let lastTick = 0;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / ms), v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      node.textContent = (prefix || '') + fmt(v) + (suffix || '');
+      if (now - lastTick > 70 && k < 1) { lastTick = now; TB.audio.play('tick'); node.classList.add('tick'); setTimeout(() => node.classList.remove('tick'), 60); }
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   // ---------- main loop ----------
   let last = performance.now(), acc = 0;
   function frame(now) {
@@ -1637,12 +1742,13 @@
     const dt = Math.min(200, now - last);
     last = now;
     if (gamepads) pollGamepads();
+    if (screen === 'menu') menuSand(dt);
     if (screen !== 'play') return;
     if (game.remote) {
       // A guest only draws what the host sends, and sends back its stick and fire button
       if (guest()) NET.clientFrame(now, dirOf(0), fireOf(0), altOf(0));
     } else if (!paused) {
-      acc += dt;
+      acc += dt * vfx.timeScale();
       let n = 0;
       const local = NET.active ? 1 : game.nPlayers;
       while (acc >= STEP && n < 5) {
@@ -1655,6 +1761,7 @@
       if (hosting()) NET.hostFrame();
     } else acc = 0;
     tutorialTick();
+    if (!paused || guest()) vfx.update(dt, game);
     draw();
     updateHud();
     if (!tiltView.hidden) paintTilt();

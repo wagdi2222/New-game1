@@ -207,7 +207,29 @@
     storm: t => noise(t, 2.2, { freq: 500, to: 1600, filter: 'bandpass', q: 1.5, vol: 0.16 }),
     cage: t => { noise(t, 0.18, { freq: 1600, to: 500, vol: 0.2 }); tone(240, t, 0.12, { type: 'triangle', to: 150, vol: 0.08 }); },
     freed: t => [784, 988, 1319, 1568].forEach((f, i) => tone(f, t + i * 0.07, 0.09, { vol: 0.05, type: 'triangle' })),
+    // a boss rolls in: three heavy drum hits under a low horn
+    bossin: t => {
+      [0, 0.22, 0.44].forEach((d, i) => { tone(80 - i * 8, t + d, 0.35, { type: 'sine', to: 40, vol: 0.26 }); noise(t + d, 0.18, { freq: 500, to: 120, vol: 0.2 }); });
+      tone(146.8, t + 0.5, 1.1, { type: 'sawtooth', vol: 0.06 }); tone(155.6, t + 0.5, 1.1, { type: 'sawtooth', vol: 0.04 });
+    },
+    fury: t => {
+      noise(t, 0.6, { freq: 300, to: 4000, filter: 'bandpass', q: 2, vol: 0.22 });
+      [523, 659, 784, 1047].forEach((f, i) => tone(f, t + 0.1 + i * 0.05, 0.3, { type: 'sawtooth', vol: 0.035 }));
+    },
+    barrel: t => { noise(t, 1.1, { freq: 1800, to: 70, vol: 0.5 }); tone(90, t, 0.8, { type: 'sine', to: 28, vol: 0.28 }); noise(t + 0.08, 0.5, { freq: 5000, to: 800, filter: 'highpass', vol: 0.08 }); },
+    fuse: t => noise(t, 0.25, { freq: 6000, filter: 'highpass', vol: 0.06 }),
+    plane: t => { tone(62, t, 2.6, { type: 'sawtooth', vol: 0.05 }); noise(t, 2.6, { freq: 380, filter: 'bandpass', q: 4, vol: 0.12 }); },
+    chute: t => { noise(t, 0.2, { freq: 900, to: 2400, filter: 'bandpass', q: 2, vol: 0.14 }); },
+    crate: t => [659, 880, 1109, 1319, 1760].forEach((f, i) => tone(f, t + i * 0.06, 0.1, { vol: 0.05, type: 'triangle' })),
+    triple: t => [0, 0.06, 0.12].forEach(d => tone(900, t + d, 0.08, { to: 300, vol: 0.06 })),
+    slowmo: t => { tone(220, t, 1.1, { type: 'sine', to: 55, vol: 0.12 }); noise(t, 0.9, { freq: 1200, to: 150, vol: 0.12 }); },
   };
+  // the chain of hits climbs in pitch with every link
+  SFX.tick = t => tone(2400 + Math.random() * 300, t, 0.025, { vol: 0.018, type: 'square' });
+  for (let n = 2; n <= 6; n++) {
+    const base = [0, 0, 523, 587, 659, 784, 880][n];
+    SFX['combo' + n] = t => { tone(base, t, 0.09, { type: 'triangle', vol: 0.06 }); tone(base * 1.5, t + 0.07, 0.14, { type: 'triangle', vol: 0.06 }); if (n >= 4) tone(base * 2, t + 0.14, 0.18, { type: 'triangle', vol: 0.05 }); };
+  }
 
   function play(name) {
     if (!ctx || !sfxOn) return;

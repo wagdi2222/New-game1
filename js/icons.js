@@ -286,6 +286,29 @@
       lin('pole', [[0, '#F7D774'], [1, '#9C7A20']]) + lin('flag', [[0, '#3FB36A'], [1, '#14603A']], 0, 1));
     },
   };
+  const shell = (x, top) => `<path d="M${x - 6} 54V${top + 14}Q${x - 6} ${top + 4} ${x} ${top}Q${x + 6} ${top + 4} ${x + 6} ${top + 14}V54Z" fill="url(#brass)" ${O}/>` +
+    `<rect x="${x - 7.5}" y="48" width="15" height="9" rx="2" fill="url(#case)" ${O}/><path d="M${x - 3} ${top + 10}V44" stroke="#FFF2B8" stroke-width="2" stroke-linecap="round"/>`;
+  Object.assign(ICONS, {
+    triple: () => svg(shell(15, 16) + shell(49, 16) + shell(32, 6) +
+      `<g stroke="#FF9A3C" stroke-width="2.4" stroke-linecap="round"><path d="M4 10L8 14M60 10L56 14M32 0V2"/></g>`,
+    lin('brass', [[0, '#FBE59A'], [0.5, '#E2B848'], [1, '#9C7A20']]) + lin('case', [[0, '#B88A22'], [1, '#6E520E']], 0, 1)),
+    barrel: () => svg(
+      `<rect x="15" y="12" width="34" height="46" rx="6" fill="url(#bar)" ${O}/><ellipse cx="32" cy="13" rx="17" ry="5.5" fill="#E8705A" ${O}/><circle cx="38" cy="12.5" r="2.2" fill="#5A3A2A"/>` +
+      `<rect x="15" y="30" width="34" height="12" fill="#F2B134" ${O}/><path d="M15 25H49M15 47H49" stroke="${INK}" stroke-width="2.4"/>` +
+      `<path d="M32 31.5Q36 35 34.5 38Q37 37 36.5 34.5Q39 37.5 37 40Q35 42 32 42Q28.5 42 27.5 39Q26.8 36 29 34Q29 37 31 38Q29.5 34.5 32 31.5Z" fill="${INK}"/>` +
+      `<path d="M21 19V56" stroke="rgba(255,255,255,.35)" stroke-width="3" stroke-linecap="round"/>`,
+    lin('bar', [[0, '#E24A30'], [0.6, '#B8261A'], [1, '#7E140C']])),
+    crate: () => svg(
+      `<path d="M8 22Q8 4 32 4Q56 4 56 22Q50 18 44 22Q38 18 32 22Q26 18 20 22Q14 18 8 22Z" fill="url(#chute)" ${O}/>` +
+      `<path d="M20 21Q22 9 32 4.5M44 21Q42 9 32 4.5" stroke="${INK}" stroke-width="1.6" fill="none"/><path d="M9 22L21 34M55 22L43 34M32 22V34" stroke="${INK}" stroke-width="1.4"/>` +
+      `<rect x="17" y="33" width="30" height="26" rx="2" fill="url(#wood)" ${O}/><path d="M17 42H47M17 51H47" stroke="#6E4322" stroke-width="1.6"/>` +
+      `<circle cx="32" cy="46" r="7" fill="#1F8A55" stroke="${INK}" stroke-width="1.8"/><path d="M30 41.5H34V44H36.5V48H34V50.5H30V48H27.5V44H30Z" fill="#fff"/>`,
+    lin('chute', [[0, '#F6F2E8'], [0.5, '#E8763A'], [1, '#F6F2E8']]) + lin('wood', [[0, '#C68B57'], [1, '#8A5A2E']], 0, 1)),
+    fury: () => svg(
+      `<path d="M32 4Q40 16 44 22Q48 14 46 8Q58 20 56 38Q54 56 32 60Q10 56 8 38Q7 26 16 16Q16 26 22 30Q20 16 32 4Z" fill="url(#fl)" ${O}/>` +
+      `<path d="M32 26Q38 34 40 40Q42 50 32 54Q22 50 24 40Q26 34 30 30Q30 38 34 40Q34 32 32 26Z" fill="#FFE27A"/>`,
+    lin('fl', [[0, '#FFD25A'], [0.5, '#FF8A2C'], [1, '#C8281A']], 0, 1)),
+  });
   ICONS.qirba = ICONS.skin;
 
   // ---------- regions: small round windows onto each landscape ----------

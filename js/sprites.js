@@ -720,10 +720,100 @@
         for (let x = 5; x <= end; x++) px(x, y, y <= 3 ? '#3FB36A' : y >= 8 ? '#14603A' : '#1F8A55');
       }
       for (const [x, y] of [[9, 3], [9, 4], [9, 6], [9, 7], [7, 5], [8, 5], [10, 5], [11, 5], [8, 4], [10, 4], [8, 6], [10, 6], [9, 5]]) px(x, y, '#FFFFFF');
+    } else if (type === 'triple') {
+      // three brass shells side by side, the middle one tallest
+      for (const [cx, top] of [[3, 5], [7, 2], [11, 5]]) {
+        px(cx, top, '#FFF2B8'); px(cx + 1, top, '#F2CF5A');
+        for (let y = top + 1; y <= 13; y++) {
+          const band = y === 12 || y === 13;
+          px(cx - 1, y, band ? '#7A5A14' : y === top + 1 ? '#F2CF5A' : '#E2B848');
+          px(cx, y, band ? '#9C7A20' : '#F6DA7A');
+          px(cx + 1, y, band ? '#7A5A14' : '#B88A22');
+          px(cx + 2, y, band ? '#5E4410' : '#9C7A20');
+        }
+      }
+      for (const [x, y] of [[1, 2], [14, 2], [1, 9], [14, 10]]) px(x, y, '#FF9A3C');
     } else if (type === 'qirba') {
       g = fromStrings(SKIN, { b: '#8B5A2B', l: '#B07A45', d: '#5E3A1A', y: '#E0B040', k: '#3A2A1A', w: '#4FC3F7' });
     }
     return toCanvas(outline(g, '#1A1208'));
+  }
+
+  // ---------- oil barrels, supply crates and the cargo plane ----------
+  const BARREL = [
+    '..kkkkkk..',
+    '.kLLLLLLk.',
+    'kLLdLLLLLk',
+    'kRLLLLLLRk',
+    'kRRRRRRRRk',
+    'krllrrrrRk',
+    'kyybyybyyk',
+    'kybyybyybk',
+    'krllrrrrRk',
+    'kRRRRRRRRk',
+    'krlrrrrrRk',
+    '.kkkkkkkk.',
+  ];
+  function barrelCanvas(hot) {
+    const map = hot ? { k: '#3A1408', L: '#FFE0B0', d: '#8E3A1A', R: '#E0502E', r: '#FF8A3C', l: '#FFD0A0', y: '#FFF2B8', b: '#8E3A1A' }
+      : { k: '#1A1208', L: '#E8705A', d: '#4A2A1A', R: '#8E1E12', r: '#C8281A', l: '#E85A3A', y: '#F2B134', b: '#2A1E14' };
+    return toCanvas(fromStrings(BARREL, map));
+  }
+  function crateCanvas(blink) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 16;
+    const g = c.getContext('2d');
+    g.fillStyle = '#1A1208'; g.fillRect(1, 2, 14, 13);
+    g.fillStyle = blink ? '#E2C9A0' : '#A86B3C'; g.fillRect(2, 3, 12, 11);
+    g.fillStyle = blink ? '#F6E7C4' : '#C68B57';
+    for (const y of [3, 7, 11]) g.fillRect(2, y, 12, 2);
+    g.fillStyle = '#6E4322';
+    for (const y of [6, 10]) g.fillRect(2, y, 12, 1);
+    g.fillStyle = '#8C949F';
+    for (const [x, y] of [[2, 3], [12, 3], [2, 12], [12, 12]]) g.fillRect(x, y, 2, 2);
+    g.fillStyle = '#1A1208'; g.fillRect(5, 5, 6, 6);
+    g.fillStyle = '#1F8A55'; g.fillRect(6, 6, 4, 4);
+    g.fillStyle = '#FFFFFF'; g.fillRect(7, 6, 2, 4); g.fillRect(6, 7, 4, 2);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(2, 3, 12, 1);
+    return c;
+  }
+  function chuteCanvas() {
+    const c = document.createElement('canvas');
+    c.width = 20; c.height = 14;
+    const g = c.getContext('2d');
+    for (let x = 0; x < 20; x++) {
+      const d = Math.abs(x - 9.5) / 10, top = Math.round(1 + d * d * 6);
+      g.fillStyle = '#1A1208'; g.fillRect(x, top, 1, 1);
+      g.fillStyle = Math.floor(x / 4) % 2 ? '#E8763A' : '#F6F2E8';
+      g.fillRect(x, top + 1, 1, 6 - Math.round(d * 2));
+    }
+    g.fillStyle = '#1A1208';
+    for (let x = 0; x < 20; x += 4) g.fillRect(x, 7, 1, 1);
+    g.fillStyle = 'rgba(40,30,20,0.8)';
+    for (let i = 0; i < 6; i++) { g.fillRect(Math.round(1 + i * 0.9), 8 + i, 1, 1); g.fillRect(Math.round(18 - i * 0.9), 8 + i, 1, 1); g.fillRect(10, 8 + i, 1, 1); }
+    return c;
+  }
+  // a twin-propeller cargo plane seen from above, flying right
+  function planeCanvas(frame, shadow) {
+    const c = document.createElement('canvas');
+    c.width = 40; c.height = 32;
+    const g = c.getContext('2d');
+    const col = shadow ? ['#000', '#000', '#000', '#000', '#000'] : ['#1A1208', '#5B5F43', '#8A8F6A', '#B5BA90', '#2A3A4A'];
+    const R = (x, y, w, h, i) => { g.fillStyle = col[i]; g.fillRect(x, y, w, h); };
+    R(17, 1, 8, 30, 0); R(18, 2, 6, 28, 2); R(18, 2, 2, 28, 3); R(22, 2, 2, 28, 1);
+    R(2, 10, 8, 12, 0); R(3, 11, 6, 10, 2); R(3, 11, 6, 2, 3);
+    R(1, 13, 36, 6, 0); R(2, 14, 34, 4, 2); R(2, 14, 34, 1, 3); R(2, 17, 34, 1, 1);
+    R(35, 14, 4, 4, 0); R(36, 15, 2, 2, 4);
+    R(31, 14, 3, 4, 4);
+    for (const y of [7, 22]) {
+      R(23, y, 6, 4, 0); R(24, y + 1, 4, 2, 1);
+      if (!shadow) {
+        g.fillStyle = 'rgba(230,230,230,0.75)';
+        if (frame) { g.fillRect(29, y - 2, 1, 8); } else { g.fillRect(29, y + 1, 1, 2); g.fillRect(28, y - 1, 3, 1); g.fillRect(28, y + 4, 3, 1); }
+      }
+    }
+    if (!shadow) { g.fillStyle = '#F2B134'; g.fillRect(19, 3, 2, 2); g.fillRect(19, 27, 2, 2); }
+    return c;
   }
 
   // ---------- effects ----------
@@ -883,8 +973,13 @@
         portrait: portraitCanvas(),
         frame: frameTile(),
         powerups: {},
+        barrel: [barrelCanvas(false), barrelCanvas(true)],
+        crate: [crateCanvas(false), crateCanvas(true)],
+        chute: chuteCanvas(),
+        plane: [planeCanvas(0), planeCanvas(1)],
+        planeShadow: planeCanvas(0, true),
       };
-      for (const p of ['shield', 'whirl', 'mason', 'hammer', 'falcon', 'dates', 'coffee', 'qirba', 'najda']) fx.powerups[p] = powerupCanvas(p);
+      for (const p of ['shield', 'whirl', 'mason', 'hammer', 'falcon', 'dates', 'coffee', 'qirba', 'najda', 'triple']) fx.powerups[p] = powerupCanvas(p);
     }
     return fx;
   }
