@@ -36,6 +36,7 @@
     catapult: { id: 'catapult', tag: 'يرمي الصخور من بعيد', name: 'المنجنيق العملاق', short: 'المنجنيق', arrives: 'وصل', design: 'catapult', pal: 'wood', speed: 0.3, bullet: 2.4, score: 3200, coins: 160, fire: 0.5 },
     ship: { id: 'ship', tag: 'تقصف الشاطئ من البحر', name: 'سفينة القراصنة', short: 'السفينة', arrives: 'وصلت', design: 'ship', pal: 'ship', speed: 0.34, bullet: 2.6, score: 3400, coins: 170, fire: 1 },
     chief: { id: 'chief', tag: 'رأس عصابة العقارب', name: 'زعيم العقارب', short: 'الزعيم', arrives: 'وصل', design: 'chief', pal: 'enemy', speed: 0.4, bullet: 2.8, score: 5000, coins: 250, fire: 1 },
+    driller: { id: 'driller', tag: 'يغوص في الرمل ويخرج من تحتك', name: 'الحفّار العملاق', short: 'الحفّار', arrives: 'وصل', design: 'driller', pal: 'enemy', speed: 0.42, bullet: 2.6, score: 5500, coins: 280, fire: 1 },
   };
   const BOSS = BOSSES.fort;
   // Cannon levels from the blacksmith's hammer (and the souq): faster shells, two shells, then shells that break stone
@@ -46,9 +47,9 @@
     { design: 'D', bullet: 4, max: 2, dmg: 2, power: true },
   ];
   const DIFF = {
-    easy: { lives: 4, eSpeed: 0.85, eFire: 0.55, eBullet: 0.85, maxOn: 3, spawnMul: 1.3, shield: 300, chase: 0.6, wellHp: 6, skinAllow: 3, camels: 1, bossMul: 0.75, timeMul: 0.85 },
-    normal: { lives: 3, eSpeed: 1, eFire: 1, eBullet: 1, maxOn: 4, spawnMul: 1, shield: 180, chase: 1, wellHp: 4, skinAllow: 2, camels: 2, bossMul: 1, timeMul: 1 },
-    hard: { lives: 3, eSpeed: 1.12, eFire: 1.45, eBullet: 1.1, maxOn: 5, spawnMul: 0.8, shield: 150, chase: 1.3, wellHp: 3, skinAllow: 1, camels: 2, bossMul: 1.3, timeMul: 1.15 },
+    easy: { lives: 4, eSpeed: 0.85, eFire: 0.55, eBullet: 0.85, maxOn: 3, spawnMul: 1.3, shield: 300, chase: 0.6, wellHp: 6, skinAllow: 3, camels: 1, bossMul: 0.75, timeMul: 0.85, loot: 2 },
+    normal: { lives: 3, eSpeed: 1, eFire: 1, eBullet: 1, maxOn: 4, spawnMul: 1, shield: 180, chase: 1, wellHp: 4, skinAllow: 2, camels: 2, bossMul: 1, timeMul: 1, loot: 1 },
+    hard: { lives: 3, eSpeed: 1.12, eFire: 1.45, eBullet: 1.1, maxOn: 5, spawnMul: 0.8, shield: 150, chase: 1.3, wellHp: 3, skinAllow: 1, camels: 2, bossMul: 1.3, timeMul: 1.15, loot: 1 },
   };
   const POWERUPS = ['shield', 'whirl', 'mason', 'hammer', 'falcon', 'dates', 'coffee', 'qirba', 'najda', 'triple'];
   // A chain of kills close together multiplies the points; the announcer names each link
@@ -114,6 +115,7 @@
       this.powerup = null; this.well = null; this.t = 0;
       this.cages = []; this.prisoners = []; this.vip = null; this.storm = 0; this.lastKill = null;
       this.barrels = []; this.drop = null; this.combo = 0; this.comboAt = -999;
+      this.wagons = []; this.flood = null; this.floodBand = null; this.floodNext = -1;
       this.vq.length = 0; this.vqNet.length = 0;
       this.decalctx.clearRect(0, 0, FIELD, FIELD);
     }
@@ -165,6 +167,12 @@
         for (const c of this.cages) c.hp = c.max = p.cageHp || 3;
         this.need = Math.max(1, this.cages.length - (this.difficulty === 'hard' ? 0 : 1));
       }
+      if (this.mission === 'intercept') {
+        this.waypoints = st.waypoints.map(([x, y]) => [x * 16, y * 16]);
+        const n = p.wagons || 4, hp = Math.round((p.wagonHp || 5) * coop), [sx, sy] = this.waypoints[0];
+        this.need = Math.max(1, n - this.diff.loot);
+        for (let i = 0; i < n; i++) this.wagons.push({ x: sx, y: sy, hp, max: hp, wp: 1, dir: 1, delay: 180 + i * 400, anim: 0, flash: 0, dead: false, escaped: false, moving: false });
+      }
       if (this.mission === 'vip') {
         this.waypoints = st.waypoints.map(([x, y]) => [x * 16, y * 16]);
         this.stops = st.stops || [];
@@ -175,6 +183,9 @@
       // A sandstorm may blow through daytime battles once the journey is under way
       this.storm = 0; this.stormDir = 1; this.stormMax = 0;
       this.stormNext = !st.duel && this.mission !== 'tutorial' && st.time !== 'night' && (st.level || 0) >= 2 ? Math.round(60 * (25 + Math.random() * 35)) : -1;
+      // A wadi runs across the field: now and then a flash flood sweeps down it
+      this.floodBand = st.wadi != null && !st.duel ? { y0: st.wadi * 16, y1: st.wadi * 16 + 32 } : null;
+      this.floodNext = this.floodBand && this.mission !== 'tutorial' ? Math.round(60 * (16 + Math.random() * 10)) : -1;
       if (this.mission === 'boss') {
         this.bossHp = Math.round((p.bossHp || 24) * this.diff.bossMul * coop);
         this.bossType = BOSSES[p.boss] ? p.boss : 'fort';
@@ -189,6 +200,7 @@
         camelsLost: 0, camelsArrived: 0, skinsCollected: 0, skinsStolen: 0, combo: false, recentKills: [],
         prisonersSaved: 0, prisonersLost: 0, cagesOpened: 0, vipHit: false, storms: 0,
         maxCombo: 0, furies: 0, crates: 0, barrels: 0, barrelBest: 0,
+        wagonsStopped: 0, wagonsEscaped: 0, floods: 0, drowned: 0,
       };
       this.endTimer = 0; this.result = null;
       this.duel = st.duel || null; this.flags = []; this.caps = null; this.winner = null;
@@ -255,6 +267,10 @@
           else if (ch === 'L') this.lanterns.push({ x: px + 3, y: py + 2 });
           else if (ch === 'B') this.dhows.push({ x: px, y: py });
           else if (ch === 'C') this.cages.push({ x: px, y: py, hp: 3, max: 3, open: false, flash: 0 });
+          if (ch === '=') {
+            for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) this.road[(ty * k + y) * NC + tx * k + x] = 2;
+            continue;
+          }
           let type = TYPES[ch], x0 = 0, y0 = 0, w = k, h = k;
           if (!type && HALF[ch]) {
             [type, x0, y0, w, h] = HALF[ch];
@@ -403,7 +419,7 @@
         if (!hit(t.x, t.y, s, s, c.x, c.y, 16, 16)) return true;
       }
       for (const o of this.tanks) {
-        if (o === t || o.dead) continue;
+        if (o === t || o.dead || o.dig >= 2) continue;
         // Vehicles that already overlap (fresh spawns) may drive apart
         if (hit(x, y, s, s, o.x, o.y, o.size, o.size) && !hit(t.x, t.y, s, s, o.x, o.y, o.size, o.size)) return true;
       }
@@ -457,8 +473,9 @@
     }
 
     // Dunes slow vehicles down; quicksand holds them for a moment
-    terrainFactor(t) { return this.cellAt(t.x + t.size / 2, t.y + t.size / 2) === DUNE ? 0.55 : 1; }
+    terrainFactor(t) { return (this.cellAt(t.x + t.size / 2, t.y + t.size / 2) === DUNE ? 0.55 : 1) * (t.wet > 0 ? 0.6 : 1); }
     sinking(t) {
+      if (t.dig >= 2) return false;
       if (t.sink > 0) { if (--t.sink === 0) t.sandFree = 90; return true; }
       if (t.sandFree > 0) { t.sandFree--; return false; }
       if (this.cellAt(t.x + t.size / 2, t.y + t.size / 2) === QUICK) {
@@ -687,7 +704,7 @@
       if (e.kind < 0 && this.bossAct(e, spec, confused)) return;
       const speed = spec.speed * this.diff.eSpeed * (1 + Math.min(0.25, (this.stage.level || 0) * 0.01)) * this.terrainFactor(e) * (confused ? 0.6 : 1) * (e.phase >= 2 ? 1.25 : 1);
       // The mortar stops to fire; the miner drops mines as it goes
-      if (spec.mortar || (e.kind < 0 && e.btype !== 'king')) {
+      if (spec.mortar || (e.kind < 0 && e.btype !== 'king' && e.btype !== 'driller')) {
         if (--e.special <= 0 && !confused && (e.btype === 'catapult' ? this.launchVolley(e) : this.launchShell(e))) {
           e.special = (e.kind < 0 ? (e.btype === 'catapult' ? 170 : e.phase >= 2 ? 150 : 200) : 230) + Math.random() * 120;
         }
@@ -715,6 +732,7 @@
     // Returns true when the boss's own move took this tick (a charge, sailing, a wind-up)
     bossAct(e, spec, confused) {
       if (e.btype === 'ship') { this.sail(e, spec, confused); return true; }
+      if (e.btype === 'driller') return this.drill(e, spec, confused);
       if (e.btype !== 'king' && !(e.btype === 'chief' && e.phase >= 3)) return false;
       if (e.windup > 0) {
         e.moving = false;
@@ -866,6 +884,210 @@
       }
     }
 
+    // The giant driller bores under the sand, tunnels toward a guardian and bursts out beneath them.
+    // dig: 0 on the surface, 1 boring down, 2 tunnelling (out of reach), 3 about to break out
+    drill(e, spec, confused) {
+      if (e.dig == null) { e.dig = 0; e.digT = 300; }
+      if (e.dig === 0) {
+        if (--e.digT > 0 || confused) return false;
+        e.dig = 1; e.digT = 45; e.moving = false;
+        this.sound('drill');
+        return true;
+      }
+      if (e.dig === 1) {
+        e.moving = false; e.anim += 2;
+        if (e.digT % 9 === 0) this.addEffect({ x: e.x + 4 + Math.random() * 24, y: e.y + 4 + Math.random() * 24, kind: 'dust', t: 0 });
+        if (--e.digT <= 0) { e.dig = 2; e.digT = 150 + Math.round(Math.random() * 90); e.flash = 0; this.sound('rumble'); }
+        return true;
+      }
+      if (e.dig === 2) {
+        let tg = null;
+        for (const pl of this.players) if (pl.tank && (!tg || dist(pl.tank, e) < dist(tg, e))) tg = pl.tank;
+        if (!tg || confused) tg = { x: 96, y: 80 };
+        const gx = Math.max(0, Math.min(FIELD - 32, tg.x - 8)), gy = Math.max(0, Math.min(FIELD - 32, tg.y - 8));
+        const dx = gx - e.x, dy = gy - e.y, d = Math.hypot(dx, dy), sp = 0.85;
+        if (d > 0.5) {
+          e.x += dx / d * Math.min(sp, d); e.y += dy / d * Math.min(sp, d);
+          e.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+        }
+        e.moving = true; e.anim++;
+        if (--e.digT <= 0 || d < 4) {
+          const spot = this.surfaceSpot(e.x, e.y);
+          e.x = spot.x; e.y = spot.y;
+          e.dig = 3; e.digT = e.digMax = Math.round(60 / this.diff.eSpeed); e.moving = false;
+          this.sound('drill');
+        }
+        return true;
+      }
+      e.moving = false;
+      if (--e.digT <= 0) this.erupt(e);
+      return true;
+    }
+
+    // Somewhere near (x, y) with room for the driller to come up: no stone, water or well in the way
+    surfaceSpot(x, y) {
+      for (const [reach, step] of [[40, 8], [112, 16]]) {
+        let best = null, bd = 1e9;
+        for (let oy = -reach; oy <= reach; oy += step) for (let ox = -reach; ox <= reach; ox += step) {
+          const sx = Math.round((x + ox) / 4) * 4, sy = Math.round((y + oy) / 4) * 4, d = Math.hypot(ox, oy);
+          if (d >= bd || sx < 0 || sy < 0 || sx > FIELD - 32 || sy > FIELD - 32) continue;
+          if (this.cellsIn(sx, sy, 32, 32, c => c === STONE || c === WATER)) continue;
+          if (this.well && hit(sx, sy, 32, 32, this.well.x - 8, this.well.y - 8, 32, 32)) continue;
+          if (this.barrels.some(b => !b.dead && hit(sx, sy, 32, 32, b.x, b.y, 8, 8))) continue;
+          best = { x: sx, y: sy }; bd = d;
+        }
+        if (best) return best;
+      }
+      return { x: 88, y: 0 };
+    }
+
+    erupt(e) {
+      const cx = e.x + 16, cy = e.y + 16, angry = e.hp <= e.max / 2;
+      e.dig = 0; e.digT = (angry ? 210 : 320) + Math.round(Math.random() * 60);
+      for (let y = (cy >> 2) - 6; y <= (cy >> 2) + 6; y++) for (let x = (cx >> 2) - 6; x <= (cx >> 2) + 6; x++) {
+        if (x >= 0 && y >= 0 && x < NC && y < NC && this.map[y * NC + x] === MUD && Math.hypot(x * 4 + 2 - cx, y * 4 + 2 - cy) < 22) this.setCell(x, y, EMPTY);
+      }
+      this.addEffect({ x: cx, y: cy, kind: 'big', t: 0, light: true, scale: 2.2 });
+      this.vfx('S', 6);
+      this.sound('boom'); this.sound('roar');
+      this.vibrate([100, 50, 160]);
+      for (const pl of this.players) {
+        const p = pl.tank;
+        if (!p) continue;
+        const under = hit(p.x, p.y, 16, 16, e.x, e.y, 32, 32);
+        if (under || Math.hypot(p.x + 8 - cx, p.y + 8 - cy) < 30) this.damagePlayer(p, under ? 2 : 1);
+      }
+      for (const t of this.tanks) if (t !== e && t.team === 'e' && !t.dead && hit(t.x, t.y, t.size, t.size, e.x, e.y, 32, 32)) this.killEnemy(t, true);
+      for (const ba of this.barrels) if (!ba.dead && Math.hypot(ba.x + 4 - cx, ba.y + 4 - cy) < 34) this.igniteBarrel(ba, null, 8);
+      // a ring of shells in every direction
+      const d0 = e.dir, speed = BOSSES.driller.bullet * this.diff.eBullet;
+      for (const d of [0, 1, 2, 3]) { e.dir = d; this.shoot(e, -8, speed, 1, false); this.shoot(e, 8, speed, 1, false); }
+      e.dir = d0;
+      e.cooldown = 60;
+      if (angry && !e.called) {
+        // hurt, it calls up its raiders once
+        e.called = true;
+        this.toast('الحفّار يستدعي رجاله!');
+        let n = 0;
+        for (const sp of TOP_SPAWNS) {
+          if (n >= 2) break;
+          if (this.tanks.some(t => !t.dead && t.dig !== 2 && hit(sp.x, sp.y, 16, 16, t.x, t.y, t.size, t.size)) || this.cellsIn(sp.x, sp.y, 16, 16, solid)) continue;
+          this.spawns.push({ team: 'e', x: sp.x, y: sp.y, t: 60, kind: n ? 1 : 0, bonus: n === 0 });
+          n++;
+        }
+      }
+    }
+
+    // ---------- the wadi's flash floods ----------
+    // Is this vehicle in running water: inside the riverbed and behind the flood's front?
+    inFlood(t) {
+      const f = this.flood, b = this.floodBand;
+      if (!f || f.phase !== 2 || !b) return false;
+      if (t.y + t.size <= b.y0 + 4 || t.y >= b.y1 - 4) return false;
+      const cx = t.x + t.size / 2;
+      return f.dir > 0 ? cx < f.front : cx > FIELD - f.front;
+    }
+
+    updateFlood() {
+      const f = this.flood;
+      if (!f) {
+        if (--this.floodNext > 0) return;
+        this.flood = { phase: 1, t: 0, dir: Math.random() < 0.5 ? 1 : -1, front: 0 };
+        this.stats.floods++;
+        this.toast('سيل قادم! اخرج من مجرى الوادي');
+        this.sound('rumble');
+        this.vibrate([40, 60, 40]);
+        return;
+      }
+      f.t++;
+      if (f.phase === 1) {
+        if (f.t >= 150) { f.phase = 2; f.t = 0; this.sound('flood'); this.vfx('S', 3); }
+        return;
+      }
+      if (f.phase === 2) {
+        f.front = Math.min(FIELD + 24, f.t * 3);
+        this.sweep(f);
+        if (f.t >= 480) { f.phase = 3; f.t = 0; for (const t of this.tanks) t.wet = 0; }
+        return;
+      }
+      if (f.t >= 90) { this.flood = null; this.floodNext = Math.round(60 * (30 + Math.random() * 18)); }
+    }
+
+    // The water carries vehicles downstream and batters them; a boss stands firm
+    sweep(f) {
+      for (const t of this.tanks) {
+        if (t.dead || (t.kind < 0 && t.team === 'e')) continue;
+        if (!this.inFlood(t)) { t.wet = 0; continue; }
+        t.wet = (t.wet || 0) + 1;
+        const nx = t.x + f.dir * 0.8;
+        if (!this.tankBlocked(t, nx, t.y)) t.x = nx;
+        if (t.wet % 70 !== 40) continue;
+        if (t.team === 'p') { this.damagePlayer(t, 1); continue; }
+        this.damageEnemy(t, 1, null);
+        if (t.dead) { this.stats.drowned++; this.vfx('T', Math.round(t.x + 8), Math.round(t.y), 'جرفه السيل!', '#9ED8FF'); }
+      }
+      const b = this.floodBand;
+      for (const m of this.mines) {
+        if (m.done || m.y + 8 <= b.y0 || m.y >= b.y1 || (f.dir > 0 ? m.x + 4 >= f.front : m.x + 4 <= FIELD - f.front)) continue;
+        m.done = true;
+        this.addEffect({ x: m.x + 4, y: m.y + 4, kind: 'dust', t: 0 });
+      }
+    }
+
+    // ---------- the gang's loot wagons, fleeing along the road ----------
+    updateWagons() {
+      const last = this.waypoints.length - 1;
+      this.wagons.forEach((w, idx) => {
+        if (w.dead || w.escaped) return;
+        if (w.flash > 0) w.flash--;
+        if (w.delay > 0) { if (--w.delay === 0 && idx === 0) this.toast('عربات الغنيمة تتحرك! أوقفها'); return; }
+        const [tx, ty] = this.waypoints[w.wp];
+        const dx = tx - w.x, dy = ty - w.y;
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+          w.x = tx; w.y = ty;
+          if (++w.wp > last) {
+            w.escaped = true;
+            this.stats.wagonsEscaped++;
+            this.toast('هربت عربة بالغنيمة!');
+            this.sound('escape');
+            if (this.stats.wagonsEscaped > this.wagons.length - this.need) this.lose('loot');
+          }
+          return;
+        }
+        const horiz = Math.abs(dx) >= 0.5, step = 0.32;
+        const nx = horiz ? w.x + Math.sign(dx) * Math.min(step, Math.abs(dx)) : w.x;
+        const ny = horiz ? w.y : w.y + Math.sign(dy) * Math.min(step, Math.abs(dy));
+        w.dir = horiz ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+        // a guardian parked on the road stops it; the wagons keep their distance from each other
+        const blocked = this.players.some(pl => pl.tank && hit(nx + 1, ny + 1, 14, 14, pl.tank.x, pl.tank.y, 16, 16)) ||
+          this.wagons.some((o, j) => j < idx && !o.dead && !o.escaped && o.delay <= 0 && Math.hypot(o.x - nx, o.y - ny) < 20);
+        w.moving = !blocked;
+        if (blocked) return;
+        w.x = nx; w.y = ny; w.anim++;
+      });
+      if (this.wagons.every(w => w.dead || w.escaped) && this.stats.wagonsStopped >= this.need) this.win();
+    }
+
+    damageWagon(w, dmg, by) {
+      if (w.dead || w.escaped) return;
+      w.hp -= dmg;
+      w.flash = 12;
+      if (w.hp > 0) { this.sound('armor'); return; }
+      w.dead = true;
+      this.stats.wagonsStopped++;
+      const x = w.x + 8, y = w.y + 8;
+      this.addEffect({ x, y, kind: 'big', t: 0, light: true });
+      this.vfx('P', Math.round(x), Math.round(y));
+      this.vfx('T', Math.round(x), Math.round(y - 6), 'استعدنا الغنيمة!', '#FFD25A');
+      this.addScore(Math.round(600 * this.chain()), x, y);
+      this.addFury(by, 16);
+      this.coins += 25;
+      this.sound('tower');
+      this.vibrate([60, 40, 120]);
+      if (Math.random() < 0.35) this.spawnPowerup(Math.max(0, Math.min(FIELD - 16, Math.round(w.x / 8) * 8)), Math.max(0, Math.min(FIELD - 16, Math.round(w.y / 8) * 8)));
+      this.toast('أوقفت عربة! ' + this.stats.wagonsStopped + ' من ' + this.need);
+    }
+
     // ---------- mortar shells and mines ----------
     launchShell(e) {
       const options = [];
@@ -998,6 +1220,12 @@
         return;
       }
       if (b.team === 'p') {
+        for (const w of this.wagons) {
+          if (w.dead || w.escaped || w.delay > 0 || w.x < -12 || !hit(bx, by, 4, 4, w.x + 1, w.y + 1, 14, 14)) continue;
+          this.killBullet(b, true);
+          this.damageWagon(w, b.dmg, b.owner && b.owner.pid != null ? b.owner.pid : null);
+          return;
+        }
         for (const tw of this.towers) {
           if (tw.dead || !hit(bx, by, 4, 4, tw.x, tw.y, 16, 16)) continue;
           this.killBullet(b, true);
@@ -1028,7 +1256,7 @@
         }
       }
       for (const t of this.tanks) {
-        if (t.dead || t === b.owner || !hit(bx, by, 4, 4, t.x + 1, t.y + 1, t.size - 2, t.size - 2)) continue;
+        if (t.dead || t === b.owner || t.dig >= 2 || !hit(bx, by, 4, 4, t.x + 1, t.y + 1, t.size - 2, t.size - 2)) continue;
         // a shell fired in fury goes straight through up to three raiders
         if (b.fury && t.team === 'e') {
           b.hits = b.hits || [];
@@ -1613,13 +1841,14 @@
       this.stats.barrels++;
       let kills = 0;
       for (const t of this.tanks.slice()) {
-        if (t.dead || Math.hypot(t.x + t.size / 2 - cx, t.y + t.size / 2 - cy) > R + t.size / 2 - 4) continue;
+        if (t.dead || t.dig >= 2 || Math.hypot(t.x + t.size / 2 - cx, t.y + t.size / 2 - cy) > R + t.size / 2 - 4) continue;
         if (t.team === 'e') { this.damageEnemy(t, t.kind < 0 ? 4 : 3, ba.by); if (t.dead) kills++; }
         else if (!(t.shield > 0)) this.damagePlayer(t, 1);
       }
       for (const c of this.camels) if (!c.dead && !c.arrived && Math.hypot(c.x + 8 - cx, c.y + 8 - cy) < R) this.damageCamel(c, 1);
       const v = this.vip;
       if (v && !v.dead && !v.arrived && Math.hypot(v.x + 8 - cx, v.y + 8 - cy) < R) this.damageVip(1);
+      for (const w of this.wagons) if (!w.dead && !w.escaped && w.delay <= 0 && Math.hypot(w.x + 8 - cx, w.y + 8 - cy) < R + 4) this.damageWagon(w, 3, ba.by);
       for (let y = (cy >> 2) - 4; y <= (cy >> 2) + 4; y++) for (let x = (cx >> 2) - 4; x <= (cx >> 2) + 4; x++) {
         if (x >= 0 && y >= 0 && x < NC && y < NC && this.map[y * NC + x] === MUD && Math.hypot(x * 4 + 2 - cx, y * 4 + 2 - cy) < 15) this.setCell(x, y, EMPTY);
       }
@@ -1672,6 +1901,7 @@
         if (this.well && hit(x, y, 16, 16, 72, 168, 64, 40)) continue;
         if ([...this.towers, ...this.cages].some(o => !o.dead && !o.open && hit(x, y, 16, 16, o.x, o.y, 16, 16))) continue;
         if (this.barrels.some(o => !o.dead && hit(x - 2, y - 2, 20, 20, o.x, o.y, 8, 8))) continue;
+        if (this.floodBand && hit(x, y, 16, 16, 0, this.floodBand.y0, FIELD, 32)) continue;
         const pdir = Math.random() < 0.5 ? 1 : -1;
         this.drop = { x, y, phase: 0, t: 0, px: pdir > 0 ? -44 : FIELD + 12, pdir, plane: true };
         this.toast('طائرة إمداد في الطريق!');
@@ -1711,7 +1941,7 @@
 
     // ---------- the falcon ----------
     launchFalcon(from) {
-      const enemies = this.tanks.filter(t => t.team === 'e' && !t.dead);
+      const enemies = this.tanks.filter(t => t.team === 'e' && !t.dead && !(t.dig >= 2));
       if (!enemies.length || !from) return false;
       enemies.sort((a, b) => dist(a, from) - dist(b, from));
       this.birds.push({ id: this.nextId++, x: from.x + 8, y: from.y + 8, targets: enemies.slice(0, 3), i: 0, t: 0, angle: -Math.PI / 2, leaving: false, pid: from.pid });
@@ -1763,7 +1993,7 @@
         b.t++;
         let tx, ty;
         if (!b.leaving) {
-          while (b.i < b.targets.length && b.targets[b.i].dead) b.i++;
+          while (b.i < b.targets.length && (b.targets[b.i].dead || b.targets[b.i].dig >= 2)) b.i++;
           if (b.i >= b.targets.length) b.leaving = true;
         }
         if (b.leaving) { tx = b.x + Math.cos(b.angle) * 50; ty = -40; }
@@ -1816,6 +2046,8 @@
       if (this.camels.length && this.state === 'play') this.updateCamels();
       if (this.prisoners.length && this.state === 'play') this.updatePrisoners();
       if (this.vip && this.state === 'play') this.updateVip();
+      if (this.wagons.length && this.state === 'play') this.updateWagons();
+      if (this.state === 'play' && this.floodBand && (this.flood || this.floodNext > 0)) this.updateFlood();
       if (this.state === 'play' && this.stormNext > 0 && --this.stormNext === 0) this.startStorm();
       if (this.storm > 0) this.updateStorm();
       if (this.barrels.length) this.updateBarrels();
@@ -1953,7 +2185,8 @@
         stars = 1;
         if (st.deaths === 0) stars++;
         const perfect = this.mission === 'escort' ? st.camelsLost === 0 : this.mission === 'collect' ? st.skinsStolen === 0 :
-          this.mission === 'vip' ? !st.vipHit : this.mission === 'rescue' ? st.prisonersLost === 0 && !st.wellDamaged : !st.wellDamaged;
+          this.mission === 'vip' ? !st.vipHit : this.mission === 'rescue' ? st.prisonersLost === 0 && !st.wellDamaged :
+          this.mission === 'intercept' ? st.wagonsEscaped === 0 : !st.wellDamaged;
         if (perfect) stars++;
         this.coins += 50 + stars * 25;
       }
@@ -1979,6 +2212,7 @@
         case 'tutorial': return { icon: 'foe', value: this.tanks.filter(t => t.team === 'e').length + this.queue.length, label: 'الأهداف' };
         case 'rescue': return { icon: 'cage', value: st.prisonersSaved, max: this.need, label: 'الأسرى' };
         case 'vip': return { icon: 'vip', value: this.vip ? Math.max(0, this.vip.hp) : 0, max: this.vip ? this.vip.max : 6, label: 'عربة سالم' };
+        case 'intercept': return { icon: 'loot', value: st.wagonsStopped, max: this.need, label: 'العربات' };
         case 'boss': return { icon: 'boss', boss: this.bossType, value: this.boss ? Math.max(0, this.boss.hp) : this.bossHp, max: this.bossHp, label: BOSSES[this.bossType].short };
       }
       return { icon: 'foe', value: 0 };
@@ -1992,7 +2226,7 @@
         pl: this.players.map(p => [p.lives, p.level, p.coffee > 0 ? 1 : 0, this.falconsOf(p.pid), p.away ? 1 : 0, p.kills || 0, p.caps || 0, Math.round(p.fury || 0), p.furyT > 0 ? 1 : 0, p.triple > 0 ? 1 : 0]),
         fl: this.flags.map(f => [f.x, f.y, f.carrier, f.home ? 1 : 0]), cp: this.caps, wn: this.winner,
         tk: this.tanks.map(t => [t.id, t.team === 'p' ? 1 : 0, t.kind, t.pid == null ? -1 : t.pid, q(t.x), q(t.y), t.dir, t.hp, t.max,
-          t.anim & 255, t.shield > 0 ? 1 : 0, t.flash, t.bonus ? 1 : 0, t.stun, t.sink, t.moving ? 1 : 0, t.btype || 0, t.windup > 0 ? 1 : 0, t.phase || 0, t.recoil || 0, t.fury ? 1 : 0]),
+          t.anim & 255, t.shield > 0 ? 1 : 0, t.flash, t.bonus ? 1 : 0, t.stun, t.sink, t.moving ? 1 : 0, t.btype || 0, t.windup > 0 ? 1 : 0, t.phase || 0, t.recoil || 0, t.fury ? 1 : 0, t.dig || 0, t.digT || 0]),
         bu: this.bullets.map(b => [b.id, q(b.x), q(b.y), b.dir, b.team === 'p' ? 1 : 0, b.age, b.fury ? 1 : 0]),
         ba: this.barrels.map(b => [b.x, b.y, b.fuse, b.dead ? 1 : 0]),
         dr: this.drop ? [this.drop.x, this.drop.y, this.drop.phase, this.drop.t, Math.round(this.drop.px), this.drop.pdir, this.drop.plane ? 1 : 0] : null,
@@ -2012,6 +2246,8 @@
         pr: this.prisoners.map(r => [q(r.x), q(r.y), r.dead ? 2 : r.saved ? 3 : r.follow >= 0 ? 1 : 0, r.anim & 255, r.left ? 1 : 0, r.hp, r.flash]),
         vp: this.vip ? [q(this.vip.x), q(this.vip.y), this.vip.hp, this.vip.max, this.vip.dir, this.vip.anim & 255, this.vip.flash, this.vip.dead ? 1 : 0, this.vip.arrived ? 1 : 0, this.vip.wp] : null,
         ss: this.storm > 0 ? [this.storm, this.stormDir, this.stormMax] : null,
+        wg: this.wagons.map(w => [q(w.x), q(w.y), w.hp, w.max, w.dir, w.anim & 255, w.flash, w.dead ? 1 : 0, w.escaped ? 1 : 0, w.delay > 0 ? 1 : 0, w.moving ? 1 : 0]),
+        fd: this.flood ? [this.flood.phase, this.flood.t, this.flood.dir, Math.round(this.flood.front)] : null,
         ce: this.cellLog.splice(0),
         vx: this.vqNet.splice(0),
       };
@@ -2046,7 +2282,7 @@
       };
       this.tanks = s.tk.map(a => {
         const t = moved({ id: a[0], team: a[1] ? 'p' : 'e', kind: a[2], pid: a[3] < 0 ? undefined : a[3], dir: a[6], hp: a[7], max: a[8],
-          anim: a[9], shield: a[10], flash: a[11], bonus: !!a[12], stun: a[13], sink: a[14], moving: !!a[15], btype: a[16] || undefined, windup: a[17] || 0, phase: a[18] || 0, recoil: a[19] || 0, fury: !!a[20] }, a[4], a[5], 't' + a[0]);
+          anim: a[9], shield: a[10], flash: a[11], bonus: !!a[12], stun: a[13], sink: a[14], moving: !!a[15], btype: a[16] || undefined, windup: a[17] || 0, phase: a[18] || 0, recoil: a[19] || 0, fury: !!a[20], dig: a[21] || 0, digT: a[22] || 0 }, a[4], a[5], 't' + a[0]);
         t.size = t.team === 'e' && t.kind < 0 ? 32 : 16;
         if (t.team === 'p' && this.players[t.pid]) this.players[t.pid].tank = t;
         return t;
@@ -2080,6 +2316,12 @@
         v.hp = s.vp[2]; v.max = s.vp[3]; v.dir = s.vp[4]; v.anim = s.vp[5]; v.flash = s.vp[6]; v.dead = !!s.vp[7]; v.arrived = !!s.vp[8]; v.wp = s.vp[9];
       }
       if (Array.isArray(s.ss)) { this.storm = s.ss[0]; this.stormDir = s.ss[1]; this.stormMax = s.ss[2]; } else this.storm = 0;
+      if (Array.isArray(s.wg)) s.wg.forEach((a, i) => {
+        const w = this.wagons[i] || (this.wagons[i] = {});
+        moved(w, a[0], a[1], 'g' + i);
+        w.hp = a[2]; w.max = a[3]; w.dir = a[4]; w.anim = a[5]; w.flash = a[6]; w.dead = !!a[7]; w.escaped = !!a[8]; w.delay = a[9]; w.moving = !!a[10];
+      });
+      this.flood = Array.isArray(s.fd) ? { phase: s.fd[0], t: s.fd[1], dir: s.fd[2], front: s.fd[3] } : null;
     }
 
     // Positions of moving things in the last snapshot, so the next one can glide from them
@@ -2091,12 +2333,13 @@
       this.camels.forEach((c, i) => m.set('c' + i, [c.nx, c.ny]));
       this.prisoners.forEach((r, i) => m.set('r' + i, [r.nx, r.ny]));
       if (this.vip) m.set('v', [this.vip.nx, this.vip.ny]);
+      this.wagons.forEach((w, i) => m.set('g' + i, [w.nx, w.ny]));
       return m;
     }
 
     glide(k) {
       const g = o => { if (o.nx == null) return; o.x = o.px + (o.nx - o.px) * k; o.y = o.py + (o.ny - o.py) * k; };
-      this.tanks.forEach(g); this.bullets.forEach(g); this.birds.forEach(g); this.camels.forEach(g); this.prisoners.forEach(g);
+      this.tanks.forEach(g); this.bullets.forEach(g); this.birds.forEach(g); this.camels.forEach(g); this.prisoners.forEach(g); this.wagons.forEach(g);
       if (this.vip) g(this.vip);
     }
 
@@ -2108,6 +2351,7 @@
       g.globalAlpha = 1;
       g.drawImage(this.bg, 0, 0);
       g.drawImage(this.decal, 0, 0);
+      if (this.flood && this.floodBand) this.drawFlood(g);
       for (const tw of this.towers) if (tw.dead) g.drawImage(fx.rubble[(tw.x >> 4) & 1], tw.x, tw.y);
       for (const sk of this.skins) {
         if (sk.taken) continue;
@@ -2157,8 +2401,24 @@
       if (this.vip && !this.vip.dead && !this.vip.arrived) this.drawStops(g);
       for (const l of this.lanterns) g.drawImage(fx.lantern, l.x, l.y);
       g.globalAlpha = 0.28;
-      for (const t of this.tanks) g.drawImage(S.shadow(this.designOf(t), t.dir), Math.round(t.x) + 1, Math.round(t.y) + 2);
+      for (const t of this.tanks) if (!(t.dig >= 2)) g.drawImage(S.shadow(this.designOf(t), t.dir), Math.round(t.x) + 1, Math.round(t.y) + 2);
       g.globalAlpha = 1;
+      if (this.mission === 'intercept' && this.waypoints && this.state === 'play') {
+        // where the loot would leave the field: red arrows at the end of the road
+        const [, ey] = this.waypoints[this.waypoints.length - 1];
+        if ((this.t >> 3) & 1) {
+          g.fillStyle = '#E0442E';
+          for (const ox of [194, 200]) for (let i = 0; i < 4; i++) { g.fillRect(ox + i, ey + 4 + i, 2, 1); g.fillRect(ox + i, ey + 11 - i, 2, 1); }
+        }
+      }
+      for (const w of this.wagons) {
+        if (w.dead || w.escaped || w.delay > 0 || w.x < -16) continue;
+        const x = Math.round(w.x), y = Math.round(w.y);
+        g.globalAlpha = 0.28; g.drawImage(S.shadow('wagon', w.dir), x + 1, y + 2); g.globalAlpha = 1;
+        g.drawImage(S.vehicle('wagon', w.flash > 0 && (w.flash >> 1) & 1 ? 'hit' : 'enemy', (w.anim >> 3) & 1, w.dir), x, y);
+        g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x + 2, y - 3, 12, 2);
+        g.fillStyle = '#FFC94A'; g.fillRect(x + 2, y - 3, Math.max(1, Math.round(12 * w.hp / w.max)), 2);
+      }
       for (const c of this.camels) {
         if (c.dead || c.arrived || c.x < -16) continue;
         const img = c.flash > 0 && (c.flash >> 1) & 1 ? fx.camelHurt[c.left ? 1 : 0] : fx.camel[c.left ? 1 : 0][(c.anim >> 3) & 1];
@@ -2247,6 +2507,7 @@
     }
 
     drawTank(g, t) {
+      if (t.dig >= 2) return this.drawTunnel(g, t);
       const fx = this.fx, design = this.designOf(t);
       let pal = t.team === 'p' ? this.paletteOf(t.pid) : t.kind < 0 ? this.specOf(t).pal : 'enemy';
       if (t.team === 'e' && t.bonus && (this.t >> 3) & 1) pal = 'bonus';
@@ -2260,6 +2521,14 @@
       if (t.shield > 0) g.drawImage((t.size === 32 ? fx.shieldBig : fx.shield)[(this.t >> 1) & 1], x, y);
       if (t.team === 'e' && this.whirl > 0) g.drawImage(fx.swirl[(this.t >> 2) & 3], x + (t.size - 16) / 2, y + (t.size - 16) / 2);
       if (t.sink > 0) g.drawImage(fx.dust[(this.t >> 3) % 3], x, y + 4);
+      if (t.dig === 1) {
+        // boring down: the sand closes over it
+        const k = 1 - (t.digT || 0) / 45;
+        g.globalAlpha = Math.min(1, k * 1.1);
+        g.fillStyle = '#A57D52';
+        g.beginPath(); g.ellipse(x + 16, y + 16, 6 + 12 * k, 6 + 12 * k, 0, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = 1;
+      }
       // Small health bar once a multi-hit vehicle is damaged
       if (t.max > 1 && t.hp < t.max && t.kind >= 0) {
         g.fillStyle = 'rgba(0,0,0,0.6)';
@@ -2267,6 +2536,85 @@
         g.fillStyle = t.team === 'p' ? '#5BD17A' : '#FF6B4A';
         g.fillRect(x + 2, y - 3, Math.max(1, Math.round((t.size - 4) * t.hp / t.max)), 2);
       }
+    }
+
+    // The driller under the sand: a moving hump of earth, then cracks and a red ring where it will break out
+    drawTunnel(g, t) {
+      const x = Math.round(t.x), y = Math.round(t.y), cx = x + 16, cy = y + 16, j = (this.t >> 1) & 1;
+      if (t.dig === 2) {
+        g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(cx - 13, cy - 2, 28, 10);
+        g.fillStyle = '#4A3320'; g.fillRect(cx - 13 + j, cy - 6, 26, 11); g.fillRect(cx - 9 + j, cy - 10, 18, 5);
+        g.fillStyle = '#8A6440'; g.fillRect(cx - 12 + j, cy - 5, 24, 9); g.fillRect(cx - 8 + j, cy - 9, 16, 5);
+        g.fillStyle = '#B48A5E'; g.fillRect(cx - 7 + j, cy - 8, 11, 2); g.fillRect(cx - 10 + j, cy - 4, 7, 2);
+        g.fillStyle = '#5E4128';
+        for (let i = 0; i < 4; i++) g.fillRect(cx - 8 + ((i * 7 + (this.t >> 2)) % 17) + j, cy - 2 + (i & 1) * 2, 2, 1);
+        return;
+      }
+      const k = Math.max(0, 1 - (t.digT || 0) / (t.digMax || Math.round(60 / this.diff.eSpeed)));
+      g.strokeStyle = (this.t >> 2) & 1 ? '#E0442E' : '#FFB04A'; g.lineWidth = 1;
+      g.beginPath(); g.arc(cx, cy, 15 + (1 - k) * 4, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#4A3320';
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4 + 0.3, len = 3 + k * 11;
+        for (let r = 2; r < len; r += 1.5) g.fillRect(Math.round(cx + Math.cos(a + r * 0.05) * r), Math.round(cy + Math.sin(a + r * 0.05) * r), 1, 1);
+      }
+      g.fillStyle = '#8A6440'; g.fillRect(cx - 3 - j, cy - 3, 6, 6);
+    }
+
+    // A flash flood: a warning on the banks, then a brown torrent racing down the riverbed, then it drains away
+    drawFlood(g) {
+      const f = this.flood, b = this.floodBand, y0 = b.y0, h = b.y1 - b.y0, t = this.t;
+      if (f.phase === 1) {
+        const k = f.t / 150;
+        g.fillStyle = 'rgba(50,34,18,' + (0.06 + 0.14 * k).toFixed(3) + ')';
+        g.fillRect(0, y0, FIELD, h);
+        g.fillStyle = 'rgba(110,84,52,0.85)';
+        for (let i = 0; i < 4; i++) {
+          const l = Math.round(10 + 40 * k) + ((i * 13 + (t >> 1)) % 9), yy = y0 + 5 + i * 7;
+          g.fillRect(f.dir > 0 ? 0 : FIELD - l, yy, l, 2);
+        }
+        if ((t >> 3) & 1) {
+          g.fillStyle = '#E0442E';
+          for (let x = 6; x < FIELD; x += 26) { g.fillRect(x, y0 - 2, 7, 2); g.fillRect(x, y0 + h, 7, 2); }
+          // arrows pointing the way the water will run
+          g.fillStyle = 'rgba(255,240,220,0.8)';
+          for (let x = 20; x < FIELD; x += 52) for (let i = 0; i < 4; i++) {
+            const ax = f.dir > 0 ? x + i : x + 3 - i;
+            g.fillRect(ax, y0 + 12 + i, 1, 1); g.fillRect(ax, y0 + 19 - i, 1, 1);
+          }
+        }
+        return;
+      }
+      const fade = f.phase === 3 ? Math.max(0, 1 - f.t / 90) : 1;
+      const x0 = f.phase === 3 || f.dir > 0 ? 0 : Math.max(0, FIELD - f.front), x1 = f.phase === 3 || f.dir < 0 ? FIELD : Math.min(FIELD, f.front);
+      if (x1 <= x0) return;
+      g.globalAlpha = 0.9 * fade;
+      g.fillStyle = '#7A5A38'; g.fillRect(x0, y0, x1 - x0, h);
+      g.fillStyle = '#A1825A';
+      for (let row = 1; row < h - 1; row += 4) {
+        const off = (((t * 2 * f.dir + row * 17) % 24) + 24) % 24;
+        for (let x = x0 - 24 + off; x < x1; x += 24) if (x + 9 > x0) g.fillRect(Math.max(x0, x), y0 + row, Math.min(9, x1 - Math.max(x0, x)), 1);
+      }
+      g.fillStyle = '#C9B08A';
+      for (let row = 3; row < h - 1; row += 8) {
+        const off = (((t * 3 * f.dir + row * 29) % 40) + 40) % 40;
+        for (let x = x0 - 40 + off; x < x1; x += 40) if (x + 5 > x0) g.fillRect(Math.max(x0, x), y0 + row, Math.min(5, x1 - Math.max(x0, x)), 1);
+      }
+      // foam where the water meets the banks, and at the racing front
+      g.fillStyle = '#EFE4D0';
+      for (let x = x0; x < x1; x += 2) {
+        const w = Math.sin(x * 0.4 + t * 0.3 * f.dir);
+        if (w > -0.2) g.fillRect(x, y0, 2, 1);
+        if (w < 0.2) g.fillRect(x, y0 + h - 1, 2, 1);
+      }
+      if (f.phase === 2 && f.front < FIELD + 24) {
+        const fx = f.dir > 0 ? x1 : x0;
+        for (let yy = y0; yy < y0 + h; yy += 2) {
+          const jag = Math.round(Math.sin(yy * 0.7 + t * 0.5) * 2 + 2);
+          g.fillRect(f.dir > 0 ? fx - 3 - jag : fx + jag, yy, 3, 2);
+        }
+      }
+      g.globalAlpha = 1;
     }
 
     // The checkpoints still ahead on Salem's rounds: small green rings on the road

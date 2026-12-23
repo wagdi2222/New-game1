@@ -158,6 +158,17 @@
       dune: C('#DCC7A0'), duneLight: C('#E8D6B4'), duneLine: C('#B39C76'),
       quick: C('#B8A07A'), quickDark: C('#917D5C'),
     },
+    // red sandstone banks, acacias and a pebbled riverbed
+    wadi: {
+      g: ['#C99B6B', '#C2925F', '#D3A877', '#B98856'].map(C), speck: C('#9C6E45'),
+      road: [C('#B88A5C'), C('#AD7F52')], rut: C('#946A42'),
+      mud: C('#A0583A'), mudHi: C('#BF7454'), mudLo: C('#86472D'), mudJoint: C('#5E2F1C'), mudSpeck: C('#D59A78'),
+      stone: C('#857670'), stoneHi: C('#B3A49C'), stoneLo: C('#5F524D'), stoneJoint: C('#3E3532'),
+      water: C('#2E8C8C'), waterHi: C('#9EE0DA'), waterMid: C('#4DAFAA'),
+      dune: C('#DDB585'), duneLight: C('#E9C89C'), duneLine: C('#B88A5A'),
+      quick: C('#B88B5E'), quickDark: C('#8E6640'),
+      bed: [C('#B59A78'), C('#C4AB8A'), C('#7A6656'), C('#E6DACA')],
+    },
   };
 
   // 16px palm crown seen from above; dates hang near the trunk
@@ -184,6 +195,14 @@
 
   function groundPixel(x, y, R, road) {
     const n = hash(x, y);
+    if (road === 2) {
+      // a wadi's dry bed: rounded pebbles in silt, with faint ripples where the water last ran
+      const bed = R.bed || [R.road[0], R.road[1], R.rut, R.speck];
+      const h = hash((x >> 2) * 3 + 1, (y >> 2) * 5 + 2), lx = x & 3, ly = y & 3;
+      if (h < 0.3 && lx >= 1 && ly >= 1 && ly <= 2 && lx <= (h < 0.12 ? 3 : 2)) return lx === 1 && ly === 1 ? bed[3] : bed[2];
+      if ((y + Math.round(Math.sin(x * 0.18) * 1.5)) % 6 === 0 && n < 0.6) return bed[1];
+      return n < 0.6 ? bed[0] : bed[1];
+    }
     if (road) {
       if (((x & 7) === 2 || (x & 7) === 5) && n < 0.35) return R.rut;
       return n < 0.6 ? R.road[0] : R.road[1];
@@ -236,7 +255,7 @@
 
   // ---------- vehicles (16px, or 32px for the boss), all facing up ----------
   function vehicleGrid(design, frame) {
-    const n = ['boss', 'king', 'catapult', 'ship', 'chief'].includes(design) ? 32 : 16, g = blank(n, n);
+    const n = ['boss', 'king', 'catapult', 'ship', 'chief', 'driller'].includes(design) ? 32 : 16, g = blank(n, n);
     const px = (x, y, c) => { if (x >= 0 && y >= 0 && x < n && y < n) g[y][x] = c; };
     const rect = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) px(i, j, c); };
     const tread = (x0, w, y0, y1, outerLeft) => {
@@ -441,6 +460,49 @@
           px(15, sy + 4, 1); px(16, sy + 4, 1);
         }
         for (const [x, y] of [[16, 1], [16, 2], [17, 2], [18, 2], [17, 3], [18, 3], [19, 3]]) px(x, y, 5);
+        break;
+      }
+      // the gang's loot wagon: a cab up front and an open bed heaped with stolen gold
+      case 'wagon': {
+        wheel(1, 2, 4); wheel(13, 2, 4); wheel(1, 10, 4); wheel(13, 10, 4);
+        rect(4, 1, 8, 5, 2);
+        for (let x = 4; x <= 11; x++) { px(x, 1, 1); px(x, 5, 1); }
+        for (let y = 1; y <= 5; y++) { px(4, y, 1); px(11, y, 1); }
+        for (let x = 5; x <= 10; x++) px(x, 2, '#9CC7DB');
+        px(5, 3, 3); px(10, 3, 3); px(6, 4, 4);
+        rect(3, 6, 10, 9, 1);
+        rect(4, 7, 8, 7, 2);
+        for (let x = 3; x <= 12; x++) px(x, 6, 5);
+        rect(5, 8, 4, 3, '#B8862A');
+        for (let x = 5; x <= 8; x++) px(x, 8, '#F2B134');
+        px(7, 8, '#FFE27A'); px(6, 9, '#5A3A10'); px(7, 9, '#5A3A10');
+        rect(9, 8, 2, 3, '#C9A26B'); px(10, 10, '#8E6A3E'); px(9, 8, '#E2C89A');
+        for (const [x, y] of [[5, 12], [7, 11], [8, 12], [10, 12], [6, 13], [9, 13]]) px(x, y, (x + y) & 1 ? '#F2B134' : '#FFE27A');
+        break;
+      }
+      // the giant driller: a spiral drill bit on a tracked hull with hazard stripes and smoking stacks
+      case 'driller': {
+        tread(0, 6, 9, 31, true); tread(26, 6, 9, 31, false);
+        hull(6, 11, 25, 31);
+        for (let x = 7; x <= 24; x++) for (const y of [12, 13]) px(x, y, ((x + y) >> 1) % 2 ? '#F2B134' : 1);
+        rect(10, 17, 12, 6, 3);
+        for (let x = 10; x <= 21; x++) { px(x, 17, 4); px(x, 22, 1); }
+        for (let x = 12; x <= 19; x++) { px(x, 19, '#9CC7DB'); px(x, 20, '#6E9CB4'); }
+        for (let y = 24; y <= 29; y += 2) for (let x = 11; x <= 20; x++) px(x, y, 1);
+        for (const ex of [8, 22]) { rect(ex, 26, 2, 4, 1); px(ex, 26, 5); px(ex + 1, 26, 5); }
+        // the bit: a steel cone with a spiral groove that turns as it moves
+        for (let y = 0; y <= 11; y++) {
+          const hw = 1 + y * 0.8;
+          for (let x = 0; x < 32; x++) {
+            const dx = x + 0.5 - 16;
+            if (Math.abs(dx) > hw) continue;
+            const band = ((Math.floor(dx * 0.7 + y * 1.1 + frame * 2) % 4) + 4) % 4;
+            const lit = dx < 0 ? 1 : 0;
+            px(x, y, Math.abs(dx) > hw - 1 ? 1 : band === 0 ? '#4E535C' : band === 1 ? (lit ? '#F2F4F7' : '#C4C9D1') : (lit ? '#B9BFC8' : '#8A909A'));
+          }
+        }
+        px(15, 0, '#F2F4F7'); px(16, 0, '#C4C9D1');
+        for (let x = 6; x <= 25; x++) { px(x, 10, 1); px(x, 11, x & 1 ? 2 : 3); }
         break;
       }
       case 'boss': case 'chief': {

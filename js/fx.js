@@ -265,10 +265,21 @@
 
     ambient(game, k) {
       const seen = new Set();
+      // spray thrown up where a flash flood's front races down the wadi
+      const f = game.flood, band = game.floodBand;
+      if (f && band && f.phase === 2 && f.front < 232 && !this.lite && this.every('flood', k, 2)) {
+        const x = f.dir > 0 ? Math.min(208, f.front) : Math.max(0, 208 - f.front);
+        this.add({ k: 'dot', x: x + R(-3, 3), y: R(band.y0 + 2, band.y1 - 2), vx: f.dir * R(0.6, 1.4), vy: R(-0.5, 0.1), drag: 0.93, life: R(16, 28), s0: R(2, 4), s1: 1, a0: 0.8, c: '239,228,208' });
+      }
       for (const t of game.tanks) {
         if (t.dead) continue;
         const id = 't' + t.id, s = t.size, cx = t.x + s / 2, cy = t.y + s / 2;
         seen.add(id);
+        // the driller tunnelling: earth kicked up over it, no tracks and no smoke
+        if (t.dig >= 2) {
+          if (t.dig === 2 && !this.lite && this.every(id + 'u', k, 5)) this.add({ k: 'dot', x: cx + R(-9, 9), y: cy + R(-5, 3), vx: R(-0.3, 0.3), vy: R(-0.5, -0.2), drag: 0.94, life: R(20, 34), s0: R(2, 3.5), s1: 6, a0: 0.45, c: DUST });
+          continue;
+        }
         if (t.moving && k > 0) {
           this.track(game, t, id);
           if (!this.lite && this.every(id + 'd', k, 7)) {

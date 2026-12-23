@@ -26,10 +26,19 @@
     if (s.skin && !s.skins.includes(s.skin)) s.skin = '';
     s.upg = Object.assign({ armor: 0, cannon: 0, engine: 0 }, s.upg);
     s.stats = Object.assign({ kills: 0, towers: 0, falcon: 0, buys: 0, bosses: 0, daily: [], bossTypes: [] }, s.stats);
+    if (!s.v) {
+      // Saves from before the wadi joined the journey: its four stages came in after stage 20, so the
+      // arenas beyond the journey move up by four. A player who had just finished the old journey plays the wadi next.
+      const shift = o => { const out = {}; for (const k in o) out[+k > 20 ? +k + 4 : k] = o[k]; return out; };
+      s.stars = shift(s.stars); s.best = shift(s.best);
+      if (s.unlocked > 21) s.unlocked += 4;
+      s.v = 2;
+    }
     return s;
   }
   const save = fillSave(store.get('save', {}));
   const persist = () => store.set('save', save);
+  if (!store.get('save', {}).v) persist();
   const P = TB.progress;
   const myRank = () => P.rankOf(save.xp);
   const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
@@ -70,18 +79,18 @@
   ICON.p1 = ICON.players[0]; ICON.p2 = ICON.players[1];
   for (const k of ['shield', 'whirl', 'mason', 'hammer', 'falcon', 'dates', 'coffee', 'qirba', 'najda', 'triple']) ICON.pu[k] = V(k);
   ICON.barrel = V('barrel'); ICON.crate = V('crate'); ICON.fury = V('fury');
-  for (const r of ['desert', 'oasis', 'mountains', 'coast', 'oldcity']) ICON.region[r] = V('region:' + r);
-  ICON.bosses = { fort: ICON.boss, king: V('king'), catapult: V('catapult'), ship: V('ship'), chief: V('chief') };
-  const BOSS_ORDER = ['king', 'fort', 'catapult', 'ship', 'chief'];
+  for (const r of L.REGION_ORDER) ICON.region[r] = V('region:' + r);
+  ICON.bosses = { fort: ICON.boss, king: V('king'), catapult: V('catapult'), ship: V('ship'), chief: V('chief'), driller: V('driller') };
+  const BOSS_ORDER = ['king', 'fort', 'catapult', 'ship', 'chief', 'driller'];
   const bossOf = st => (st.params && st.params.boss) || 'fort';
   const missionIcon = st => (st.mission === 'boss' ? ICON.bosses[bossOf(st)] : MISSION_ICON[st.mission]);
-  ICON.cage = V('cage'); ICON.vip = V('vip');
-  const MISSION_ICON = { defend: ICON.well, collect: ICON.skin, towers: ICON.tower, escort: ICON.camel, rescue: ICON.cage, survive: ICON.lantern, vip: ICON.vip, boss: ICON.boss };
-  const OBJ_ICON = { foe: ICON.foe, skin: ICON.skin, tower: ICON.tower, camel: ICON.camel, moon: ICON.lantern, boss: ICON.boss, cage: ICON.cage, vip: ICON.vip, duel: V('duel'), flag: V('flag') };
+  ICON.cage = V('cage'); ICON.vip = V('vip'); ICON.loot = V('loot'); ICON.flood = V('flood');
+  const MISSION_ICON = { defend: ICON.well, collect: ICON.skin, towers: ICON.tower, escort: ICON.camel, rescue: ICON.cage, survive: ICON.lantern, vip: ICON.vip, intercept: ICON.loot, boss: ICON.boss };
+  const OBJ_ICON = { foe: ICON.foe, skin: ICON.skin, tower: ICON.tower, camel: ICON.camel, moon: ICON.lantern, boss: ICON.boss, cage: ICON.cage, vip: ICON.vip, loot: ICON.loot, duel: V('duel'), flag: V('flag') };
   const TEAM_NAMES = ['فريق النخلة', 'فريق الموج'], TEAM_COLORS = ['#57C072', '#5AA8EA'];
   const TIME_NAME = { day: 'نهار', dawn: 'فجر', dusk: 'غروب', night: 'ليل' };
-  const MAQAM_NAME = { hijaz: 'مقام الحجاز', bayati: 'مقام البيات', kurd: 'مقام الكرد', saba: 'مقام الصبا', rast: 'مقام الرست', nahawand: 'مقام النهاوند' };
-  const RHYTHM = { desert: 'maqsum', oasis: 'baladi', mountains: 'saidi', coast: 'maqsum', oldcity: 'baladi' };
+  const MAQAM_NAME = { hijaz: 'مقام الحجاز', bayati: 'مقام البيات', kurd: 'مقام الكرد', saba: 'مقام الصبا', rast: 'مقام الرست', nahawand: 'مقام النهاوند', sikah: 'مقام السيكاه' };
+  const RHYTHM = { desert: 'maqsum', oasis: 'baladi', mountains: 'saidi', coast: 'maqsum', oldcity: 'baladi', wadi: 'ayyub' };
   document.documentElement.style.setProperty('--zellige', 'url("' + V('zellige') + '")');
 
   const PU_INFO = {
@@ -379,6 +388,7 @@
       case 'boss': return 'دمّر ' + TB.consts.BOSSES[bossOf(st)].name + ' واحمِ البئر';
       case 'rescue': { const total = count('C'); return 'حطّم ' + fmt(total) + ' أقفاص وأوصل ' + fmt(Math.max(1, total - (settings.difficulty === 'hard' ? 0 : 1))) + ' أسرى على الأقل إلى البئر'; }
       case 'vip': return 'احمِ عربة القائد سالم حتى تمرّ بـ' + fmt((st.stops || []).length) + ' مواقع وتخرج من الطرف الآخر';
+      case 'intercept': { const n = p.wagons || 4; return 'أوقف ' + fmt(Math.max(1, n - d.loot)) + ' من ' + fmt(n) + ' عربات غنيمة قبل أن تهرب'; }
     }
     return '';
   }
@@ -512,6 +522,7 @@
       survive: 'ليل مظلم: اصمد حتى الفجر، والفوانيس تضيء الطريق.', boss: 'لكل منطقة زعيم ضخم بحيلة مختلفة. اهزمه واحمِ البئر.',
       rescue: 'حطّم الأقفاص بقذائفك، ثم اقترب من الأسير فيمشي خلفك. أوصله إلى البئر واحمه من رصاص العقارب.',
       vip: 'عربة القائد سالم البيضاء تمرّ بمواقع على الطريق. احمها حتى تخرج؛ وهو يطلق على من يقف في خطّه.',
+      intercept: 'سرق العقارب الذهب وهربوا به في عربات على الطريق. دمّرها قبل أن تبلغ الأسهم الحمراء، أو قف في طريقها لتوقفها.',
     };
     for (const m in MISSION_HELP) $('help-missions').append(item(MISSION_ICON[m], L.MISSIONS[m].name, MISSION_HELP[m]));
     const TERRAIN = [[1, 'جدار طين', 'يتهدّم بالقذائف'], [2, 'حجر القلاع', 'لا يُكسر إلا بمدفع من ثلاث نجوم'], [3, 'ماء الواحة', 'يمنع الدبابات وتعبره القذائف'],
@@ -526,6 +537,7 @@
       catapult: 'زعيم الجبال: يرمي ثلاث صخرات معاً، وبعضها يبقى حجراً حيث يسقط',
       ship: 'زعيم الساحل: يبحر في الماء ويطلق رشقات جانبية نحو الشاطئ',
       chief: 'زعيم المدينة: يغضب كلما أصبته، فيستدعي رجاله ثم يندفع نحوك',
+      driller: 'زعيم الوادي: يغوص في الرمل فلا تصيبه قذيفة، ثم يخرج من تحتك. حين ترى الدائرة الحمراء والشقوق، ابتعد!',
     };
     for (const b of BOSS_ORDER) $('help-foes').append(item(ICON.bosses[b], C.BOSSES[b].name, BOSS_HELP[b]));
     for (const k of Object.keys(PU_INFO)) $('help-items').append(item(ICON.pu[k], PU_INFO[k][0], PU_INFO[k][1]));
@@ -534,6 +546,7 @@
       [ICON.fury, 'الحميّة', 'كل إصابة تملأ شريطاً تحت دبابتك؛ إذا امتلأ اشتعل مدفعك ثماني ثوانٍ: أسرع، وأقوى، وقذائفه تخترق ثلاثة أعداء'],
       [ICON.barrel, 'براميل الزيت', 'أصبها فتنفجر وتدمّر من حولها، وقد تشعل جاراتها. احذر: تؤذيك أنت أيضاً'],
       [ICON.crate, 'الإمداد الجوي', 'طائرة تُسقط صندوقاً بمظلّة كل حين. سابق العقارب إليه: فيه دراهم أو حميّة أو مكافأة'],
+      [ICON.flood, 'السيل', 'في وادي السيول يجري الماء فجأة في المجرى. إذا رأيت الأسهم الحمراء على الضفتين فاخرج منه؛ والسيل يجرف الأعداء أيضاً'],
     ];
     for (const [ic, t, d] of EXTRAS) $('help-extras').append(item(ic, t, d));
   }
@@ -622,7 +635,7 @@
     { id: 'towers', name: 'هادم الأبراج', desc: 'اهدم عشرة أبراج', icon: ICON.tower, test: () => save.stats.towers >= 10 },
     { id: 'night', name: 'ابن الليل', desc: 'اصمد حتى الفجر في مرحلة ليلية', icon: ICON.lantern, test: c => c.r && c.r.won && c.r.stage.time === 'night' },
     { id: 'boss', name: 'قاهر الزعيم', desc: 'اهزم أحد زعماء العقارب', icon: ICON.boss, test: () => save.stats.bosses >= 1 },
-    { id: 'bosshunter', name: 'صيّاد الزعماء', desc: 'اهزم زعماء المناطق الخمسة', icon: ICON.bosses.chief, test: () => BOSS_ORDER.every(b => save.stats.bossTypes.includes(b)) },
+    { id: 'bosshunter', name: 'صيّاد الزعماء', desc: 'اهزم زعماء المناطق الستة', icon: ICON.bosses.chief, test: () => BOSS_ORDER.every(b => save.stats.bossTypes.includes(b)) },
     { id: 'falconer', name: 'الصقّار', desc: 'أطلق الصقر عشر مرات', icon: ICON.falcon, test: () => save.stats.falcon >= 10 },
     { id: 'merchant', name: 'تاجر السوق', desc: 'اشترِ من السوق خمس مرات', icon: ICON.pu.coffee, test: () => save.stats.buys >= 5 },
     { id: 'architect', name: 'المهندس', desc: 'العب على خريطة من تصميمك', icon: ICON.pu.mason, test: c => c.r && c.r.stage.custom },
@@ -633,6 +646,8 @@
     { id: 'water', name: 'جامع القِرَب', desc: 'اجمع كل القِرَب في مهمة', icon: ICON.skin, test: c => c.r && c.r.won && c.r.mission === 'collect' && c.r.stats.skinsStolen === 0 && c.r.stats.skinsCollected >= c.r.stage.rows.join('').split('Q').length - 1 },
     { id: 'traveler', name: 'الرحّالة', desc: 'اوصل إلى المدينة القديمة', icon: ICON.lantern, test: () => save.unlocked >= 17 },
     { id: 'hero', name: 'بطل الواحة', desc: 'أكمل الرحلة كلها', icon: ICON.star, test: () => save.unlocked > L.count },
+    { id: 'nostolen', name: 'لا شيء يهرب', desc: 'أوقف كل عربات الغنيمة في مهمة', icon: ICON.loot, test: c => c.r && c.r.won && c.r.mission === 'intercept' && c.r.stats.wagonsEscaped === 0 },
+    { id: 'flood', name: 'ابن الوادي', desc: 'دع السيل يجرف ثلاثة أعداء في مرحلة واحدة', icon: ICON.flood, test: c => c.r && c.r.stats.drowned >= 3 },
     { id: 'friends', name: 'أصدقاء الواحة', desc: 'افوزوا معاً عبر الإنترنت', icon: ICON.players[2], test: c => c.r && c.r.won && c.r.online && !c.r.duel },
     { id: 'stars', name: 'نجوم الصحراء', desc: 'اجمع ثلاثين نجمة', icon: ICON.star, test: () => totalStars() >= 30 },
     { id: 'student', name: 'تلميذ القائد', desc: 'أنهِ الدرس مع القائد سالم', icon: ICON.commander, test: c => c.r && c.r.tutorial && c.r.won },
@@ -786,7 +801,7 @@
   $('b-quit').onclick = () => (guest() ? NET.leave(false) : goJourney());
 
   function dyingBanner(data) {
-    const why = { well: 'سقط البئر!', lives: 'نفدت الدبابات!', camels: 'ضاعت القافلة!', skins: 'سُرقت القِرَب!', prisoners: 'ضاع الأسرى!', vip: 'أُصيبت عربة القائد!' }[data.reason] || '';
+    const why = { well: 'سقط البئر!', lives: 'نفدت الدبابات!', camels: 'ضاعت القافلة!', skins: 'سُرقت القِرَب!', prisoners: 'ضاع الأسرى!', vip: 'أُصيبت عربة القائد!', loot: 'هربت الغنيمة!' }[data.reason] || '';
     $('banner').textContent = why;
     $('banner').classList.add('rise');
     TB.audio.engine('off');
@@ -1021,7 +1036,7 @@
     persist();
     showXP('o-xp', r, checkMedals(r).length);
     $('o-reason').textContent = { well: 'سقط البئر في يد العقارب.', lives: NET.active ? 'نفدت دباباتكم.' : 'نفدت دباباتك.', camels: 'لم تصل القافلة.', skins: 'سرق العقارب القِرَب.',
-      prisoners: 'لم يبقَ من الأسرى ما يكفي.', vip: 'أُصيبت عربة القائد سالم.' }[r.reason] || '';
+      prisoners: 'لم يبقَ من الأسرى ما يكفي.', vip: 'أُصيبت عربة القائد سالم.', loot: 'هرب العقارب بالغنيمة.' }[r.reason] || '';
     $('o-score').textContent = fmt(r.score);
     const earned = $('o-earned');
     earned.textContent = '';
@@ -1787,7 +1802,7 @@
         let ch = rows[y >> 1][x >> 1];
         const h = half[ch], sx = x & 1, sy = y & 1;
         if (ch === 'T') ch = sx || sy ? '.' : 'T';
-        else if (ch === 'Q' || ch === 'L') ch = '.';
+        else if (ch === 'Q' || ch === 'L' || ch === '=') ch = '.';
         else if (ch === 'B') ch = '~';
         if (!h) row += ch;
         else row += (h[1] === 'l' && !sx) || (h[1] === 'r' && sx) || (h[1] === 't' && !sy) || (h[1] === 'b' && sy) ? h[0] : '.';

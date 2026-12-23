@@ -110,6 +110,22 @@
       `<path d="M32 4V12" stroke="${INK}" stroke-width="2"/><path d="M33 4L42 7L33 10Z" fill="${p[4]}" ${O}/>`,
     chief: p => VEHICLE.boss(p) + `<path d="M8 12V2M56 12V2" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>` +
       `<path d="M8.5 2.5L16 5L8.5 8Z" fill="${p[4]}" ${O}/><path d="M55.5 2.5L48 5L55.5 8Z" fill="${p[4]}" ${O}/>` + crown(23, 31, 18),
+    driller: p => treads(2, 18, 12, 44, p) + treads(50, 18, 12, 44, p) +
+      `<rect x="12" y="22" width="40" height="40" rx="3" fill="url(#hull)" ${O}/>` +
+      `<clipPath id="hz2"><rect x="13" y="25" width="38" height="6"/></clipPath><g clip-path="url(#hz2)"><rect x="13" y="25" width="38" height="6" fill="${INK}"/>` +
+      [0, 1, 2, 3, 4, 5].map(i => `<path d="M${10 + i * 8} 33L${16 + i * 8} 23" stroke="#F2B134" stroke-width="3.4"/>`).join('') + `</g>` +
+      `<rect x="20" y="35" width="24" height="12" rx="3" fill="${p[2]}" ${O}/><rect x="23" y="38" width="18" height="4" rx="1.5" fill="#9CC7DB"/>` +
+      `<path d="M20 52H44M20 56H44" stroke="${p[0]}" stroke-width="2" stroke-linecap="round"/>` +
+      [17, 47].map(x => `<circle cx="${x}" cy="56" r="3.2" fill="${p[0]}" stroke="${p[4]}" stroke-width="1.6"/>`).join('') +
+      `<rect x="15" y="19" width="34" height="6" rx="2" fill="${p[1]}" ${O}/>` +
+      `<path d="M32 1L47 20H17Z" fill="url(#drill)" ${O}/>` +
+      `<path d="M27 8L39 12M23 13L43 17M30 4.5L36 6.5" stroke="${p[0]}" stroke-width="1.8" stroke-linecap="round"/>`,
+    wagon: p => wheel(4, 10, 9, 14, p) + wheel(51, 10, 9, 14, p) + wheel(4, 40, 9, 14, p) + wheel(51, 40, 9, 14, p) +
+      `<rect x="16" y="4" width="32" height="20" rx="5" fill="url(#hull)" ${O}/><rect x="20" y="8" width="24" height="6" rx="2" fill="#9CC7DB" ${O}/>` +
+      `<rect x="11" y="25" width="42" height="35" rx="3" fill="${p[0]}" ${O}/><rect x="11" y="25" width="42" height="4" fill="${p[4]}"/>` +
+      `<rect x="16" y="33" width="18" height="13" rx="2" fill="url(#gold)" ${O}/><path d="M16 38H34" stroke="#5A3A10" stroke-width="2"/><rect x="23" y="37" width="4" height="4" fill="#5A3A10"/>` +
+      `<path d="M38 33Q44 30 47 36Q48 45 41 46Q36 45 37 38Z" fill="#C9A26B" ${O}/><path d="M40 33L44 31" stroke="${INK}" stroke-width="1.6"/>` +
+      [[19, 52], [26, 54], [33, 51], [40, 54], [46, 51]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.2" fill="#F2B134" stroke="${INK}" stroke-width="1.4"/>`).join(''),
     // Commander Salem's white car with a green pennant
     vip: p => wheel(10, 10, 9, 14, p) + wheel(45, 10, 9, 14, p) + wheel(10, 40, 9, 14, p) + wheel(45, 40, 9, 14, p) +
       `<rect x="17" y="6" width="30" height="54" rx="9" fill="url(#hull)" ${O}/><rect x="20.5" y="17" width="23" height="8" rx="3" fill="#7FB4CC" ${O}/>` +
@@ -119,7 +135,8 @@
   const vehicle = (design, pal) => {
     const skin = skinOf(pal), p = skin ? skin.colors : PALS[pal] || PALS.p1;
     return svg(VEHICLE[design](p, skin && skin.pattern && DECO[skin.pattern] ? DECO[skin.pattern](p) : ''), hullDefs(p) +
-      rad('rock', [[0, '#D8D2C6'], [0.6, '#9A958C'], [1, '#5E5A54']], 0.38, 0.35, 0.75) + lin('sail', [[0, '#FFF6E0'], [1, '#D9C8A0']], 0, 1));
+      rad('rock', [[0, '#D8D2C6'], [0.6, '#9A958C'], [1, '#5E5A54']], 0.38, 0.35, 0.75) + lin('sail', [[0, '#FFF6E0'], [1, '#D9C8A0']], 0, 1) +
+      lin('drill', [[0, '#E6E8EC'], [0.5, '#9EA3AC'], [1, '#5A5F68']]) + lin('gold', [[0, '#FFE08A'], [0.5, '#E2AE3C'], [1, '#A8761A']], 0.3, 1));
   };
 
   // ---------- the oasis ----------
@@ -219,6 +236,8 @@
     catapult: () => vehicle('catapult', 'wood'),
     ship: () => vehicle('ship', 'ship'),
     chief: () => vehicle('chief', 'enemy'),
+    driller: () => vehicle('driller', 'enemy'),
+    loot: () => vehicle('wagon', 'enemy'),
     vip: () => vehicle('vip', 'vip'),
 
     // a prisoner of the gang behind wooden bars
@@ -309,6 +328,11 @@
       `<path d="M32 26Q38 34 40 40Q42 50 32 54Q22 50 24 40Q26 34 30 30Q30 38 34 40Q34 32 32 26Z" fill="#FFE27A"/>`,
     lin('fl', [[0, '#FFD25A'], [0.5, '#FF8A2C'], [1, '#C8281A']], 0, 1)),
   });
+  ICONS.flood = () => svg(
+    `<path d="M4 30Q14 20 24 30T44 30T64 30V60H4Z" fill="#8A6440" ${O}/><path d="M4 42Q14 34 24 42T44 42T64 42" stroke="#C9B08A" stroke-width="2.6" fill="none" stroke-linecap="round"/>` +
+    `<path d="M4 30Q14 20 24 30T44 30T64 30" stroke="#EFE4D0" stroke-width="3" fill="none" stroke-linecap="round"/>` +
+    `<path d="M10 14H30M22 8L30 14L22 20" stroke="#D2412E" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<circle cx="47" cy="49" r="3" fill="#EFE4D0"/><circle cx="18" cy="52" r="2.2" fill="#EFE4D0"/>`);
   ICONS.qirba = ICONS.skin;
 
   // ---------- regions: small round windows onto each landscape ----------
@@ -332,6 +356,12 @@
       `<circle cx="20" cy="22" r="6" fill="#FFD25A" stroke="${INK}" stroke-width="2"/><path d="M-4 44Q8 40 20 44T44 44T68 44V70H-4Z" fill="#2E9CC4" stroke="${INK}" stroke-width="2.2"/>` +
       `<g stroke="${INK}" stroke-width="2" stroke-linejoin="round"><path d="M41 40V18" stroke-width="2.4"/><path d="M30 17Q45 20 53 33L41 37Q37 27 30 17Z" fill="#FFF6E0"/><path d="M29 39H55L52 45Q42 48 32 45Z" fill="#9C6431"/></g>` +
       `<path d="M8 53Q14 51 20 53M36 56Q42 54 48 56" stroke="#B7E9F7" stroke-width="1.6" fill="none" stroke-linecap="round"/>`),
+    wadi: () => vignette([[0, '#7DB6E0'], [1, '#F4D9B0']],
+      `<g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"><path d="M-4 16L14 21L19 38L11 56L-4 58Z" fill="#B0663F"/><path d="M68 12L50 19L45 37L53 56L68 58Z" fill="#9C5535"/></g>` +
+      `<path d="M14 21L16 30M50 19L48 28" stroke="#D9895E" stroke-width="2" stroke-linecap="round"/>` +
+      `<path d="M32 46V33M32 37L26 32M32 36L38 31" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/><ellipse cx="32" cy="30" rx="12" ry="4.2" fill="#5E9E48" stroke="${INK}" stroke-width="2"/>` +
+      `<path d="M-4 48Q14 42 32 48T68 46V70H-4Z" fill="#8A6440" stroke="${INK}" stroke-width="2.2"/>` +
+      `<path d="M4 52Q10 50 16 52M26 56Q32 54 38 56M44 51Q50 49 56 51" stroke="#EFE4D0" stroke-width="1.8" fill="none" stroke-linecap="round"/>`),
     oldcity: () => vignette([[0, '#3E3A78'], [1, '#E8996A']],
       `<circle cx="47" cy="17" r="4.5" fill="#FFF0C0"/><g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round">` +
       `<path d="M6 60V34H14V30H20V34H24V60Z" fill="#C99A62"/><path d="M38 60V24H44V20H48V24H50V60Z" fill="#B3854F"/>` +

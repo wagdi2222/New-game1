@@ -1,21 +1,23 @@
-// The journey: five regions, twenty stages with different missions, endless stages after that,
+// The journey: six regions, twenty-four stages with different missions, endless stages after that,
 // a daily challenge everyone shares, and codes for sharing maps made in the editor.
 // Maps are 13x13 tiles of 16px:
 //   .  sand        #  mud wall     @  fort stone   ~  water       %  palm        -  dune       *  quicksand
 //   [ ] ^ _  mud halves (left, right, top, bottom)     { } / \  stone halves
 //   T  enemy tower   Q  water skin   L  lantern   B  dhow on the water (two tiles wide)
 //   w  open sea for the pirate ship (water that is never filled in)      C  a cage with a prisoner
+//   =  the dry bed of a wadi, where the flash floods run
 (function () {
   'use strict';
   const TB = window.TB = window.TB || {};
 
-  const REGION_ORDER = ['desert', 'oasis', 'mountains', 'coast', 'oldcity'];
+  const REGION_ORDER = ['desert', 'oasis', 'mountains', 'coast', 'oldcity', 'wadi'];
   const REGIONS = {
     desert: { name: 'الصحراء', maqam: 'hijaz', mix: [6, 4, 0, 0, 1], icon: 'dune' },
     oasis: { name: 'الواحات', maqam: 'bayati', mix: [5, 4, 0, 3, 1], icon: 'palm' },
     mountains: { name: 'الجبال', maqam: 'kurd', mix: [4, 4, 3, 2, 2], icon: 'stone' },
     coast: { name: 'الساحل', maqam: 'saba', mix: [4, 4, 3, 3, 3], icon: 'dhow' },
     oldcity: { name: 'المدينة القديمة', maqam: 'rast', mix: [3, 4, 3, 3, 4], icon: 'lantern' },
+    wadi: { name: 'وادي السيول', maqam: 'sikah', mix: [4, 4, 3, 3, 4], icon: 'wadi' },
   };
 
   const MISSIONS = {
@@ -27,6 +29,7 @@
     boss: { name: 'اهزم الزعيم', well: true },
     rescue: { name: 'حرّر الأسرى', well: true },
     vip: { name: 'احمِ القائد سالم', well: false },
+    intercept: { name: 'اعترض الغنيمة', well: false },
     tutorial: { name: 'الدرس الأول', well: true },
     duel: { name: 'آخر من يصمد', well: false },
     flag: { name: 'خطف الراية', well: false },
@@ -52,7 +55,11 @@
     { region: 'oldcity', mission: 'towers', time: 'day', seed: 173, name: 'أسوار المدينة', brief: 'نصب العقارب أبراجهم في أزقة المدينة القديمة. حرّر المدينة منها.' },
     { region: 'oldcity', mission: 'collect', time: 'dawn', seed: 181, name: 'سقاية الحي', brief: 'أهل الحي عطشى. اجمع القِرَب من الأزقة قبل أن يأخذها العقارب.' },
     { region: 'oldcity', mission: 'survive', time: 'night', seed: 191, name: 'ليلة السوق', brief: 'آخر هجوم ليلي على سوق المدينة. اصمد حتى الفجر.' },
-    { region: 'oldcity', mission: 'boss', time: 'dusk', seed: 199, name: 'القلعة الكبرى', brief: 'زعيم العقارب بنفسه في القلعة الكبرى. كلما أصبته غضب أكثر: يستدعي رجاله ثم يندفع نحوك. انتصر عليه لتكتمل الرحلة!' },
+    { region: 'oldcity', mission: 'boss', time: 'dusk', seed: 199, name: 'القلعة الكبرى', brief: 'زعيم العقارب بنفسه في القلعة الكبرى. كلما أصبته غضب أكثر: يستدعي رجاله ثم يندفع نحوك. انتصر عليه لتتحرّر المدينة!' },
+    { region: 'wadi', mission: 'defend', time: 'day', seed: 211, name: 'مدخل الوادي', brief: 'فرّ من بقي من العقارب إلى وادي السيول. احذر: حين تسمع هدير الماء ابتعد عن مجرى الوادي، فالسيل يجرف كل ما فيه… وقد يجرف العقارب أيضاً!' },
+    { region: 'wadi', mission: 'intercept', time: 'dawn', seed: 223, name: 'الغنيمة المسروقة', brief: 'عربات العقارب تهرب بما نهبوه من المدينة. دمّرها قبل أن تخرج من الوادي، وقف في طريقها لتوقفها.' },
+    { region: 'wadi', mission: 'survive', time: 'night', seed: 227, name: 'ليلة السيل', brief: 'ليلة ممطرة في أعالي الجبال، والسيول تنحدر إلى الوادي. اصمد حتى الفجر، وراقب المجرى.' },
+    { region: 'wadi', mission: 'boss', time: 'dusk', seed: 239, name: 'الحفّار العملاق', brief: 'آخر أسلحة العقارب: حفّار عملاق يغوص تحت الرمل ثم يخرج من تحتك! إذا تشقّقت الأرض حولك فابتعد فوراً، واضربه حين يظهر. انتصر عليه لتكتمل الرحلة!' },
   ];
 
   function rng(seed) {
@@ -145,6 +152,21 @@
     },
   };
 
+  PAINT.wadi = function (grid, rand, k) {
+    const { blob, line, put, ri } = painter(grid, rand, true);
+    // rocky banks, acacias and ruined walls on both sides of the riverbed
+    for (let i = 0; i < 2 + k * 2; i++) line(ri(0, 5), ri(1, 4), ri(2, 3), rand() < 0.6, '#');
+    for (let i = 0; i < 2 + k * 2; i++) line(ri(0, 5), ri(9, 10), ri(2, 3), rand() < 0.6, '#');
+    for (let i = 0; i < 2 + k; i++) put(ri(0, 5), rand() < 0.5 ? 5 : 8, rand() < 0.55 ? '@' : '%');
+    for (let i = 0; i < 1 + k; i++) blob(ri(0, 5), ri(1, 10), 2, 1, '-', 0.8);
+    for (let i = 0; i < k; i++) put(ri(1, 5), ri(2, 4), '@');
+    if (rand() < 0.5) put(ri(1, 5), ri(9, 10), '*');
+    if (rand() < 0.5) { const x = ri(1, 4); put(x, 3, '~'); put(x, 2, '%'); }
+    // the dry bed itself, two tiles wide across the whole field
+    for (const y of [6, 7]) for (let x = 0; x < 13; x++) grid[y][x] = '=';
+    return { wadi: 6 };
+  };
+
   // ---------- reachability: steel, water and boats block, everything else can be crossed or shot ----------
   const blocked = ch => ch === '@' || ch === '~' || ch === 'B' || ch === 'w' || ch === '{' || ch === '}' || ch === '/' || ch === '\\';
   function flood(grid, sx, sy) {
@@ -189,9 +211,10 @@
     const k = Math.min(2, regionIdx * 0.5 + (def.level || 0) * 0.15);
     const grid = Array.from({ length: 13 }, () => Array(13).fill('.'));
     const boss = def.mission === 'boss';
-    PAINT[def.region](grid, rand, boss ? Math.max(0, k - 0.5) : k);
+    const painted = PAINT[def.region](grid, rand, boss ? Math.max(0, k - 0.5) : k) || {};
+    const wadiRow = painted.wadi == null ? null : painted.wadi;
     // The boss is 32px wide: thin the arena out so it has room to move
-    if (boss) for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (grid[y][x] !== '.' && grid[y][x] !== 'B' && rand() < 0.2) grid[y][x] = '.';
+    if (boss) for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (grid[y][x] !== '.' && grid[y][x] !== 'B' && grid[y][x] !== '=' && rand() < 0.2) grid[y][x] = '.';
     // The pirate ship sails the two water tiles down the left edge; the top row stays a way past it
     if (boss && def.region === 'coast') {
       for (let y = 1; y <= 12; y++) { grid[y][0] = 'w'; grid[y][1] = 'w'; }
@@ -202,7 +225,8 @@
     const mark = (x, y) => { if (x >= 0 && x <= 12) road.add(x + ',' + y); };
     if (def.mission === 'vip') {
       // Salem's rounds: in from the left, up, across the top, down, and out to the right, stopping at three posts
-      const r0 = 9 + Math.floor(rand() * 2), c1 = 2 + Math.floor(rand() * 2), top = 2 + Math.floor(rand() * 2), c2 = 8 + Math.floor(rand() * 3), r1 = 6 + Math.floor(rand() * 2);
+      const r0 = 9 + Math.floor(rand() * 2), c1 = 2 + Math.floor(rand() * 2), top = 2 + Math.floor(rand() * 2), c2 = 8 + Math.floor(rand() * 3);
+      const r1 = wadiRow != null ? 4 + Math.floor(rand() * 2) : 6 + Math.floor(rand() * 2);
       road = new Set();
       for (let x = 0; x <= c1; x++) mark(x, r0);
       for (let y = top; y <= r0; y++) mark(c1, y);
@@ -212,8 +236,10 @@
       waypoints = [[-1, r0], [c1, r0], [c1, top], [c2, top], [c2, r1], [13, r1]];
       stops = [2, 3, 4];
     }
-    if (def.mission === 'escort') {
-      const r0 = 3 + Math.floor(rand() * 3), r1 = 7 + Math.floor(rand() * 3), c1 = 4 + Math.floor(rand() * 5);
+    // The caravan's road, or the road the gang's loot wagons flee along; in a wadi it fords the riverbed once
+    if (def.mission === 'escort' || def.mission === 'intercept') {
+      const wet = wadiRow != null;
+      const r0 = (wet ? 2 : 3) + Math.floor(rand() * 3), r1 = (wet ? 9 : 7) + Math.floor(rand() * (wet ? 2 : 3)), c1 = 4 + Math.floor(rand() * 5);
       road = new Set();
       for (let x = 0; x <= c1; x++) mark(x, r0);
       for (let y = Math.min(r0, r1); y <= Math.max(r0, r1); y++) mark(c1, y);
@@ -270,7 +296,7 @@
       }
     }
     connect(grid, targets, rand);
-    return { rows: grid.map(r => r.join('')), waypoints, stops };
+    return { rows: grid.map(r => r.join('')), waypoints, stops, wadi: wadiRow };
   }
 
   function params(mission, regionIdx, level) {
@@ -281,8 +307,9 @@
       case 'escort': return { camels: 3, camelHp: 4 };
       case 'rescue': return { cageHp: 3 + Math.floor(regionIdx / 2) };
       case 'vip': return { vipHp: 8 };
+      case 'intercept': return { wagons: 4 + (regionIdx >= 3 ? 1 : 0), wagonHp: 4 + Math.floor(regionIdx / 2) };
       case 'survive': return { seconds: 60 + regionIdx * 15 };
-      case 'boss': return { bossHp: 50 + regionIdx * 15, boss: BOSS_OF[REGION_ORDER[regionIdx]] };
+      case 'boss': return { bossHp: Math.min(110, 50 + regionIdx * 15), boss: BOSS_OF[REGION_ORDER[regionIdx]] };
     }
     return {};
   }
@@ -293,14 +320,14 @@
     const map = build(Object.assign({}, def, { level, towers }));
     return {
       n, name: def.name, region: def.region, mission: def.mission, time: def.time, brief: def.brief,
-      rows: map.rows, waypoints: map.waypoints, stops: map.stops, level, regionIdx,
+      rows: map.rows, waypoints: map.waypoints, stops: map.stops, wadi: map.wadi, level, regionIdx,
       well: MISSIONS[def.mission].well, mix: REGIONS[def.region].mix,
       params: params(def.mission, regionIdx, level),
     };
   }
 
-  const BOSS_OF = { desert: 'king', oasis: 'fort', mountains: 'catapult', coast: 'ship', oldcity: 'chief' };
-  const MISSION_CYCLE = ['defend', 'collect', 'towers', 'escort', 'rescue', 'survive', 'vip', 'boss'];
+  const BOSS_OF = { desert: 'king', oasis: 'fort', mountains: 'catapult', coast: 'ship', oldcity: 'chief', wadi: 'driller' };
+  const MISSION_CYCLE = ['defend', 'collect', 'towers', 'escort', 'rescue', 'survive', 'intercept', 'vip', 'boss'];
   const DEFAULT_BRIEF = {
     defend: 'موجة جديدة من العقارب تقترب. احمِ البئر.',
     collect: 'القِرَب متناثرة في الساحة. اجمعها قبل العدو.',
@@ -310,6 +337,7 @@
     boss: 'زعيم جديد للعقارب يقترب. اهزمه!',
     rescue: 'العقارب يحتجزون أسرى في أقفاص. حطّمها وأوصل الأسرى إلى البئر.',
     vip: 'سأتفقّد المواقع اليوم. احمِ عربتي حتى أنهي جولتي.',
+    intercept: 'عربات العقارب تهرب بالغنيمة. دمّرها قبل أن تخرج.',
   };
   function generated(n, seed, region, mission, level, name) {
     const time = mission === 'survive' ? 'night' : mission === 'boss' ? 'dusk' : ['day', 'dawn', 'dusk'][seed % 3];
@@ -365,12 +393,12 @@
     regionOf: n => CAMPAIGN[Math.min(n, CAMPAIGN.length) - 1].region,
     get(n) {
       if (n <= CAMPAIGN.length) return stageFrom(CAMPAIGN[n - 1], n, n - 1);
-      const i = n - CAMPAIGN.length - 1, region = REGION_ORDER[i % 5], mission = MISSION_CYCLE[i % MISSION_CYCLE.length];
+      const i = n - CAMPAIGN.length - 1, region = REGION_ORDER[i % REGION_ORDER.length], mission = MISSION_CYCLE[i % MISSION_CYCLE.length];
       return generated(n, n * 7919 + 13, region, mission, Math.min(30, n - 1), REGIONS[region].name + ' · ' + (n - CAMPAIGN.length));
     },
     daily(key) {
       const k = key || dayKey(), seed = seedOf('waha' + k);
-      const region = REGION_ORDER[seed % 5], mission = MISSION_CYCLE[(seed >>> 3) % MISSION_CYCLE.length];
+      const region = REGION_ORDER[seed % REGION_ORDER.length], mission = MISSION_CYCLE[(seed >>> 3) % MISSION_CYCLE.length];
       const st = generated(0, seed % 100000 + 1, region, mission, 10, 'تحدي اليوم');
       st.daily = k;
       return st;
@@ -387,6 +415,7 @@
     // Arenas for duels between friends: the same on every side, so no corner is better than another.
     // 'duel' mirrors the map four ways; 'flag' turns it half a circle, with bases in two opposite corners
     arena(mode, seed) {
+      // duels stay out of the wadi: no floods in a fair fight
       const rand = rng(seed || 1), region = REGION_ORDER[(seed >>> 2) % 5];
       const grid = Array.from({ length: 13 }, () => Array(13).fill('.'));
       const put = (x, y, ch) => {

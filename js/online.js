@@ -252,7 +252,8 @@
         stats: { deaths: st.deaths, hpLost: st.hpLost, wellDamaged: st.wellDamaged, camelsLost: st.camelsLost, camelsArrived: st.camelsArrived,
           skinsCollected: st.skinsCollected, skinsStolen: st.skinsStolen, combo: st.combo, towers: st.towers, boss: st.boss, falconUses: st.falconUses, kills: st.kills,
           prisonersSaved: st.prisonersSaved, prisonersLost: st.prisonersLost, vipHit: st.vipHit, storms: st.storms,
-          maxCombo: st.maxCombo, furies: st.furies, crates: st.crates, barrelBest: st.barrelBest },
+          maxCombo: st.maxCombo, furies: st.furies, crates: st.crates, barrelBest: st.barrelBest,
+          wagonsStopped: st.wagonsStopped, wagonsEscaped: st.wagonsEscaped, floods: st.floods, drowned: st.drowned },
       },
     }, true);
     O.inGame = false;

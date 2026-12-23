@@ -101,6 +101,7 @@
     saba: [0, 1.5, 3, 4, 7, 8, 10],
     rast: [0, 2, 3.5, 5, 7, 9, 10.5],
     nahawand: [0, 2, 3, 5, 7, 8, 11],
+    sikah: [0, 1.5, 3.5, 5, 6.5, 8.5, 10.5],
   };
   const TONIC = 146.83; // D3
   const freqOf = (maqam, degree, octave) => {
@@ -115,7 +116,7 @@
     [[2, 1], [3, 1], [4, 2], [3, 1], [2, 1], [1, 2], [2, 1], [1, 1], [0, 4], [null, 2]],
   ];
   const SONG = [0, 1, 0, 3, 2, 1, 2, 3];
-  const RHYTHMS = { maqsum: 'DT.TD.T.', baladi: 'DD.TD.T.', saidi: 'DT.DD.T.', malfuf: 'D..T..k.', menu: 'D...T.k.' };
+  const RHYTHMS = { maqsum: 'DT.TD.T.', baladi: 'DD.TD.T.', saidi: 'DT.DD.T.', malfuf: 'D..T..k.', menu: 'D...T.k.', ayyub: 'D.kTD.kT' };
   const SCORE = (() => {
     const steps = [];
     for (const p of SONG) for (const [deg, len] of PHRASES[p]) { steps.push(deg == null ? null : [deg, len]); for (let i = 1; i < len; i++) steps.push(undefined); }
@@ -222,6 +223,11 @@
     chute: t => { noise(t, 0.2, { freq: 900, to: 2400, filter: 'bandpass', q: 2, vol: 0.14 }); },
     crate: t => [659, 880, 1109, 1319, 1760].forEach((f, i) => tone(f, t + i * 0.06, 0.1, { vol: 0.05, type: 'triangle' })),
     triple: t => [0, 0.06, 0.12].forEach(d => tone(900, t + d, 0.08, { to: 300, vol: 0.06 })),
+    // the wadi: a far-off rumble before the flood, then the rush of water
+    rumble: t => { noise(t, 2.4, { freq: 140, to: 320, filter: 'lowpass', vol: 0.3 }); tone(48, t, 2.2, { type: 'sine', to: 60, vol: 0.14 }); },
+    flood: t => { noise(t, 3.2, { freq: 700, to: 2200, filter: 'bandpass', q: 0.8, vol: 0.3 }); noise(t, 2.6, { freq: 160, filter: 'lowpass', vol: 0.3 }); },
+    drill: t => { tone(180, t, 0.9, { type: 'sawtooth', to: 70, vol: 0.07 }); tone(186, t, 0.9, { type: 'square', to: 74, vol: 0.04 }); noise(t, 0.9, { freq: 900, to: 200, filter: 'bandpass', q: 3, vol: 0.18 }); },
+    escape: t => [784, 659, 523, 392].forEach((f, i) => tone(f, t + i * 0.08, 0.12, { type: 'sawtooth', vol: 0.035 })),
     slowmo: t => { tone(220, t, 1.1, { type: 'sine', to: 55, vol: 0.12 }); noise(t, 0.9, { freq: 1200, to: 150, vol: 0.12 }); },
   };
   // the chain of hits climbs in pitch with every link
