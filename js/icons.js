@@ -50,6 +50,29 @@
       `<rect x="16" y="49" width="32" height="3.6" rx="1.8" fill="${p[4]}"/><path d="M24 55.5V58M30 55.5V58M36 55.5V58M42 55.5V58" stroke="${p[0]}" stroke-width="2.2" stroke-linecap="round"/>` +
       `<rect x="29" y="2" width="6" height="30" rx="2" fill="${p[2]}" ${O}/><rect x="27.5" y="1.5" width="9" height="5.5" rx="2" fill="${p[1]}" ${O}/>` +
       `<circle cx="32" cy="36" r="12.5" fill="url(#tur)" ${O}/><circle cx="27.5" cy="31.5" r="3" fill="${p[3]}" opacity=".85"/>`,
+    // the gazelle: a narrow wedge on four wheels with racing stripes and a long thin gun
+    G: p => [12, 40].map(y => `<rect x="6" y="${y}" width="10" height="14" rx="3" fill="#1C1712" ${O}/><rect x="48" y="${y}" width="10" height="14" rx="3" fill="#1C1712" ${O}/>` +
+      `<path d="M8 ${y + 5}H14M8 ${y + 9}H14M50 ${y + 5}H56M50 ${y + 9}H56" stroke="${p[1]}" stroke-width="1.8"/>`).join('') +
+      `<path d="M32 4L44 15L47 52L41 61H23L17 52L20 15Z" fill="url(#hull)" ${O}/>` +
+      `<path d="M22 22L20.5 50M42 22L43.5 50" stroke="${p[4]}" stroke-width="3" stroke-linecap="round"/>` +
+      `<path d="M27 56.5H37" stroke="${p[0]}" stroke-width="2.2" stroke-linecap="round"/>` +
+      `<rect x="29.8" y="1" width="4.4" height="34" rx="1.6" fill="${p[2]}" ${O}/>` +
+      `<circle cx="32" cy="39" r="8.5" fill="url(#tur)" ${O}/><circle cx="29.3" cy="36.3" r="2.2" fill="${p[3]}" opacity=".85"/>`,
+    // the mountain: broad tracks, a boxy armoured hull, two guns and a square turret
+    H: (p, deco) => treads(1, 5, 14, 56, p) + treads(49, 5, 14, 56, p) +
+      `<rect x="13" y="10" width="38" height="51" rx="4" fill="url(#hull)" ${O}/>` + (deco || '') +
+      `<path d="M17 56H47" stroke="${p[0]}" stroke-width="2.4" stroke-linecap="round"/>` +
+      barrel(21.5, 1, 6, 27, p) + barrel(36.5, 1, 6, 27, p) +
+      `<rect x="17" y="21" width="30" height="28" rx="6" fill="url(#tur)" ${O}/>` +
+      [[21.5, 25.5], [42.5, 25.5], [21.5, 44.5], [42.5, 44.5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="${p[4]}"/>`).join('') +
+      `<rect x="21" y="29" width="8" height="3" rx="1.5" fill="${p[3]}" opacity=".8"/>`,
+    // the archer: six small wheels, a cab in front and a fat mortar tube at the back
+    R: (p, deco) => [7, 26, 45].map(y => wheel(3, y, 9, 12, p) + wheel(52, y, 9, 12, p)).join('') +
+      `<rect x="11" y="4" width="42" height="57" rx="5" fill="url(#hull)" ${O}/>` + (deco || '') +
+      `<rect x="16" y="8" width="32" height="13" rx="3" fill="${p[2]}" ${O}/><rect x="19.5" y="11" width="25" height="5" rx="2" fill="#9CC7DB"/>` +
+      `<path d="M16 26L11 21M48 26L53 21M16 56L11 61M48 56L53 61" stroke="${p[4]}" stroke-width="3" stroke-linecap="round"/>` +
+      `<circle cx="32" cy="41" r="14" fill="url(#tur)" ${O}/><circle cx="32" cy="41" r="9" fill="${p[0]}" ${O}/><circle cx="32" cy="41" r="5" fill="${INK}"/>` +
+      `<circle cx="28" cy="36.5" r="2.4" fill="${p[3]}" opacity=".85"/>`,
     jeep: p => wheel(11, 11, 9, 14, p) + wheel(44, 11, 9, 14, p) + wheel(11, 40, 9, 14, p) + wheel(44, 40, 9, 14, p) +
       `<rect x="18" y="8" width="28" height="50" rx="9" fill="url(#hull)" ${O}/><rect x="21" y="11" width="22" height="11" rx="5" fill="${p[2]}"/>` +
       `<rect x="20.5" y="24" width="23" height="5" rx="2" fill="#9CC7DB" ${O}/><rect x="18" y="38" width="28" height="4" fill="${p[4]}"/>` +

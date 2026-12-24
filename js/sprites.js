@@ -17,6 +17,7 @@
     ship: [null, '#3E2412', '#7A4A24', '#A86B3C', '#F1E4C8', '#D2412E'],
     wood: [null, '#2A1E14', '#6E4322', '#9C6431', '#C9C2B4', '#D2412E'],
     vip: [null, '#4A4038', '#D9D2C2', '#F6F2E8', '#FFFFFF', '#1F8A55'],
+    gold: [null, '#4A3208', '#A87A14', '#E0B23A', '#FFF2B8', '#D2412E'],
   };
 
   // Colours and patterns for the guardians' cars, sold in the souq: dark, mid, light, shine, accent
@@ -344,6 +345,73 @@
           }
         }
         px(6, 7, 4); px(7, 7, 4); px(6, 8, 4);
+        break;
+      }
+      // The gazelle: a narrow wedge on four wheels with racing stripes, a long thin gun and a small turret
+      case 'G0': case 'G1': case 'G2': case 'G3': {
+        const lvl = +design[1];
+        for (const wy of [3, 10]) for (const wx of [1, 13]) for (let j = 0; j < 3; j++) {
+          px(wx, wy + j, j === 1 ? ((frame + (wx === 1 ? 1 : 0)) % 2 ? 3 : 1) : '#1C1712'); px(wx + 1, wy + j, '#1C1712');
+        }
+        const span = { 1: [6, 9], 2: [5, 10], 3: [4, 11], 4: [4, 11], 14: [4, 11], 15: [5, 10] };
+        for (let y = 1; y <= 15; y++) {
+          const [x0, x1] = span[y] || [3, 12];
+          for (let x = x0; x <= x1; x++) px(x, y, x === x1 || y === 15 ? 1 : x === x0 || y === 1 ? 3 : 2);
+        }
+        for (let y = 6; y <= 13; y++) { px(4, y, 5); px(11, y, 5); }
+        for (const x of [6, 8]) { px(x, 14, 1); px(x + 1, 14, 3); }
+        if (lvl === 3) for (const [x, y] of [[3, 13], [3, 14], [2, 14], [12, 13], [12, 14], [13, 14]]) px(x, y, 5);
+        const gun = (x, top, brake) => {
+          for (let y = top; y <= 8; y++) px(x, y, y === top ? 4 : 3);
+          if (brake) { px(x - 1, top + 1, 1); px(x + 1, top + 1, 1); }
+        };
+        if (lvl <= 1) { gun(7, 0, lvl === 1); for (let y = 1; y <= 8; y++) px(8, y, 1); }
+        else { gun(6, 0, lvl === 3); gun(9, 0, lvl === 3); }
+        for (let y = 7; y <= 12; y++) for (let x = 5; x <= 10; x++) {
+          const dx = x + 0.5 - 8, dy = y + 0.5 - 9.8, d = Math.hypot(dx, dy);
+          if (d > 2.7) continue;
+          px(x, y, d > 1.9 ? (dx < 0 || dy < 0 ? 2 : 1) : 3);
+        }
+        px(7, 8, 4);
+        break;
+      }
+      // The mountain: broad tracks, a boxy armoured hull, a square turret and two guns at every level
+      case 'H0': case 'H1': case 'H2': case 'H3': {
+        const lvl = +design[1];
+        tread(0, 3, 1, 15, true); tread(13, 3, 1, 15, false);
+        hull(3, 3, 12, 15);
+        for (let x = 4; x <= 11; x++) px(x, 14, 1);
+        if (lvl >= 2) for (let y = 5; y <= 13; y += 2) { px(3, y, 5); px(12, y, 5); }
+        // two guns, heavier with each level
+        for (const gx of [5, 9]) {
+          for (let y = lvl >= 1 ? 0 : 1; y <= 6; y++) { px(gx, y, 3); px(gx + 1, y, 1); }
+          if (lvl >= 1) { px(gx - (gx === 5 ? 1 : 0), 1, 1); px(gx + (gx === 5 ? 1 : 2), 1, 1); px(gx, 0, 4); }
+        }
+        turret(4, 5, 11, 12, true);
+        for (const [x, y] of [[5, 6], [10, 6], [5, 11], [10, 11]]) px(x, y, lvl === 3 ? 5 : 1);
+        if (lvl === 3) for (let x = 6; x <= 9; x++) px(x, 5, 5);
+        px(6, 7, 4); px(7, 7, 4); px(6, 8, 4);
+        break;
+      }
+      // The archer: six small wheels, a cab in front and a fat mortar tube (two at the top levels) at the back
+      case 'R0': case 'R1': case 'R2': case 'R3': {
+        const lvl = +design[1];
+        for (const y of [2, 7, 12]) { wheel(1, y, 3); wheel(13, y, 3); }
+        rect(3, 1, 10, 14, 2);
+        for (let x = 3; x <= 12; x++) { px(x, 1, 3); px(x, 14, 1); }
+        for (let y = 1; y <= 14; y++) { px(3, y, 3); px(12, y, 1); }
+        for (let x = 5; x <= 10; x++) { px(x, 2, 4); px(x, 3, 1); }
+        px(4, 5, 5); px(11, 5, 5); px(4, 14, 5); px(11, 14, 5);
+        const tube = (cx, cy, r) => {
+          for (let y = Math.floor(cy - r - 1); y <= Math.ceil(cy + r + 1); y++) for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
+            const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.hypot(dx, dy);
+            if (d > r) continue;
+            px(x, y, d > r - 1 ? (dx < 0 && dy < 0 ? 3 : dx > 0 ? 1 : 2) : d > r - 1.9 ? 1 : '#1C1712');
+          }
+        };
+        if (lvl <= 1) tube(8, 9.5, lvl === 1 ? 4.2 : 3.6);
+        else { tube(5.8, 9.5, 3); tube(10.2, 9.5, 3); }
+        if (lvl === 3) for (const [x, y] of [[4, 4], [11, 4], [7, 14], [8, 14]]) px(x, y, 5);
         break;
       }
       case 'jeep':

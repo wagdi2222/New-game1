@@ -59,6 +59,7 @@
       this.trails.clear(); this.tracks.clear(); this.timers.clear();
       this.shk = 0; this.slow = null; this.intro = null; this.announce = null; this.flash = 0;
       this.bossShown = 1; this.bossId = null;
+      this.fireworks = null;
     }
 
     // How fast the battle runs right now: slower for a moment after the decisive blow
@@ -146,6 +147,9 @@
         case 'P': this.burst(x, y, GOLD, 14, 2.2); break;
         case 'D': this.dust(x, y, 12); this.kick(1); break;
         case 'F': this.flash = Math.max(this.flash, x || 0.5); break;
+        case 'L': this.bolt(x, y); break;
+        case 'H': this.horn(x, y, c); break;
+        case 'Z': this.fireworks = { t: 0, dur: 2600, cols: Array.isArray(x) && x.length ? x : [GOLD], next: 0 }; break;
       }
     }
 
@@ -236,6 +240,24 @@
       this.add({ k: 'dot', x: x + DX[dir] * 2, y: y + DY[dir] * 2, vx: DX[dir] * 0.3, vy: DY[dir] * 0.3, drag: 0.94, life: R(20, 30), s0: 3, s1: 7, a0: 0.25, c: '150,140,130', rise: 0.05 });
     }
 
+    // Lightning: a jagged white-blue bolt from the top of the field, a flash, and a scorch where it lands
+    bolt(x, y) {
+      const pts = [[x + R(-30, 30), -4]];
+      for (let i = 1; i < 9; i++) {
+        const k = i / 9, [px] = pts[i - 1];
+        pts.push([px + (x - px) * (1 / (9 - i + 1)) + R(-7, 7), -4 + (y + 4) * k]);
+      }
+      pts.push([x, y]);
+      this.add({ k: 'bolt', x, y, vx: 0, vy: 0, life: 12, pts, add: true });
+      this.add({ k: 'dot', x, y, vx: 0, vy: 0, life: 14, s0: 26, s1: 8, a0: 0.95, c: '200,235,255', add: true });
+      this.burst(x, y, '160,220,255', 16, 2.6);
+      this.flash = Math.max(this.flash, 0.55);
+      this.kick(3);
+    }
+    // A horn: rings of sound out of a car, in its colour
+    horn(x, y, c) {
+      for (let i = 0; i < 3; i++) this.add({ k: 'ring', x, y, vx: 0, vy: 0, life: 20 + i * 7, r0: 5 + i * 3, r1: 22 + i * 7, w: 1.6, a0: 0.9, c: c || GOLD, add: true });
+    }
     burst(x, y, c, n, v0) {
       this.add({ k: 'ring', x, y, vx: 0, vy: 0, life: 22, r0: 4, r1: 26, w: 2, a0: 0.9, c, add: true });
       for (let i = 0; i < n; i++) {
@@ -265,6 +287,23 @@
 
     ambient(game, k) {
       const seen = new Set();
+      // rain slanting across the field in a thunderstorm
+      if (game.rain > 0 && this.every('rain', k, this.lite ? 2 : 1)) {
+        for (let i = 0; i < (this.lite ? 2 : 4); i++) this.add({ k: 'spark', x: R(-10, 214), y: R(-10, 200), vx: -0.7, vy: 3.4, life: R(8, 13), w: 0.45, a0: 0.55, c: '190,210,255' });
+      }
+      // fireworks over a won battle
+      const fw = this.fireworks;
+      if (fw) {
+        fw.t += k * 16.667;
+        if (fw.t >= fw.next) {
+          fw.next = fw.t + R(160, 300);
+          const x = R(30, 178), y = R(24, 110), c = pick(fw.cols);
+          this.burst(x, y, c, this.lite ? 14 : 28, R(2.4, 3.4));
+          this.add({ k: 'dot', x, y, vx: 0, vy: 0, life: 16, s0: 18, s1: 4, a0: 0.8, c, add: true });
+          if (TB.audio) TB.audio.play('firework');
+        }
+        if (fw.t > fw.dur) this.fireworks = null;
+      }
       // spray thrown up where a flash flood's front races down the wadi
       const f = game.flood, band = game.floodBand;
       if (f && band && f.phase === 2 && f.front < 232 && !this.lite && this.every('flood', k, 2)) {
@@ -298,6 +337,11 @@
         if (t.team === 'p' && t.nitro > 0 && this.every(id + 'n', k, 1)) {
           const bx = cx - DX[t.dir] * 8 + R(-2, 2), by = cy - DY[t.dir] * 8 + R(-2, 2);
           this.add({ k: 'dot', x: bx, y: by, vx: -DX[t.dir] * R(0.4, 0.9), vy: -DY[t.dir] * R(0.4, 0.9), drag: 0.9, life: R(8, 14), s0: R(3, 5), s1: 1, a0: 0.9, c: pick(['120,200,255', '200,240,255', TEAL]), add: true });
+        }
+        // an elite raider trails motes of its colour
+        if (t.elite && !t.faded && !this.lite && this.every(id + 'e', k, 4)) {
+          const el = TB.consts.ELITES[t.elite], a = R(0, Math.PI * 2);
+          if (el) this.add({ k: 'dot', x: cx + Math.cos(a) * 8, y: cy + Math.sin(a) * 8, vx: 0, vy: 0, life: R(14, 22), s0: R(2.5, 4), s1: 0.5, a0: 0.8, c: el.glow, add: true, rise: R(0.15, 0.35) });
         }
         if (t.team === 'p' && t.fury && this.every(id + 'f', k, 2)) {
           const a = R(0, Math.PI * 2);
@@ -447,6 +491,17 @@
         g.globalAlpha = a;
         g.fillStyle = p.col;
         g.fillRect(ox + p.x * s - sz / 2, oy + (p.y - p.z) * s - sz / 2, sz, sz);
+      } else if (p.k === 'bolt') {
+        const a = (1 - k) * (p.t < 2 || (p.t > 4 && p.t < 6) ? 1 : 0.7);
+        g.globalAlpha = 1;
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        for (const [w, col] of [[5, '120,190,255,' + (a * 0.35).toFixed(3)], [1.6, '235,248,255,' + a.toFixed(3)]]) {
+          g.strokeStyle = 'rgba(' + col + ')';
+          g.lineWidth = w * s;
+          g.beginPath();
+          p.pts.forEach(([x, y], i) => (i ? g.lineTo(ox + x * s, oy + y * s) : g.moveTo(ox + x * s, oy + y * s)));
+          g.stroke();
+        }
       } else if (p.k === 'ring') {
         const a = p.a0 * (1 - k), r = (p.r0 + (p.r1 - p.r0) * ease(k)) * s;
         g.globalAlpha = 1;

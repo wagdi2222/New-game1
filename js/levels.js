@@ -38,6 +38,8 @@
     tutorial: { name: 'الدرس الأول', well: true },
     duel: { name: 'آخر من يصمد', well: false },
     flag: { name: 'خطف الراية', well: false },
+    arena: { name: 'اصمد موجة بعد موجة', well: true },
+    hill: { name: 'السيطرة على البئر', well: false },
   };
 
   const CAMPAIGN = [
@@ -451,13 +453,25 @@
         const corner = (x <= 1 || x >= 11) && (y <= 1 || y >= 11);
         if (corner || x === 6 || y === 6) grid[y][x] = grid[y][x] === '%' || grid[y][x] === '-' ? grid[y][x] : '.';
         if (corner) grid[y][x] = '.';
+        // the spring in the middle of the hill stays open ground
+        if (mode === 'hill' && Math.abs(x - 6) <= 1 && Math.abs(y - 6) <= 1) grid[y][x] = '.';
       }
       connect(grid, [[0, 0], [12, 0], [0, 12], [12, 12], [6, 6]], rand);
-      const name = mode === 'flag' ? 'خطف الراية' : 'آخر من يصمد';
+      const name = mode === 'flag' ? 'خطف الراية' : mode === 'hill' ? 'السيطرة على البئر' : 'آخر من يصمد';
       return {
         n: 0, name, region, mission: mode, duel: mode, time: seed % 3 === 1 ? 'dusk' : 'day', brief: name,
         rows: grid.map(r => r.join('')), waypoints: null, level: 0, regionIdx: REGION_ORDER.indexOf(region), well: false, mix: [1, 0, 0, 0, 0], params: {},
       };
+    },
+    // The survival arena: a well in an open field, raiders from every side, wave after wave
+    survival(seed) {
+      const sd = seed || 1, region = REGION_ORDER[sd % REGION_ORDER.length];
+      const st = generated(0, sd % 100000 + 7, region, 'defend', 8, 'ساحة الصمود');
+      st.mission = 'arena';
+      st.arena = true;
+      st.brief = 'موجة تلو موجة من العقارب، وبين كل موجتين يختار كل حارس بطاقة تقوّيه. احموا البئر واصمدوا أطول ما تستطيعون!';
+      st.params = {};
+      return st;
     },
     // The training ground for the lesson with Commander Salem (26x26 blocks of 8px)
     tutorial() {

@@ -18,7 +18,10 @@
   const DUEL_SPAWN = [{ x: 0, y: 192 }, { x: 192, y: 0 }, { x: 192, y: 192 }, { x: 0, y: 0 }];
   const FLAG_SPAWN = [{ x: 32, y: 192 }, { x: 160, y: 0 }, { x: 0, y: 160 }, { x: 192, y: 32 }];
   const BASES = [{ x: 0, y: 192 }, { x: 192, y: 0 }];
-  const DUEL_TIME = { duel: 180, flag: 240 }, CAPS_TO_WIN = 3;
+  const DUEL_TIME = { duel: 180, flag: 240, hill: 180 }, CAPS_TO_WIN = 3;
+  // Hold the well: the spring in the middle scores for whoever holds it alone
+  const FIREWORK_RGB = ['91,209,122', '111,179,242', '185,148,240', '245,162,83'], TEAM_RGB = ['87,192,114', '90,168,234'];
+  const HILL = { x: 104, y: 104, r: 24 }, HOLD_TO_WIN = 60 * 60, HILL_COLORS = ['#5BD17A', '#6FB3F2', '#B994F0', '#F5A253'];
   const DUEL_POWERUPS = ['shield', 'hammer', 'dates', 'coffee', 'qirba', 'triple'];
 
   const ENEMY = [
@@ -56,9 +59,9 @@
     { design: 'D', bullet: 4, max: 2, dmg: 2, power: true },
   ];
   const DIFF = {
-    easy: { lives: 4, eSpeed: 0.85, eFire: 0.55, eBullet: 0.85, maxOn: 3, spawnMul: 1.3, shield: 300, chase: 0.6, wellHp: 6, skinAllow: 3, camels: 1, bossMul: 0.75, timeMul: 0.85, loot: 2 },
-    normal: { lives: 3, eSpeed: 1, eFire: 1, eBullet: 1, maxOn: 4, spawnMul: 1, shield: 180, chase: 1, wellHp: 4, skinAllow: 2, camels: 2, bossMul: 1, timeMul: 1, loot: 1 },
-    hard: { lives: 3, eSpeed: 1.12, eFire: 1.45, eBullet: 1.1, maxOn: 5, spawnMul: 0.8, shield: 150, chase: 1.3, wellHp: 3, skinAllow: 1, camels: 2, bossMul: 1.3, timeMul: 1.15, loot: 1 },
+    easy: { lives: 4, eSpeed: 0.85, eFire: 0.55, eBullet: 0.85, maxOn: 3, spawnMul: 1.3, shield: 300, chase: 0.6, wellHp: 6, skinAllow: 3, camels: 1, bossMul: 0.75, timeMul: 0.85, loot: 2, elite: 0.6 },
+    normal: { lives: 3, eSpeed: 1, eFire: 1, eBullet: 1, maxOn: 4, spawnMul: 1, shield: 180, chase: 1, wellHp: 4, skinAllow: 2, camels: 2, bossMul: 1, timeMul: 1, loot: 1, elite: 1 },
+    hard: { lives: 3, eSpeed: 1.12, eFire: 1.45, eBullet: 1.1, maxOn: 5, spawnMul: 0.8, shield: 150, chase: 1.3, wellHp: 3, skinAllow: 1, camels: 2, bossMul: 1.3, timeMul: 1.15, loot: 1, elite: 1.5 },
   };
   const POWERUPS = ['shield', 'whirl', 'mason', 'hammer', 'falcon', 'dates', 'coffee', 'qirba', 'najda', 'triple'];
   // A chain of kills close together multiplies the points; the announcer names each link
@@ -78,6 +81,52 @@
     tracks: { line: 'engine', name: 'جنزير الكثبان', desc: 'لا تبطئك الكثبان ولا تمسكك الرمال المتحركة ولا يجرفك السيل.', price: 600 },
     nitro: { line: 'engine', name: 'محرك النيترو', desc: 'كلما أُصبت اندفعت بسرعة مضاعفة ثانيتين لتفلت من الخطر.', price: 650 },
   };
+
+  // The guardians' four vehicles; a team never takes two of the same. Each changes how the battle plays:
+  // the guardian fills its fury faster, the gazelle is quick and slips past shells while moving, the mountain
+  // carries extra armour and two guns and crushes mud walls, and the archer lobs shells over walls.
+  const VEHICLES = {
+    guard: { name: 'الحارس', tag: 'متوازن', icon: 'A', speed: 1, hp: 0, reload: 1, shell: 1, fury: 1.35,
+      desc: 'متوازن في السرعة والدرع والنار، وحميّته تمتلئ أسرع من غيره.' },
+    gazelle: { name: 'الغزال', tag: 'خفيف وسريع', icon: 'G', speed: 1.3, hp: -1, reload: 0.7, shell: 1.2, fury: 1, dodge: 0.3,
+      desc: 'أسرع العربات وأسرعها إطلاقاً، ويراوغ نحو ثلث القذائف وهو يتحرك، لكن درعه أخفّ.' },
+    mountain: { name: 'الجبل', tag: 'ثقيل', icon: 'H', speed: 0.78, hp: 2, reload: 1.45, shell: 1, fury: 1, twin: true, ram: true,
+      desc: 'درع إضافي ومدفعان معاً في كل إطلاقة، ويدهس جدران الطين، لكنه بطيء.' },
+    archer: { name: 'الرامي', tag: 'مدفعية', icon: 'R', speed: 0.92, hp: 0, reload: 1, shell: 1, fury: 1, lob: true,
+      desc: 'يقذف قنابل تطير فوق الجدران وتنفجر في الهدف وما حوله، لكنها أبطأ وصولاً.' },
+  };
+  const VEHICLE_ORDER = ['guard', 'gazelle', 'mountain', 'archer'];
+
+  // Elite raiders: now and then a raider comes with a trait, a coloured aura and a bigger reward
+  const ELITES = {
+    gold: { name: 'مدرّع ذهبي', color: '#FFD45A', glow: '255,212,90', score: 2.5, coins: 3 },
+    ghost: { name: 'شبح', color: '#C3B2FF', glow: '195,178,255', score: 2, coins: 2 },
+    split: { name: 'منقسم', color: '#7CF29A', glow: '124,242,154', score: 1.5, coins: 2 },
+    bomber: { name: 'انتحاري', color: '#FF6A3C', glow: '255,106,60', score: 2, coins: 2 },
+  };
+  const ELITE_ORDER = ['gold', 'ghost', 'split', 'bomber'];
+  const GHOST_CYCLE = 200, GHOST_OFF = 120;
+
+  // The survival arena: wave after wave; after each one every guardian picks one of three cards
+  const CARDS = {
+    armor: { name: 'درع أثقل', desc: 'نقطة صحة إضافية لعربتك', max: 3 },
+    reload: { name: 'يد سريعة', desc: 'إطلاق أسرع بنحو الخُمس', max: 3 },
+    speed: { name: 'محرّك مشحون', desc: 'عربتك أسرع', max: 3 },
+    power: { name: 'قذائف ثقيلة', desc: 'كل قذيفة تضرب أقوى', max: 2 },
+    life: { name: 'نَفَس جديد', desc: 'حياة إضافية', max: 9 },
+    falcon: { name: 'صقر الصحراء', desc: 'صقر إضافي ترسله متى شئت', max: 9 },
+    ammo: { name: 'صندوق ذخيرة', desc: 'دخان وفخ وصاروخ إضافي', max: 9 },
+    fury: { name: 'قلب حامٍ', desc: 'الحميّة تمتلئ أسرع', max: 2 },
+    guard: { name: 'درع الموجة', desc: 'درع لست ثوانٍ في بداية كل موجة', max: 1 },
+    vamp: { name: 'غنيمة الحرب', desc: 'كل ست قتلات تعيد نقطة صحة', max: 1 },
+    well: { name: 'بنّاء الواحة', desc: 'يرمّم البئر ويزيد تحمّله', max: 9, team: true },
+    mason: { name: 'سور الحجر', desc: 'سور حجري حول البئر في أول كل موجة', max: 1, team: true },
+    coins: { name: 'كيس الدراهم', desc: 'دراهم أكثر من كل غنيمة', max: 2 },
+  };
+  const CARD_ORDER = Object.keys(CARDS);
+  const ARENA_BOSSES = ['king', 'fort', 'catapult', 'chief', 'driller', 'sultan'];
+  const CARD_TIME = 60 * 20, ARENA_REST = 150;
+  const arabic = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 
   // 8px ring of mud around the well
   const FORTRESS = [];
@@ -140,6 +189,7 @@
       this.barrels = []; this.drop = null; this.combo = 0; this.comboAt = -999;
       this.wagons = []; this.flood = null; this.floodBand = null; this.floodNext = -1;
       this.clouds = []; this.traps = []; this.missiles = [];
+      this.rain = 0; this.bolts = []; this.flashT = 0; this.quake = 0; this.carpet = null; this.evNext = -1;
       this.vq.length = 0; this.vqNet.length = 0;
       this.decalctx.clearRect(0, 0, FIELD, FIELD);
     }
@@ -158,8 +208,12 @@
       this.players = [];
       for (let i = 0; i < this.nPlayers; i++) {
         const upg = Object.assign({ armor: 0, cannon: 0, engine: 0 }, (opts.playerUpgrades && opts.playerUpgrades[i]) || opts.upgrades || {});
-        this.players.push({ pid: i, upg, lives: opts.stage && opts.stage.mission === 'tutorial' ? 9 : this.diff.lives, level: Math.min(3, upg.cannon), tank: null, respawn: 0, coffee: 0, falcons: this.sharedFalcons ? 0 : opts.falcons[i] || 0 });
+        const veh = opts.vehicles && VEHICLES[opts.vehicles[i]] ? opts.vehicles[i] : 'guard';
+        this.players.push({ pid: i, upg, veh, lives: opts.stage && opts.stage.mission === 'tutorial' ? 9 : this.diff.lives, level: Math.min(3, upg.cannon), tank: null, respawn: 0, coffee: 0, falcons: this.sharedFalcons ? 0 : opts.falcons[i] || 0 });
       }
+      // Commander Salem's help after a few losses: a sturdier car, or a falcon
+      this.assist = opts.assist === 'shield' || opts.assist === 'falcon' ? opts.assist : null;
+      if (this.assist === 'falcon') { if (this.sharedFalcons) this.falcons++; else for (const pl of this.players) pl.falcons++; }
       this.load();
     }
 
@@ -170,7 +224,7 @@
       this.loadId++;
       this.whirl = 0; this.mason = 0;
       // The hardest missions give the well a little more to withstand
-      const wellHp = this.diff.wellHp + (this.mission === 'boss' || this.mission === 'survive' ? 2 : 0);
+      const wellHp = this.diff.wellHp + (this.mission === 'boss' || this.mission === 'survive' ? 2 : this.mission === 'arena' ? 3 : 0);
       this.well = st.well ? { x: WELL.x, y: WELL.y, hp: wellHp, max: wellHp, dead: false, flash: 0, calm: 0 } : null;
       this.parse(st.rows, st.waypoints, !!st.well);
       const coop = 1 + 0.3 * (this.nPlayers - 1);
@@ -203,13 +257,17 @@
         const [sx, sy] = this.waypoints[0], hp = Math.round((p.vipHp || 6) * (this.difficulty === 'easy' ? 1.5 : 1));
         this.vip = { team: 'p', vip: true, size: 16, x: sx, y: sy, hp, max: hp, wp: 1, dir: 1, wait: 0, waited: 0, flash: 0, dead: false, arrived: false, cooldown: 90, bullets: 0, anim: 0, stopsDone: 0 };
       }
-      for (const pl of this.players) pl.trail = [];
+      for (const pl of this.players) { pl.trail = []; pl.mods = {}; pl.spoils = 0; }
+      this.arena = this.mission === 'arena' ? { wave: 0, cleared: 0, phase: 'rest', t: ARENA_REST + 60, offers: [], picks: [] } : null;
       // A sandstorm may blow through daytime battles once the journey is under way
       this.storm = 0; this.stormDir = 1; this.stormMax = 0;
       this.stormNext = !st.duel && this.mission !== 'tutorial' && st.time !== 'night' && (st.level || 0) >= 2 ? Math.round(60 * (25 + Math.random() * 35)) : -1;
       // A wadi runs across the field: now and then a flash flood sweeps down it
       this.floodBand = st.wadi != null && !st.duel ? { y0: st.wadi * 16, y1: st.wadi * 16 + 32 } : null;
       this.floodNext = this.floodBand && this.mission !== 'tutorial' ? Math.round(60 * (16 + Math.random() * 10)) : -1;
+      // Now and then something happens: a thunderstorm after dark, an earthquake, a merchant's flying carpet
+      this.evDone = {};
+      this.evNext = !st.duel && this.mission !== 'tutorial' && (st.level || 0) >= 3 ? Math.round(60 * (28 + Math.random() * 30)) : -1;
       if (this.mission === 'boss') {
         this.bossHp = Math.round((p.bossHp || 24) * this.diff.bossMul * coop);
         this.bossType = BOSSES[p.boss] ? p.boss : 'fort';
@@ -234,10 +292,11 @@
         this.timer = this.timerMax = DUEL_TIME[this.duel] * 60;
         this.caps = [0, 0];
         if (this.duel === 'flag') this.flags = BASES.map((b, team) => ({ team, x: b.x, y: b.y, carrier: -1, home: true }));
+        this.hill = this.duel === 'hill' ? { holder: -1, contested: false } : null;
         this.puTimer = 360;
         for (const pl of this.players) {
-          pl.upg = { armor: 0, cannon: 0, engine: 0 }; pl.level = 0; pl.kills = 0; pl.caps = 0;
-          pl.lives = this.duel === 'flag' ? 99 : 3;
+          pl.upg = { armor: 0, cannon: 0, engine: 0 }; pl.level = 0; pl.kills = 0; pl.caps = 0; pl.hold = 0;
+          pl.lives = this.duel === 'flag' || this.duel === 'hill' ? 99 : 3;
         }
       }
       for (const pl of this.players) {
@@ -273,7 +332,7 @@
     }
 
     pickKind() {
-      const mix = this.stage.mix || [6, 4, 0, 0, 1], lvl = this.stage.level || 0;
+      const mix = this.stage.mix || [6, 4, 0, 0, 1], lvl = this.lvl();
       const w = mix.map((m, k) => m * (1 + lvl * 0.025 * k));
       let r = Math.random() * w.reduce((a, b) => a + b, 0);
       for (let k = 0; k < w.length; k++) if ((r -= w[k]) <= 0) return k;
@@ -425,6 +484,9 @@
       this.spawns.push({ team: 'p', pid: pl.pid, x: sp.x, y: sp.y, t: 36 });
     }
 
+    // The vehicle a guardian drives
+    vehOf(pid) { const pl = pid == null ? null : this.players[pid]; return VEHICLES[pl && pl.veh] || VEHICLES.guard; }
+
     // The skill a guardian has chosen for one line of upgrades (none in duels)
     perkOf(pid, line) {
       const pl = pid == null ? null : this.players[pid], k = pl && pl.upg && pl.upg.perks;
@@ -529,14 +591,16 @@
     fire(t) {
       if (t.cooldown > 0 || t.stun > 0) return;
       if (t.team === 'p') {
-        const pl = this.players[t.pid], spec = PLAYER[pl.level], fury = pl.furyT > 0, triple = pl.triple > 0;
-        if (t.bullets >= (spec.max + (fury ? 1 : 0)) * (triple ? 3 : 1)) return;
-        for (const off of triple ? [-5, 0, 5] : [0]) {
-          const b = this.shoot(t, off, spec.bullet * (fury ? 1.15 : 1), spec.dmg + (fury ? 1 : 0), spec.power || fury);
+        const pl = this.players[t.pid], spec = PLAYER[pl.level], fury = pl.furyT > 0, triple = pl.triple > 0, veh = this.vehOf(t.pid);
+        if (veh.lob) return this.lob(t, pl, spec, fury, triple);
+        const offs = veh.twin ? (triple ? [-8, -3, 3, 8] : [-3, 3]) : triple ? [-5, 0, 5] : [0];
+        if (t.bullets + offs.length > (spec.max + (fury ? 1 : 0)) * offs.length) return;
+        for (const off of offs) {
+          const b = this.shoot(t, off, spec.bullet * veh.shell * (fury ? 1.15 : 1), spec.dmg + (fury ? 1 : 0) + this.mod(t.pid, 'power'), spec.power || fury);
           if (fury) b.fury = true;
         }
-        t.cooldown = Math.round((spec.max > 1 ? 10 : 6) * (pl.coffee > 0 ? 0.5 : 1) * (fury ? 0.55 : 1));
-        this.sound(triple ? 'triple' : 'shoot');
+        t.cooldown = Math.round((spec.max > 1 ? 10 : 6) * veh.reload * (1 - 0.17 * this.mod(t.pid, 'reload')) * (pl.coffee > 0 ? 0.5 : 1) * (fury ? 0.55 : 1));
+        this.sound(triple ? 'triple' : veh.twin ? 'twin' : 'shoot');
         return;
       }
       const spec = this.specOf(t);
@@ -571,6 +635,74 @@
       return b;
     }
 
+    // The foe an archer would lob at: the nearest one in a cone ahead, walls or not
+    lobTarget(t) {
+      const cx = t.x + 8, cy = t.y + 8, d = t.dir;
+      let best = null, bd = 1e9;
+      const consider = (x, y, o) => {
+        const fwd = (x - cx) * DX[d] + (y - cy) * DY[d], side = Math.abs((x - cx) * DY[d] - (y - cy) * DX[d]);
+        if (fwd < 14 || fwd > 110 || side > 18 + fwd * 0.3) return;
+        const score = fwd + side * 1.5;
+        if (score < bd) { bd = score; best = { x, y, o }; }
+      };
+      for (const o of this.tanks) if (!o.dead && !(o.dig >= 2) && this.isFoe(t, o)) consider(o.x + o.size / 2, o.y + o.size / 2, o);
+      for (const tw of this.towers) if (!tw.dead) consider(tw.x + 8, tw.y + 8);
+      for (const c of this.cages) if (!c.open) consider(c.x + 8, c.y + 8);
+      for (const w of this.wagons) if (!w.dead && !w.escaped && w.delay <= 0 && w.x >= 0) consider(w.x + 8, w.y + 8);
+      return best;
+    }
+
+    // The archer's cannon: a shell that flies over walls to the nearest foe ahead, or a fixed range if none
+    lob(t, pl, spec, fury, triple) {
+      const mine = this.shells.filter(x => x.pid === t.pid).length;
+      if (mine >= spec.max + (fury ? 1 : 0) + (triple ? 2 : 0)) return;
+      const cx = t.x + 8, cy = t.y + 8, d = t.dir, best = this.lobTarget(t);
+      const tg = best || { x: cx + DX[d] * 64, y: cy + DY[d] * 64 };
+      // lead a moving foe by about half of where it will be when the shell comes down
+      const o = tg.o;
+      if (o && o.moving) {
+        const v = o.team === 'p' ? PLAYER_SPEED : this.specOf(o).speed * this.diff.eSpeed, k = (34 + Math.hypot(tg.x - cx, tg.y - cy) * 0.22) * v * 0.55;
+        tg.x += DX[o.dir] * k; tg.y += DY[o.dir] * k;
+      }
+      const fly = (ox, oy) => {
+        const tx = Math.max(4, Math.min(FIELD - 4, tg.x + ox)), ty = Math.max(4, Math.min(FIELD - 4, tg.y + oy));
+        const sx = cx + DX[d] * 6, sy = cy + DY[d] * 6;
+        this.shells.push({ sx, sy, tx, ty, t: 0, dur: Math.round(34 + Math.hypot(tx - sx, ty - sy) * 0.22), pid: t.pid, dmg: spec.dmg + 1 + (fury ? 1 : 0) + this.mod(t.pid, 'power'), power: spec.power || fury });
+      };
+      fly(0, 0);
+      if (triple) { fly(DY[d] * 12, DX[d] * 12); fly(-DY[d] * 12, -DX[d] * 12); }
+      this.vfx('M', Math.round(cx + DX[d] * 6), Math.round(cy + DY[d] * 6), d, 1);
+      t.recoil = 6;
+      t.cooldown = Math.round(24 * (1 - 0.17 * this.mod(t.pid, 'reload')) * (pl.coffee > 0 ? 0.5 : 1) * (fury ? 0.55 : 1));
+      this.sound('mortar');
+    }
+
+    // A guardian's lobbed shell lands: it hurts every foe close by, breaks mud (and stone when powerful), sets off barrels
+    lobLand(s) {
+      const by = s.pid, r = 12, owner = this.players[by] && this.players[by].tank;
+      this.addEffect({ x: s.tx, y: s.ty, kind: 'big', t: 0, light: true, scale: 0.9 });
+      this.sound('boom');
+      for (const e of this.tanks) {
+        if (e.dead || e.dig >= 2 || e.faded || e.team !== 'e' && !(this.duel && e.team === 'p' && owner && this.isFoe(owner, e))) continue;
+        const dd = Math.hypot(e.x + e.size / 2 - s.tx, e.y + e.size / 2 - s.ty);
+        if (dd > r + e.size / 2 - 2) continue;
+        const dmg = dd < 6 + e.size / 4 ? s.dmg : Math.max(1, s.dmg - 1);
+        if (e.team === 'p') { if (!(e.shield > 0)) this.damagePlayer(e, 1, by); }
+        else this.damageEnemy(e, dmg, by);
+      }
+      for (const w of this.wagons) if (!w.dead && !w.escaped && w.delay <= 0 && Math.hypot(w.x + 8 - s.tx, w.y + 8 - s.ty) < r + 6) this.damageWagon(w, s.dmg, by);
+      for (const tw of this.towers) if (!tw.dead && Math.hypot(tw.x + 8 - s.tx, tw.y + 8 - s.ty) < r + 6) this.damageTower(tw, s.dmg);
+      for (const c of this.cages) if (!c.open && Math.hypot(c.x + 8 - s.tx, c.y + 8 - s.ty) < r + 4) this.damageCage(c, s.dmg);
+      for (const ba of this.barrels) if (!ba.dead && Math.hypot(ba.x + 4 - s.tx, ba.y + 4 - s.ty) < r + 4) this.igniteBarrel(ba, by, 6);
+      for (const m of this.mines) if (!m.done && Math.hypot(m.x + 4 - s.tx, m.y + 4 - s.ty) < r) { this.explodeMine(m); this.addScore(25, m.x + 4, m.y + 4); }
+      const cx0 = Math.floor((s.tx - 8) / 4), cy0 = Math.floor((s.ty - 8) / 4);
+      for (let cy = cy0; cy < cy0 + 4; cy++) for (let cx = cx0; cx < cx0 + 4; cx++) {
+        if (cx < 0 || cy < 0 || cx >= NC || cy >= NC || Math.hypot(cx * 4 + 2 - s.tx, cy * 4 + 2 - s.ty) >= 9) continue;
+        const c = this.map[cy * NC + cx];
+        if (c === MUD || (c === STONE && s.power)) this.setCell(cx, cy, EMPTY);
+      }
+    }
+
     updatePlayer(pl) {
       if (pl.coffee > 0) pl.coffee--;
       if (pl.wcd > 0) pl.wcd--;
@@ -591,13 +723,15 @@
       if (p.stun > 0) { p.stun--; p.moving = false; return; }
       if (this.state !== 'play') { p.moving = false; return; }
       if (this.sinking(p)) { p.moving = false; if (inp.fire) this.fire(p); return; }
-      const speed = PLAYER_SPEED * (1 + 0.1 * pl.upg.engine) * (pl.coffee > 0 ? 1.6 : 1) * (pl.furyT > 0 ? 1.2 : 1) * (p.nitro > 0 ? 1.7 : 1) * this.terrainFactor(p);
+      const veh = this.vehOf(pl.pid);
+      const speed = PLAYER_SPEED * veh.speed * (1 + 0.1 * pl.upg.engine + 0.12 * this.mod(pl.pid, 'speed')) * (pl.coffee > 0 ? 1.6 : 1) * (pl.furyT > 0 ? 1.2 : 1) * (p.nitro > 0 ? 1.7 : 1) * this.terrainFactor(p);
       let dir = inp.dir;
       // Stick pushed between two directions: while the main way is blocked, slide along the other one
       if (dir >= 0 && inp.alt >= 0 && (inp.alt & 1) !== (dir & 1) && !this.canGo(p, dir) && this.canGo(p, inp.alt)) dir = inp.alt;
       if (dir >= 0) {
         if (dir !== p.dir) this.turn(p, dir);
         p.moving = this.moveTank(p, speed);
+        if (veh.ram && p.blocked) this.ram(p);
       } else p.moving = false;
       if (p.moving) p.anim++;
       if (this.mission === 'rescue') this.markTrail(pl, p);
@@ -613,10 +747,166 @@
       }
     }
 
+    // The mountain pushes into a mud wall and crumbles it, a strip at a time
+    ram(p) {
+      if ((p.ramT = (p.ramT || 0) + 1) % 10) return;
+      const d = p.dir, x = d === 1 ? p.x + 16 : d === 3 ? p.x - 4 : p.x, y = d === 2 ? p.y + 16 : d === 0 ? p.y - 4 : p.y;
+      const w = d & 1 ? 4 : 16, h = d & 1 ? 16 : 4;
+      let broke = false;
+      for (let cy = Math.floor(y / 4); cy <= Math.floor((y + h - 0.01) / 4); cy++) for (let cx = Math.floor(x / 4); cx <= Math.floor((x + w - 0.01) / 4); cx++) {
+        if (cx >= 0 && cy >= 0 && cx < NC && cy < NC && this.map[cy * NC + cx] === MUD) { this.setCell(cx, cy, EMPTY); broke = true; }
+      }
+      if (!broke) return;
+      this.vfx('W', Math.round(x + w / 2), Math.round(y + h / 2), d, 0);
+      this.sound('mud');
+    }
+
+    // How far into the journey the battle feels: the arena climbs with its waves
+    lvl() { return this.arena ? Math.min(30, 2 + this.arena.wave * 2) : this.stage.level || 0; }
+    mod(pid, k) { const pl = this.players[pid]; return (pl && pl.mods && pl.mods[k]) || 0; }
+
+    // ---------- the survival arena ----------
+    updateArena() {
+      const a = this.arena;
+      if (a.phase === 'rest') { if (--a.t <= 0) this.startWave(); return; }
+      if (a.phase === 'fight') {
+        if (!this.queue.length && !this.tanks.some(t => t.team === 'e') && !this.spawns.some(s => s.team === 'e')) this.waveCleared();
+        return;
+      }
+      // choosing cards: those who haven't picked when time runs out get a random one
+      const waiting = this.players.filter(pl => !a.picks[pl.pid]);
+      for (const pl of waiting) if (pl.away && a.offers[pl.pid]) this.pickCard(pl.pid, a.offers[pl.pid][0]);
+      if (--a.t <= 0) {
+        for (const pl of this.players) if (!a.picks[pl.pid] && a.offers[pl.pid]) this.pickCard(pl.pid, a.offers[pl.pid][Math.floor(Math.random() * 3)]);
+        a.phase = 'rest'; a.t = ARENA_REST;
+      }
+    }
+    startWave() {
+      const a = this.arena, coop = 1 + 0.35 * (this.nPlayers - 1);
+      a.wave++; a.phase = 'fight';
+      const boss = a.wave % 5 === 0;
+      this.queue = this.makeQueue(Math.round((boss ? 3 + a.wave : 4 + a.wave * 2) * coop));
+      this.spawnInterval = Math.round(Math.max(40, 150 - a.wave * 8) * this.diff.spawnMul);
+      this.spawnTimer = 30;
+      if (boss) {
+        this.bossType = ARENA_BOSSES[(a.wave / 5 - 1) % ARENA_BOSSES.length];
+        this.bossHp = Math.round((12 + a.wave * 2) * this.diff.bossMul * coop);
+        this.rocks = 0;
+        this.spawns.push({ team: 'e', kind: -1, x: 88, y: 0, t: 90, big: true, btype: this.bossType });
+      }
+      for (const pl of this.players) if (pl.tank && pl.mods.guard) pl.tank.shield = Math.max(pl.tank.shield, 360);
+      if (this.players.some(pl => pl.mods.mason) && this.well) { this.mason = 900; this.setFortress(STONE); }
+      this.vfx('C', 'الموجة ' + arabic(a.wave), boss ? 'ومعها زعيم!' : '', boss ? '255,122,74' : undefined);
+      this.sound(boss ? 'bossin' : 'start');
+    }
+    waveCleared() {
+      const a = this.arena;
+      a.phase = 'cards'; a.t = CARD_TIME; a.cleared = a.wave;
+      this.coins += 15 + a.wave * 5;
+      this.addScore(200 * a.wave, 104, 90);
+      // a breather: the well and every guardian mend a little, and those knocked out come back with one life
+      if (this.well && !this.well.dead) this.well.hp = Math.min(this.well.max, this.well.hp + 2);
+      for (const pl of this.players) {
+        if (pl.tank) pl.tank.hp = Math.min(pl.tank.max, pl.tank.hp + 1);
+        else if (pl.lives <= 0 && !pl.away) { pl.lives = 1; pl.respawn = 40; }
+      }
+      a.offers = this.players.map(pl => {
+        const can = CARD_ORDER.filter(id => {
+          const c = CARDS[id], have = c.team ? this.players.reduce((n, q) => n + (q.mods[id] || 0), 0) : pl.mods[id] || 0;
+          return have < c.max && !(id === 'well' && !this.well);
+        });
+        for (let i = can.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [can[i], can[j]] = [can[j], can[i]]; }
+        return can.slice(0, 3);
+      });
+      a.picks = this.players.map(() => null);
+      this.vfx('C', 'صمدتم!', 'اختاروا بطاقة', '124,242,154');
+      this.sound('clear');
+      this.emit('cards', { wave: a.wave });
+    }
+    pickCard(pid, id) {
+      const a = this.arena, pl = this.players[pid];
+      if (!a || a.phase !== 'cards' || !pl || a.picks[pid] || !a.offers[pid] || !a.offers[pid].includes(id)) return false;
+      a.picks[pid] = id;
+      pl.mods[id] = (pl.mods[id] || 0) + 1;
+      const p = pl.tank;
+      switch (id) {
+        case 'armor': if (p) { p.max++; p.hp++; } break;
+        case 'life': pl.lives++; if (!p && !pl.away && pl.respawn <= 0) pl.respawn = 30; break;
+        case 'falcon': if (this.sharedFalcons) this.falcons++; else pl.falcons++; this.emit('falcons', { pid, n: this.falconsOf(pid) }); break;
+        case 'ammo': for (const w of WEAPONS) pl.ammo[w]++; break;
+        case 'well': if (this.well) { this.well.max++; this.well.hp = this.well.max; } break;
+      }
+      if (p) this.vfx('T', Math.round(p.x + 8), Math.round(p.y - 2), CARDS[id].name, '#FFE27A');
+      this.sound('appear');
+      // everyone chose: on to the next wave after a short pause
+      if (this.players.every(q => a.picks[q.pid] || !a.offers[q.pid])) { a.phase = 'rest'; a.t = ARENA_REST; }
+      return true;
+    }
+
+    // ---------- elite raiders ----------
+    eliteChance() {
+      if (this.duel || this.mission === 'tutorial') return 0;
+      const base = Math.min(0.18, 0.04 + this.lvl() * 0.006) * (this.diff.elite || 1);
+      return this.arena ? Math.min(0.45, base + this.arena.wave * 0.025) : base;
+    }
+    makeElite(e, kind) {
+      e.elite = kind;
+      if (kind === 'gold') e.hp = e.max = e.hp * 2 + 1;
+      if (kind === 'bomber') e.hp = e.max = 1;
+      if (kind === 'ghost') e.ghostT = Math.floor(Math.random() * 60);
+      this.stats.elites = (this.stats.elites || 0) + 1;
+      this.vfx('T', Math.round(e.x + 8), Math.round(e.y - 2), ELITES[kind].name + '!', ELITES[kind].color);
+      this.sound('elite');
+    }
+    // The nearest guardian the kamikaze can see
+    nearestGuardian(e) {
+      let best = null, bd = 1e9;
+      for (const pl of this.players) {
+        const p = pl.tank;
+        if (!p || p.dead || this.hidden(p)) continue;
+        const d = Math.hypot(p.x - e.x, p.y - e.y);
+        if (d < bd) { bd = d; best = p; }
+      }
+      return best;
+    }
+    // The kamikaze reaches a guardian (or the well) and blows itself up
+    bomberBlow(e) {
+      const cx = e.x + 8, cy = e.y + 8;
+      this.killEnemy(e, true);
+      this.vfx('B', Math.round(cx), Math.round(cy), 1.3);
+      this.vfx('S', 5);
+      this.sound('boom');
+      for (const pl of this.players) {
+        const p = pl.tank;
+        if (p && !p.dead && Math.hypot(p.x + 8 - cx, p.y + 8 - cy) < 22) this.damagePlayer(p, 2);
+      }
+      if (this.well && !this.well.dead && Math.hypot(this.well.x + 8 - cx, this.well.y + 8 - cy) < 22) this.damageWell(1);
+      for (const c of this.camels) if (!c.dead && !c.arrived && Math.hypot(c.x + 8 - cx, c.y + 8 - cy) < 20) this.damageCamel(c, 1);
+      const v = this.vip;
+      if (v && !v.dead && !v.arrived && Math.hypot(v.x + 8 - cx, v.y + 8 - cy) < 20) this.damageVip(1);
+      for (let y = Math.floor((cy - 10) / 4); y <= Math.floor((cy + 10) / 4); y++) for (let x = Math.floor((cx - 10) / 4); x <= Math.floor((cx + 10) / 4); x++) {
+        if (x >= 0 && y >= 0 && x < NC && y < NC && this.map[y * NC + x] === MUD && Math.hypot(x * 4 + 2 - cx, y * 4 + 2 - cy) < 11) this.setCell(x, y, EMPTY);
+      }
+    }
+    // Each elite's own behaviour, every tick; returns false when the raider is done for this tick
+    eliteAct(e) {
+      if (e.elite === 'ghost') {
+        e.ghostT = (e.ghostT + 1) % GHOST_CYCLE;
+        const off = e.ghostT >= GHOST_OFF;
+        if (off !== !!e.faded) { e.faded = off; if (off) this.vfx('d', Math.round(e.x + 8), Math.round(e.y + 8)); }
+      }
+      if (e.elite === 'bomber') {
+        const p = this.nearestGuardian(e), w = this.well && !this.well.dead ? this.well : null;
+        if ((p && Math.hypot(p.x - e.x, p.y - e.y) < 15) || (w && Math.hypot(w.x - e.x, w.y - e.y) < 15)) { this.bomberBlow(e); return false; }
+        if (e.aiTimer > 30) e.aiTimer = 30;
+      }
+      return true;
+    }
+
     // ---------- enemies ----------
     enemySpawner() {
       if (this.duel) return;
-      const queued = this.mission === 'defend' || this.mission === 'tutorial';
+      const queued = this.mission === 'defend' || this.mission === 'tutorial' || this.mission === 'arena';
       const spawning = queued ? this.queue.length > 0 : this.state === 'play';
       if (!spawning) return;
       let cap = this.diff.maxOn + this.nPlayers - 1;
@@ -649,14 +939,15 @@
         if (--s.t > 0) continue;
         if (s.team === 'p') {
           const pl = this.players[s.pid], p = this.makeTank('p', 0, s.x, s.y, { pid: s.pid, dir: s.y < 96 ? 2 : 0 });
-          p.hp = p.max = 3 + pl.upg.armor;
-          p.shield = this.diff.shield;
+          p.hp = p.max = Math.max(2, 3 + pl.upg.armor + this.vehOf(s.pid).hp) + this.mod(s.pid, 'armor') + (this.assist === 'shield' ? 1 : 0);
+          p.shield = this.diff.shield * (this.assist === 'shield' ? 2 : 1);
           p.fury = pl.furyT > 0;
           pl.tank = p;
           this.tanks.push(p);
         } else {
           const e = this.makeTank('e', s.kind, s.x, s.y);
           e.bonus = s.bonus;
+          if (s.kind >= 0 && (s.elite || Math.random() < this.eliteChance())) this.makeElite(e, s.elite || ELITE_ORDER[Math.floor(Math.random() * ELITE_ORDER.length)]);
           if (s.kind < 0) {
             e.btype = s.btype || 'fort'; e.phase = 1;
             this.boss = e;
@@ -688,12 +979,14 @@
       const list = [], boss = e.kind < 0;
       // The boss duels the tanks; its raiders go for the well
       if (this.well && !this.well.dead) list.push({ x: this.well.x, y: this.well.y, w: boss ? 0.1 : 0.35 });
-      const chase = boss ? 0.75 : Math.min(0.45, 0.15 + (this.stage.level || 0) * 0.02) * this.diff.chase;
+      const chase = boss ? 0.75 : Math.min(0.45, 0.15 + this.lvl() * 0.02) * this.diff.chase;
       for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank)) list.push({ x: pl.tank.x, y: pl.tank.y, w: chase / this.nPlayers });
       for (const c of this.camels) if (!c.dead && !c.arrived && c.x >= 0) list.push({ x: c.x, y: c.y, w: 0.4 / this.camels.length });
       const v = this.vip;
       if (v && !v.dead && !v.arrived && v.x >= 0) list.push({ x: v.x, y: v.y, w: boss ? 0.15 : 0.3 });
       if (this.drop && this.drop.phase === 2 && !boss) list.push({ x: this.drop.x, y: this.drop.y, w: 0.3 });
+      const mc = this.carpet;
+      if (mc && mc.x > 0 && mc.x < FIELD - 16 && !boss) list.push({ x: mc.x + 8 * mc.dir, y: mc.y, w: 0.3 });
       if (e.kind === 0 && this.t > 600) {
         let best = null;
         for (const sk of this.skins) if (!sk.taken && (!best || dist(sk, e) < dist(best, e))) best = sk;
@@ -703,8 +996,8 @@
     }
 
     think(e) {
-      let target = null;
-      if (!(this.whirl > 0)) {
+      let target = e.elite === 'bomber' && !(this.whirl > 0) ? this.nearestGuardian(e) : null;
+      if (!target && !(this.whirl > 0)) {
         const list = this.targetsFor(e);
         let r = Math.random();
         for (const t of list) if ((r -= t.w) <= 0) { target = t; break; }
@@ -733,6 +1026,7 @@
       for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank)) targets.push(pl.tank);
       for (const c of this.camels) if (!c.dead && !c.arrived) targets.push(c);
       if (this.vip && !this.vip.dead && !this.vip.arrived) targets.push(this.vip);
+      if (this.carpet) targets.push(this.carpet);
       const half = e.size / 2 - 8;
       for (const t of targets) {
         const ax = Math.abs(t.x - e.x - half) < 10 + half, ay = Math.abs(t.y - e.y - half) < 10 + half;
@@ -748,11 +1042,12 @@
       if (e.cooldown > 0) e.cooldown--;
       if (e.burst && --e.burstTimer <= 0) { e.burst = 0; this.shoot(e, 0, ENEMY[1].bullet * this.diff.eBullet, 1, false); this.sound('eshoot'); }
       if (this.sinking(e)) { e.moving = false; return; }
+      if (e.elite && !this.eliteAct(e)) return;
       const spec = this.specOf(e);
       // the whirlwind or a cloud of smoke leaves the gang groping about
       const confused = this.whirl > 0 || this.inCloud(e);
       if (e.kind < 0 && this.bossAct(e, spec, confused)) return;
-      const speed = spec.speed * this.diff.eSpeed * (1 + Math.min(0.25, (this.stage.level || 0) * 0.01)) * this.terrainFactor(e) * (confused ? 0.6 : 1) * (e.phase >= 2 ? 1.25 : 1);
+      const speed = spec.speed * this.diff.eSpeed * (1 + Math.min(0.25, this.lvl() * 0.01)) * this.terrainFactor(e) * (confused ? 0.6 : 1) * (e.phase >= 2 ? 1.25 : 1) * (e.elite === 'bomber' ? 1.7 : e.elite === 'ghost' ? 1.15 : 1);
       // The mortar stops to fire; the miner drops mines as it goes
       if (spec.mortar || (e.kind < 0 && e.btype !== 'king' && e.btype !== 'driller')) {
         const boulders = e.btype === 'catapult' || (e.btype === 'sultan' && e.phase >= 2 && Math.random() < 0.5);
@@ -768,8 +1063,8 @@
       e.moving = this.moveTank(e, speed);
       e.stuck = e.blocked ? e.stuck + 1 : 0;
       if (e.moving) e.anim++;
-      if (!spec.fire) return;
-      let chance = 0.018 * spec.fire * this.diff.eFire * (1 + Math.min(1, (this.stage.level || 0) * 0.04));
+      if (!spec.fire || e.elite === 'bomber' || e.faded) return;
+      let chance = 0.018 * spec.fire * this.diff.eFire * (1 + Math.min(1, this.lvl() * 0.04));
       if (e.blocked && this.brickAhead(e)) chance *= 4;
       if (!confused && this.inSight(e)) chance *= 5;
       if (confused) chance *= 0.3;
@@ -1215,6 +1510,7 @@
       for (const s of this.shells) {
         if (++s.t < s.dur) continue;
         s.done = true;
+        if (s.pid != null) { this.lobLand(s); continue; }
         this.addEffect({ x: s.tx, y: s.ty, kind: 'big', t: 8, light: true });
         this.sound('boom');
         if (s.rock) this.dropRock(s);
@@ -1353,6 +1649,8 @@
         }
         const v = this.vip;
         if (v && !v.dead && !v.arrived && hit(bx, by, 4, 4, v.x + 1, v.y + 1, 14, 14)) { this.killBullet(b, true); this.damageVip(1); return; }
+        const mc = this.carpet;
+        if (mc && hit(bx, by, 4, 4, mc.x, mc.y + 4, 16, 9)) { this.killBullet(b, true); this.damageCarpet(1); return; }
         for (const q of this.prisoners) {
           if (q.dead || q.saved || !hit(bx, by, 4, 4, q.x + 4, q.y + 4, 8, 8)) continue;
           this.killBullet(b, true);
@@ -1363,6 +1661,18 @@
       for (const t of this.tanks) {
         if (t.dead || t === b.owner || t.dig >= 2 || !hit(bx, by, 4, 4, t.x + 1, t.y + 1, t.size - 2, t.size - 2)) continue;
         if (b.owner.proxy && t.team === 'p' && t.pid === b.owner.pid) continue;
+        if (t.faded) continue;
+        // the gazelle slips past shells while it is on the move
+        if (t.team === 'p' && b.dodged === t.id) continue;
+        if (t.team === 'p' && t.moving && !(t.shield > 0) && b.rolled !== t.id && this.isFoe(b.owner, t) && this.vehOf(t.pid).dodge) {
+          b.rolled = t.id;
+          if (Math.random() < this.vehOf(t.pid).dodge) {
+            b.dodged = t.id;
+            this.vfx('T', Math.round(t.x + 8), Math.round(t.y - 2), 'راوغ!', '#9FF0FF');
+            this.sound('dodge');
+            continue;
+          }
+        }
         // a shell fired in fury goes straight through up to three raiders
         if (b.fury && t.team === 'e') {
           b.hits = b.hits || [];
@@ -1503,7 +1813,7 @@
     addFury(pid, n) {
       const pl = pid != null ? this.players[pid] : null;
       if (!pl || this.duel || this.mission === 'tutorial' || pl.furyT > 0 || this.state !== 'play') return;
-      pl.fury = Math.min(100, (pl.fury || 0) + n);
+      pl.fury = Math.min(100, (pl.fury || 0) + n * this.vehOf(pid).fury * (1 + 0.4 * this.mod(pid, 'fury')));
       if (pl.fury < 100 || !pl.tank) return;
       pl.fury = 0;
       pl.furyT = FURY_TIME;
@@ -1523,10 +1833,21 @@
       this.addEffect({ x: e.x + e.size / 2, y: e.y + e.size / 2, kind: 'big', t: 0, light: true, scale: e.size / 16 });
       if (!silent) {
         if (e.kind < 0) this.stats.boss++; else this.stats.kills[e.kind]++;
-        const mult = this.chain();
-        this.addScore(Math.round(spec.score * mult), e.x + e.size / 2, e.y + e.size / 2);
-        this.addFury(by, (e.kind < 0 ? 40 : 12) + 4 * Math.max(0, Math.min(4, this.combo - 1)));
-        this.coins += spec.coins;
+        const mult = this.chain(), el = ELITES[e.elite];
+        this.addScore(Math.round(spec.score * mult * (el ? el.score : 1)), e.x + e.size / 2, e.y + e.size / 2);
+        this.addFury(by, (e.kind < 0 ? 40 : el ? 20 : 12) + 4 * Math.max(0, Math.min(4, this.combo - 1)));
+        this.coins += Math.round(spec.coins * (el ? el.coins : 1) * (1 + 0.5 * this.mod(by, 'coins')));
+        const killer = by != null && this.players[by];
+        if (killer && killer.mods && killer.mods.vamp && killer.tank && ++killer.spoils % 6 === 0 && killer.tank.hp < killer.tank.max) {
+          killer.tank.hp++;
+          this.vfx('T', Math.round(killer.tank.x + 8), Math.round(killer.tank.y - 2), '+١', '#7CF29A');
+        }
+        if (el) {
+          this.stats.eliteKills = (this.stats.eliteKills || 0) + 1;
+          if (e.elite === 'gold' && Math.random() < 0.5) this.spawnPowerup(e.x, e.y);
+          // a kamikaze shot down goes up among its own gang
+          if (e.elite === 'bomber') { this.vfx('B', Math.round(e.x + 8), Math.round(e.y + 8), 1.2); this.blast(e.x + 8, e.y + 8, 16, 2, by); }
+        }
         const recent = this.stats.recentKills;
         recent.push(this.t);
         while (recent.length && this.t - recent[0] > 600) recent.shift();
@@ -1534,6 +1855,14 @@
       }
       this.sound(e.kind < 0 ? 'tower' : 'boom');
       this.vibrate(e.kind < 0 ? [120, 60, 200] : 12);
+      // the splitter breaks into two fast jeeps
+      if (e.elite === 'split') {
+        for (const o of [-5, 5]) {
+          const j = this.makeTank('e', 0, Math.max(0, Math.min(FIELD - 16, e.x + (e.dir & 1 ? 0 : o))), Math.max(0, Math.min(FIELD - 16, e.y + (e.dir & 1 ? o : 0))), { dir: (e.dir + (o < 0 ? 3 : 1)) % 4, stun: 20 });
+          this.tanks.push(j);
+        }
+        this.vfx('T', Math.round(e.x + 8), Math.round(e.y - 2), 'انقسم!', ELITES.split.color);
+      }
       if (e.kind < 0) { this.boss = null; this.stats.bossType = e.btype; this.vfx('K', Math.round(e.x + 16), Math.round(e.y + 16)); this.sound('slowmo'); }
       else if (!silent) this.lastKill = { x: Math.round(e.x + 8), y: Math.round(e.y + 8), t: this.t };
     }
@@ -1569,7 +1898,7 @@
       if (this.duel) {
         if (by != null && by !== pl.pid && this.players[by]) { this.players[by].kills++; this.emit('frag', { by, victim: pl.pid }); }
         this.dropFlag(pl.pid);
-        if (this.duel === 'flag') { pl.respawn = 180; return; }
+        if (this.duel === 'flag' || this.duel === 'hill') { pl.respawn = this.duel === 'hill' ? 120 : 180; return; }
         pl.lives--;
         if (pl.lives > 0) pl.respawn = 120;
         else if (this.players.filter(q => q.lives > 0 && !q.away).length <= 1) this.endDuel();
@@ -1645,6 +1974,7 @@
       this.spawns = this.spawns.filter(s => s.team === 'p');
       this.shells = [];
       this.sound('clear');
+      if (this.mission !== 'tutorial') this.vfx('Z', this.players.map(pl => FIREWORK_RGB[pl.pid]).concat(['242,177,52']));
     }
 
     addScore(n, x, y) {
@@ -2348,9 +2678,15 @@
       if (this.state === 'play' && this.floodBand && (this.flood || this.floodNext > 0)) this.updateFlood();
       if (this.state === 'play' && this.stormNext > 0 && --this.stormNext === 0) this.startStorm();
       if (this.storm > 0) this.updateStorm();
+      if (this.state === 'play' && this.evNext > 0 && --this.evNext === 0) this.startEvent();
+      if (this.rain > 0 || this.bolts.length) this.updateRain();
+      if (this.quake > 0) this.updateQuake();
+      if (this.carpet && this.state === 'play') this.updateCarpet();
+      if (this.flashT > 0) this.flashT--;
       if (this.barrels.length) this.updateBarrels();
       if (this.state === 'play' && (this.drop || this.dropNext > 0)) this.updateDrop();
       if (this.duel && this.state === 'play') this.updateDuel();
+      if (this.arena && this.state === 'play') this.updateArena();
       this.updateBullets();
       this.updateShells();
       this.updateMines();
@@ -2374,12 +2710,182 @@
       if (this.state === 'over' && ++this.endTimer === 200) this.finish(false);
     }
 
+    // ---------- random events ----------
+    startEvent() {
+      if (this.storm > 0 || this.flood || (this.arena && this.arena.phase !== 'fight')) { this.evNext = 240; return; }
+      const can = [];
+      if ((this.time === 'night' || this.time === 'dusk') && !this.evDone.thunder) can.push('thunder');
+      if (!this.evDone.quake) can.push('quake');
+      if (!this.evDone.carpet && this.time !== 'night') can.push('carpet');
+      this.evNext = can.length > 1 ? Math.round(60 * (40 + Math.random() * 35)) : -1;
+      if (!can.length) return;
+      const k = can[Math.floor(Math.random() * can.length)];
+      this.evDone[k] = true;
+      if (k === 'thunder') this.startThunder(); else if (k === 'quake') this.startQuake(); else this.startCarpet();
+    }
+
+    // A thunderstorm: rain, and lightning that lights the whole field and strikes the ground (and whatever stands there)
+    startThunder() {
+      this.rain = Math.round(60 * (35 + Math.random() * 15));
+      this.boltNext = 90;
+      this.stats.thunder = (this.stats.thunder || 0) + 1;
+      this.toast('عاصفة رعدية! احذروا الصواعق');
+      this.sound('thunder');
+    }
+    updateRain() {
+      if (this.rain > 0) this.rain--;
+      if (this.rain > 0 && this.state === 'play' && --this.boltNext <= 0) {
+        this.boltNext = 140 + Math.floor(Math.random() * 170);
+        const pool = this.tanks.filter(t => !t.dead && !(t.dig >= 2));
+        let x = 16 + Math.random() * 176, y = 16 + Math.random() * 176;
+        if (pool.length && Math.random() < 0.6) {
+          const t = pool[Math.floor(Math.random() * pool.length)];
+          x = Math.max(8, Math.min(FIELD - 8, t.x + t.size / 2 + (Math.random() - 0.5) * 24));
+          y = Math.max(8, Math.min(FIELD - 8, t.y + t.size / 2 + (Math.random() - 0.5) * 24));
+        }
+        this.bolts.push({ x, y, t: 0 });
+      }
+      for (const b of this.bolts) if (++b.t === 55) this.strike(b);
+      this.bolts = this.bolts.filter(b => b.t < 60);
+    }
+    strike(b) {
+      this.flashT = 12;
+      this.vfx('L', Math.round(b.x), Math.round(b.y));
+      this.vfx('S', 4);
+      this.sound('thunder');
+      this.addEffect({ x: b.x, y: b.y, kind: 'big', t: 0, light: true });
+      for (const t of this.tanks) {
+        if (t.dead || t.dig >= 2 || Math.hypot(t.x + t.size / 2 - b.x, t.y + t.size / 2 - b.y) > 10 + t.size / 2) continue;
+        if (t.team === 'e') this.damageEnemy(t, 2, null);
+        else if (!(t.shield > 0)) this.damagePlayer(t, 1);
+      }
+      for (let y = Math.floor((b.y - 8) / 4); y <= Math.floor((b.y + 8) / 4); y++) for (let x = Math.floor((b.x - 8) / 4); x <= Math.floor((b.x + 8) / 4); x++) {
+        if (x >= 0 && y >= 0 && x < NC && y < NC && this.map[y * NC + x] === MUD && Math.hypot(x * 4 + 2 - b.x, y * 4 + 2 - b.y) < 9) this.setCell(x, y, EMPTY);
+      }
+    }
+
+    // An earthquake: the ground shakes and walls crack and crumble here and there
+    startQuake() {
+      this.quake = 160;
+      const fort = new Set(FORTRESS.map(([x, y]) => y * NC + x)), blocks = [];
+      for (let by = 1; by < NC / 2 - 1; by++) for (let bx = 0; bx < NC / 2; bx++) {
+        const i = by * 2 * NC + bx * 2;
+        if (fort.has(i)) continue;
+        const c = this.map[i];
+        if (c === MUD || c === STONE) blocks.push([bx * 2, by * 2]);
+      }
+      for (let i = blocks.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [blocks[i], blocks[j]] = [blocks[j], blocks[i]]; }
+      this.quakeBlocks = blocks.slice(0, Math.min(36, Math.ceil(blocks.length * 0.18)));
+      this.stats.quakes = (this.stats.quakes || 0) + 1;
+      this.toast('زلزال! الأرض تهتزّ والجدران تتصدّع');
+      this.sound('quake');
+    }
+    updateQuake() {
+      this.quake--;
+      if (this.quake % 14 === 0) this.vfx('S', 3.5);
+      if (this.quake % 8 === 4 && this.quakeBlocks && this.quakeBlocks.length) {
+        for (let n = 0; n < 3 && this.quakeBlocks.length; n++) {
+          const [x, y] = this.quakeBlocks.pop();
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+            const c = this.map[(y + dy) * NC + x + dx];
+            if (c === MUD) this.setCell(x + dx, y + dy, EMPTY); else if (c === STONE) this.setCell(x + dx, y + dy, MUD);
+          }
+          this.vfx('d', x * 4 + 4, y * 4 + 4);
+        }
+        this.sound('mud');
+      }
+      if (this.quake === 0) this.toast('هدأت الأرض');
+    }
+
+    // The merchant's flying carpet crosses the field; the raiders shoot at it. Bring it through for a gift
+    startCarpet() {
+      const dir = Math.random() < 0.5 ? 1 : -1, y = 36 + Math.floor(Math.random() * 6) * 20, hp = 4 + Math.min(2, this.nPlayers - 1);
+      this.carpet = { x: dir > 0 ? -18 : FIELD + 2, y, dir, hp, max: hp, flash: 0, t: 0 };
+      this.toast('بساط التاجر قادم! احموه من العقارب');
+      this.sound('carpet');
+    }
+    updateCarpet() {
+      const c = this.carpet;
+      c.t++;
+      if (c.flash > 0) c.flash--;
+      c.x += 0.34 * c.dir;
+      if ((c.dir > 0 && c.x > FIELD + 2) || (c.dir < 0 && c.x < -18)) {
+        this.carpet = null;
+        this.coins += 60;
+        this.addScore(600, Math.max(20, Math.min(188, c.x)), c.y);
+        this.spawnPowerup();
+        this.stats.carpets = (this.stats.carpets || 0) + 1;
+        this.toast('وصل التاجر سالماً وترك لكم هدية!');
+        this.sound('freed');
+      }
+    }
+    damageCarpet(n) {
+      const c = this.carpet;
+      c.hp -= n; c.flash = 10;
+      this.sound('armor');
+      if (c.hp > 0) return;
+      this.carpet = null;
+      this.addEffect({ x: c.x + 8, y: c.y + 6, kind: 'big', t: 0, light: true });
+      this.toast('أسقط العقارب بساط التاجر!');
+      this.sound('boom');
+    }
+    drawCarpet(g, c) {
+      const x = Math.round(c.x), y = Math.round(c.y + Math.sin(c.t / 9) * 1.5), hit = c.flash > 0 && (c.flash >> 1) & 1;
+      g.fillStyle = 'rgba(0,0,0,0.25)';
+      g.beginPath(); g.ellipse(x + 8, Math.round(c.y) + 15, 8, 2.5, 0, 0, Math.PI * 2); g.fill();
+      const wave = k => Math.round(Math.sin(c.t / 5 + k) * 1);
+      for (let i = 0; i < 16; i++) {
+        const yy = y + 6 + wave(i * 0.6);
+        g.fillStyle = hit ? '#FFFFFF' : i === 0 || i === 15 ? '#5A1418' : '#A3242C';
+        g.fillRect(x + i, yy, 1, 5);
+        g.fillStyle = hit ? '#FFFFFF' : i % 4 === 1 ? '#F2B134' : '#7A1A20';
+        g.fillRect(x + i, yy + 2, 1, 1);
+        if (i % 3 === 0) { g.fillStyle = '#F6E3BE'; g.fillRect(x + i, yy + 5, 1, 1); }
+      }
+      // the merchant: a white turban, a green robe, a bundle of goods
+      const my = y + 1 + wave(5);
+      g.fillStyle = '#1C1712'; g.fillRect(x + 5, my + 1, 5, 6);
+      g.fillStyle = '#1F7A45'; g.fillRect(x + 6, my + 3, 3, 4);
+      g.fillStyle = '#E0B48A'; g.fillRect(x + 6, my + 1, 3, 2);
+      g.fillStyle = '#F6F2E8'; g.fillRect(x + 5, my - 1, 5, 2);
+      g.fillStyle = '#8E6A3C'; g.fillRect(x + 10, my + 3, 4, 3);
+      g.fillStyle = '#C9A06A'; g.fillRect(x + 10, my + 3, 4, 1);
+      if (c.hp < c.max) {
+        g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x + 2, y - 4, 12, 2);
+        g.fillStyle = '#5BD17A'; g.fillRect(x + 2, y - 4, Math.max(1, Math.round(12 * c.hp / c.max)), 2);
+      }
+    }
+    drawBolts(g) {
+      for (const b of this.bolts) {
+        if (b.t < 20 || (b.t >> 2) & 1) continue;
+        g.strokeStyle = '#9FE8FF'; g.lineWidth = 1;
+        g.beginPath(); g.arc(Math.round(b.x) + 0.5, Math.round(b.y) + 0.5, 3 + (55 - b.t) / 8, 0, Math.PI * 2); g.stroke();
+      }
+    }
+
     // ---------- duels ----------
     updateDuel() {
       if (--this.timer <= 0) { this.timer = 0; this.endDuel(); return; }
       if (this.timer === 1800) this.toast('بقيت نصف دقيقة!');
       if (!this.powerup && --this.puTimer <= 0) { this.spawnPowerup(); this.puTimer = 540; }
       if (this.duel === 'flag') this.updateFlags();
+      if (this.duel === 'hill') this.updateHill();
+    }
+
+    // Whoever stands alone at the spring gains a second for every second held; two or more there and nobody scores
+    updateHill() {
+      const h = this.hill, inside = this.players.filter(pl => pl.tank && !pl.tank.dead && Math.hypot(pl.tank.x + 8 - HILL.x, pl.tank.y + 8 - HILL.y) < HILL.r);
+      const was = h.holder;
+      h.contested = inside.length > 1;
+      h.holder = inside.length === 1 ? inside[0].pid : -1;
+      if (h.holder >= 0) {
+        const pl = this.players[h.holder];
+        pl.hold++;
+        if (pl.hold % 60 === 0) this.sound('tick');
+        if (pl.hold === HOLD_TO_WIN - 600) this.emit('hillnear', { pid: pl.pid });
+        if (pl.hold >= HOLD_TO_WIN) { this.endDuel(); return; }
+      }
+      if (h.holder !== was && h.holder >= 0) { this.emit('hill', { pid: h.holder }); this.sound('appear'); }
     }
 
     updateFlags() {
@@ -2426,6 +2932,9 @@
       let winner = null;
       if (this.duel === 'flag') {
         if (this.caps[0] !== this.caps[1]) winner = { team: this.caps[0] > this.caps[1] ? 0 : 1 };
+      } else if (this.duel === 'hill') {
+        const ranked = this.players.filter(q => !q.away).slice().sort((a, b) => b.hold - a.hold || b.kills - a.kills);
+        if (ranked.length && (ranked.length === 1 || ranked[0].hold !== ranked[1].hold || ranked[0].kills !== ranked[1].kills)) winner = { pid: ranked[0].pid };
       } else {
         const ranked = this.players.filter(q => !q.away).slice().sort((a, b) => b.lives - a.lives || b.kills - a.kills);
         if (ranked.length === 1 || (ranked.length > 1 && (ranked[0].lives !== ranked[1].lives || ranked[0].kills !== ranked[1].kills))) winner = { pid: ranked[0].pid };
@@ -2435,6 +2944,8 @@
       this.endTimer = 0;
       this.shells = [];
       this.sound('clear');
+      // fireworks in the winner's colour
+      if (winner) this.vfx('Z', winner.team != null ? [TEAM_RGB[winner.team], '255,255,255'] : [FIREWORK_RGB[winner.pid], '255,255,255']);
     }
 
     updateSkins() {
@@ -2475,7 +2986,7 @@
       if (this.duel) {
         this.result = {
           duel: this.duel, winner: this.winner, caps: this.caps.slice(), stage: this.stage, mission: this.mission, players: this.nPlayers,
-          ranking: this.players.map(p => ({ pid: p.pid, kills: p.kills || 0, caps: p.caps || 0, lives: Math.max(0, Math.min(9, p.lives)) })),
+          ranking: this.players.map(p => ({ pid: p.pid, kills: p.kills || 0, caps: p.caps || 0, hold: Math.floor((p.hold || 0) / 60), lives: Math.max(0, Math.min(9, p.lives)) })),
           won: true, stars: 0, score: 0, coins: 0, stats: st, difficulty: this.difficulty,
         };
         this.emit('duelend', this.result);
@@ -2491,8 +3002,9 @@
         if (perfect) stars++;
         this.coins += 50 + stars * 25;
       }
+      if (this.arena) this.coins += this.arena.cleared * 10;
       this.result = {
-        won, stars, score: this.score, coins: won ? this.coins : Math.round(this.coins / 2), reason: this.loseReason,
+        won, stars, score: this.score, coins: won || this.arena ? this.coins : Math.round(this.coins / 2), reason: this.loseReason, waves: this.arena ? this.arena.cleared : undefined,
         stats: st, mission: this.mission, stage: this.stage, players: this.nPlayers, difficulty: this.difficulty, tutorial: this.mission === 'tutorial', bossType: this.bossType,
         noDamage: st.hpLost === 0,
       };
@@ -2502,7 +3014,7 @@
     // ---------- what the HUD shows ----------
     objective() {
       if (this.remote) return this.remoteObjective || { icon: 'foe', value: 0 };
-      if (this.duel) return { icon: this.duel, value: Math.ceil(this.timer / 60), time: true, label: 'الوقت', caps: this.caps && this.caps.slice() };
+      if (this.duel) return { icon: this.duel, value: Math.ceil(this.timer / 60), time: true, label: this.duel === 'hill' ? 'الوقت · الفوز بدقيقة' : 'الوقت', caps: this.caps && this.caps.slice() };
       const st = this.stats;
       switch (this.mission) {
         case 'defend': return { icon: 'foe', value: this.queue.length + this.tanks.filter(t => t.team === 'e').length + this.spawns.filter(s => s.team === 'e').length, label: 'الأعداء' };
@@ -2512,6 +3024,10 @@
         case 'survive': return { icon: 'moon', value: Math.ceil(this.timer / 60), time: true, label: 'حتى الفجر' };
         case 'tutorial': return { icon: 'foe', value: this.tanks.filter(t => t.team === 'e').length + this.queue.length, label: 'الأهداف' };
         case 'rescue': return { icon: 'cage', value: st.prisonersSaved, max: this.need, label: 'الأسرى' };
+        case 'arena': {
+          const a = this.arena, left = this.queue.length + this.tanks.filter(t => t.team === 'e').length + this.spawns.filter(s => s.team === 'e').length;
+          return { icon: 'foe', value: a.phase === 'fight' ? left : a.wave, label: a.phase === 'cards' ? 'اختاروا بطاقة · الموجة' : a.phase === 'rest' ? 'استعدّوا · الموجة' : 'الموجة ' + arabic(a.wave) + ' · الأعداء', wave: a.wave };
+        }
         case 'vip': return { icon: 'vip', value: this.vip ? Math.max(0, this.vip.hp) : 0, max: this.vip ? this.vip.max : 6, label: 'عربة سالم' };
         case 'intercept': return { icon: 'loot', value: st.wagonsStopped, max: this.need, label: 'العربات' };
         case 'boss': return { icon: 'boss', boss: this.bossType, value: this.boss ? Math.max(0, this.boss.hp) : this.bossHp, max: this.bossHp, label: BOSSES[this.bossType].short };
@@ -2523,16 +3039,20 @@
     snapshot() {
       const q = v => Math.round(v * 4) / 4;
       return {
+        ar: this.arena ? [this.arena.wave, this.arena.cleared, this.arena.phase, this.arena.t, this.arena.offers, this.arena.picks] : null,
         t: this.t, st: this.state, sc: this.score, wf: this.waterFrame, wh: this.whirl, ms: this.mason, ob: this.objective(),
         pl: this.players.map(p => [p.lives, p.level, p.coffee > 0 ? 1 : 0, this.falconsOf(p.pid), p.away ? 1 : 0, p.kills || 0, p.caps || 0, Math.round(p.fury || 0), p.furyT > 0 ? 1 : 0, p.triple > 0 ? 1 : 0,
-          p.ammo ? p.ammo.smoke : 0, p.ammo ? p.ammo.mine : 0, p.ammo ? p.ammo.missile : 0]),
+          p.ammo ? p.ammo.smoke : 0, p.ammo ? p.ammo.mine : 0, p.ammo ? p.ammo.missile : 0, p.hold || 0, p.veh]),
+        hl: this.hill ? [this.hill.holder, this.hill.contested ? 1 : 0] : null,
+        rn: [this.rain, this.flashT, this.quake], lb: this.bolts.map(b => [Math.round(b.x), Math.round(b.y), b.t]),
+        mc: this.carpet ? [q(this.carpet.x), q(this.carpet.y), this.carpet.hp, this.carpet.max, this.carpet.dir, this.carpet.flash, this.carpet.t] : null,
         fl: this.flags.map(f => [f.x, f.y, f.carrier, f.home ? 1 : 0]), cp: this.caps, wn: this.winner,
         tk: this.tanks.map(t => [t.id, t.team === 'p' ? 1 : 0, t.kind, t.pid == null ? -1 : t.pid, q(t.x), q(t.y), t.dir, t.hp, t.max,
-          t.anim & 255, t.shield > 0 ? 1 : 0, t.flash, t.bonus ? 1 : 0, t.stun, t.sink, t.moving ? 1 : 0, t.btype || 0, t.windup > 0 || t.rage > 0 ? 1 : 0, t.phase || 0, t.recoil || 0, t.fury ? 1 : 0, t.dig || 0, t.digT || 0, t.nitro > 0 ? 1 : 0]),
+          t.anim & 255, t.shield > 0 ? 1 : 0, t.flash, t.bonus ? 1 : 0, t.stun, t.sink, t.moving ? 1 : 0, t.btype || 0, t.windup > 0 || t.rage > 0 ? 1 : 0, t.phase || 0, t.recoil || 0, t.fury ? 1 : 0, t.dig || 0, t.digT || 0, t.nitro > 0 ? 1 : 0, t.elite ? ELITE_ORDER.indexOf(t.elite) + 1 : 0, t.ghostT || 0]),
         bu: this.bullets.map(b => [b.id, q(b.x), q(b.y), b.dir, b.team === 'p' ? 1 : 0, b.age, b.fury ? 1 : 0]),
         ba: this.barrels.map(b => [b.x, b.y, b.fuse, b.dead ? 1 : 0]),
         dr: this.drop ? [this.drop.x, this.drop.y, this.drop.phase, this.drop.t, Math.round(this.drop.px), this.drop.pdir, this.drop.plane ? 1 : 0] : null,
-        sh: this.shells.map(x => [q(x.sx), q(x.sy), q(x.tx), q(x.ty), x.t, x.dur, x.rock ? 1 : 0]),
+        sh: this.shells.map(x => [q(x.sx), q(x.sy), q(x.tx), q(x.ty), x.t, x.dur, x.rock ? 1 : 0, x.pid == null ? -1 : x.pid]),
         mi: this.mines.map(m => [m.x, m.y, m.t]),
         cl: this.clouds.map(c => [c.x, c.y, Math.round(c.r * 4) / 4, c.t, c.life]),
         tr: this.traps.map(m => [m.x, m.y, m.t, m.pid]),
@@ -2565,6 +3085,7 @@
       if (Array.isArray(s.vx)) for (const ev of s.vx) this.vq.push(ev);
       if (Array.isArray(s.fl)) s.fl.forEach((a, i) => { const f = this.flags[i]; if (f) { f.x = a[0]; f.y = a[1]; f.carrier = a[2]; f.home = !!a[3]; } });
       if (s.cp) this.caps = s.cp;
+      if (s.ar) this.arena = Object.assign(this.arena || {}, { wave: s.ar[0], cleared: s.ar[1], phase: s.ar[2], t: s.ar[3], offers: s.ar[4] || [], picks: s.ar[5] || [] });
       this.winner = s.wn || null;
       if (s.wf !== this.waterFrame) { this.waterFrame = s.wf; for (const i of this.animCells) this.paintCell(i % NC, Math.floor(i / NC)); }
       for (let i = 0; i + 1 < s.ce.length; i += 2) {
@@ -2579,7 +3100,13 @@
         p.lives = a[0]; p.level = a[1]; p.coffee = a[2]; p.falcons = a[3]; p.away = !!a[4]; p.kills = a[5] || 0; p.caps = a[6] || 0; p.tank = null;
         p.fury = a[7] || 0; p.furyT = a[8] ? 1 : 0; p.triple = a[9] ? 1 : 0;
         p.ammo = { smoke: a[10] || 0, mine: a[11] || 0, missile: a[12] || 0 };
+        p.hold = a[13] || 0;
+        if (VEHICLES[a[14]]) p.veh = a[14];
       });
+      if (s.hl) this.hill = { holder: s.hl[0], contested: !!s.hl[1] };
+      if (s.rn) { this.rain = s.rn[0]; this.flashT = s.rn[1]; this.quake = s.rn[2]; }
+      this.bolts = (s.lb || []).map(a => ({ x: a[0], y: a[1], t: a[2] }));
+      this.carpet = s.mc ? { x: s.mc[0], y: s.mc[1], hp: s.mc[2], max: s.mc[3], dir: s.mc[4], flash: s.mc[5], t: s.mc[6] } : null;
       const before = id => prev && prev.get(id);
       const moved = (o, x, y, id) => {
         const b = before(id), known = b && b[0] != null;
@@ -2588,7 +3115,8 @@
       };
       this.tanks = s.tk.map(a => {
         const t = moved({ id: a[0], team: a[1] ? 'p' : 'e', kind: a[2], pid: a[3] < 0 ? undefined : a[3], dir: a[6], hp: a[7], max: a[8],
-          anim: a[9], shield: a[10], flash: a[11], bonus: !!a[12], stun: a[13], sink: a[14], moving: !!a[15], btype: a[16] || undefined, windup: a[17] || 0, phase: a[18] || 0, recoil: a[19] || 0, fury: !!a[20], dig: a[21] || 0, digT: a[22] || 0, nitro: a[23] || 0 }, a[4], a[5], 't' + a[0]);
+          anim: a[9], shield: a[10], flash: a[11], bonus: !!a[12], stun: a[13], sink: a[14], moving: !!a[15], btype: a[16] || undefined, windup: a[17] || 0, phase: a[18] || 0, recoil: a[19] || 0, fury: !!a[20], dig: a[21] || 0, digT: a[22] || 0, nitro: a[23] || 0, elite: a[24] ? ELITE_ORDER[a[24] - 1] : undefined, ghostT: a[25] || 0 }, a[4], a[5], 't' + a[0]);
+        if (t.elite === 'ghost') t.faded = t.ghostT >= GHOST_OFF;
         t.size = t.team === 'e' && t.kind < 0 ? 32 : 16;
         if (t.team === 'p' && this.players[t.pid]) this.players[t.pid].tank = t;
         return t;
@@ -2597,7 +3125,7 @@
       this.bullets = s.bu.map(a => moved({ id: a[0], dir: a[3], team: a[4] ? 'p' : 'e', age: a[5], fury: !!a[6] }, a[1], a[2], 'b' + a[0]));
       if (Array.isArray(s.ba)) this.barrels = s.ba.map(a => ({ x: a[0], y: a[1], fuse: a[2], dead: !!a[3] }));
       this.drop = Array.isArray(s.dr) ? { x: s.dr[0], y: s.dr[1], phase: s.dr[2], t: s.dr[3], px: s.dr[4], pdir: s.dr[5], plane: !!s.dr[6] } : null;
-      this.shells = s.sh.map(a => ({ sx: a[0], sy: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], rock: !!a[6] }));
+      this.shells = s.sh.map(a => ({ sx: a[0], sy: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], rock: !!a[6], pid: a[7] >= 0 ? a[7] : undefined }));
       this.mines = s.mi.map(a => ({ x: a[0], y: a[1], t: a[2] }));
       this.clouds = Array.isArray(s.cl) ? s.cl.map(a => ({ x: a[0], y: a[1], r: a[2], t: a[3], life: a[4] })) : [];
       this.traps = Array.isArray(s.tr) ? s.tr.map(a => ({ x: a[0], y: a[1], t: a[2], pid: a[3] })) : [];
@@ -2763,7 +3291,10 @@
           g.fillStyle = '#5BD17A'; g.fillRect(Math.round(v.x) + 2, Math.round(v.y) - 3, Math.max(1, Math.round(12 * v.hp / v.max)), 2);
         }
       }
+      if (this.hill) this.drawHill(g);
       for (const t of this.tanks) this.drawTank(g, t);
+      if (this.carpet) this.drawCarpet(g, this.carpet);
+      if (this.bolts.length) this.drawBolts(g);
       for (const f of this.flags) {
         const frame = (this.t >> 4) & 1, carried = f.carrier >= 0;
         g.drawImage(fx.flags[f.team][frame], Math.round(f.x) + (carried ? 6 : 0), Math.round(f.y) - (carried ? 9 : 0));
@@ -2821,7 +3352,7 @@
     }
 
     designOf(t) {
-      if (t.team === 'p') return PLAYER[this.players[t.pid].level].design;
+      if (t.team === 'p') { const pl = this.players[t.pid], v = (pl && pl.veh) || 'guard', lvl = pl ? pl.level : 0; return v === 'guard' ? PLAYER[lvl].design : VEHICLES[v].icon + lvl; }
       return this.specOf(t).design;
     }
 
@@ -2836,7 +3367,24 @@
       const shake = t.windup > 0 || t.rage > 0 ? ((this.t >> 1) & 1) * 2 - 1 : 0;
       const kick = t.recoil > 3 ? 1 : 0;
       const x = Math.round(t.x) + shake - DX[t.dir] * kick, y = Math.round(t.y) + (t.sink > 0 ? 1 : 0) - DY[t.dir] * kick;
-      g.drawImage(S.vehicle(design, pal, (t.anim >> 2) & 1, t.dir), x, y);
+      const el = t.elite && ELITES[t.elite];
+      if (el) {
+        // an elite's aura: brackets at its corners, pulsing in its colour; the kamikaze blinks faster
+        const on = t.elite === 'bomber' ? (this.t >> 2) & 1 : 1;
+        g.globalAlpha = (t.faded ? 0.25 : 0.55 + 0.45 * Math.sin(this.t * 0.2)) * (on ? 1 : 0.4);
+        g.fillStyle = el.color;
+        const a = x - 2, b = y - 2, e2 = t.size + 3;
+        for (const [cx, cy, sx, sy] of [[a, b, 1, 1], [a + e2, b, -1, 1], [a, b + e2, 1, -1], [a + e2, b + e2, -1, -1]]) {
+          g.fillRect(sx > 0 ? cx : cx - 3, cy, 4, 1); g.fillRect(cx, sy > 0 ? cy : cy - 3, 1, 4);
+        }
+        g.globalAlpha = 1;
+      }
+      if (t.elite === 'ghost') {
+        const gt = t.ghostT || 0, fade = 16;
+        g.globalAlpha = gt < GHOST_OFF - fade ? 1 : gt < GHOST_OFF ? 1 - 0.82 * (gt - GHOST_OFF + fade) / fade : gt < GHOST_CYCLE - fade ? 0.18 + 0.06 * ((this.t >> 2) & 1) : 0.18 + 0.82 * (gt - GHOST_CYCLE + fade) / fade;
+      }
+      g.drawImage(S.vehicle(design, el && t.elite === 'gold' && pal === 'enemy' ? 'gold' : pal, (t.anim >> 2) & 1, t.dir), x, y);
+      g.globalAlpha = 1;
       if (t.shield > 0) g.drawImage((t.size === 32 ? fx.shieldBig : fx.shield)[(this.t >> 1) & 1], x, y);
       if (t.team === 'e' && this.whirl > 0) g.drawImage(fx.swirl[(this.t >> 2) & 3], x + (t.size - 16) / 2, y + (t.size - 16) / 2);
       if (t.sink > 0) g.drawImage(fx.dust[(this.t >> 3) % 3], x, y + 4);
@@ -2937,6 +3485,22 @@
     }
 
     // The checkpoints still ahead on Salem's rounds: small green rings on the road
+    // The spring at the heart of the arena: a pool ringed with stones that glow in the holder's colour
+    drawHill(g) {
+      const h = this.hill, cx = HILL.x, cy = HILL.y, pulse = (this.t >> 3) & 1;
+      const col = h.contested ? (pulse ? '#FFFFFF' : '#FF6B4A') : h.holder >= 0 ? HILL_COLORS[h.holder] : '#F2E3BE';
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+      g.beginPath(); g.arc(cx, cy, HILL.r, 0, Math.PI * 2); g.fill();
+      for (let i = 0; i < 24; i++) {
+        const a = i / 24 * Math.PI * 2 + this.t * (h.holder >= 0 ? 0.01 : 0.002);
+        g.fillStyle = i % 2 ? col : '#3A2A18';
+        g.fillRect(Math.round(cx + Math.cos(a) * HILL.r) - 1, Math.round(cy + Math.sin(a) * HILL.r) - 1, 3, 3);
+      }
+      g.fillStyle = '#5E4A30'; g.beginPath(); g.arc(cx, cy, 8, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#2E86A8'; g.beginPath(); g.arc(cx, cy, 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#9FE1F2'; g.fillRect(cx - 3 + ((this.t >> 4) & 3), cy - 2, 2, 1);
+    }
+
     drawStops(g) {
       const pulse = (this.t >> 3) & 3;
       g.strokeStyle = '#1F8A55'; g.lineWidth = 1;
@@ -2979,7 +3543,7 @@
 
     drawMarker(g, s) {
       if ((this.t >> 2) & 1) return;
-      g.strokeStyle = '#D2412E';
+      g.strokeStyle = s.pid != null ? '#F2B134' : '#D2412E';
       g.lineWidth = 1;
       g.beginPath();
       g.arc(Math.round(s.tx) + 0.5, Math.round(s.ty) + 0.5, 5 + (s.t % 20) / 10, 0, Math.PI * 2);
@@ -3001,8 +3565,8 @@
       }
       g.fillStyle = '#1B140C';
       g.fillRect(Math.round(x) - 2, Math.round(y - h) - 2, 4, 4);
-      g.fillStyle = '#8A8A8A';
-      g.fillRect(Math.round(x) - 1, Math.round(y - h) - 1, 1, 1);
+      g.fillStyle = s.pid != null ? '#FFE27A' : '#8A8A8A';
+      g.fillRect(Math.round(x) - 1, Math.round(y - h) - 1, s.pid != null ? 2 : 1, s.pid != null ? 2 : 1);
     }
 
     drawMissile(g, m) {
@@ -3035,6 +3599,7 @@
 
     // Time of day: dawn and dusk tint the scene; at night only lights cut through the dark
     drawSky(g) {
+      if (this.rain > 0 && this.time !== 'night') { g.fillStyle = 'rgba(20,30,60,0.22)'; g.fillRect(0, 0, FIELD, FIELD); }
       if (TINT[this.time]) {
         g.globalCompositeOperation = 'multiply';
         g.fillStyle = TINT[this.time][0];
@@ -3046,7 +3611,7 @@
       }
       if (this.time !== 'night') return;
       const d = this.darkctx;
-      let alpha = 0.86;
+      let alpha = 0.86 * (1 - 0.85 * Math.min(1, this.flashT / 8));
       if (this.mission === 'survive' && this.timerMax) {
         const left = this.timer / this.timerMax;
         if (left < 0.25) alpha = 0.2 + 0.66 * (left / 0.25);
@@ -3124,5 +3689,5 @@
   }
 
   TB.Game = Game;
-  TB.consts = { BOSSES, BASES, CAPS_TO_WIN, FIELD, NC, EMPTY, MUD, STONE, WATER, PALM, DUNE, QUICK, WELL, P_SPAWN, TOP_SPAWNS, ENEMY, BOSS, PLAYER, DIFF, POWERUPS, FORTRESS, PALETTES, WEAPONS, AMMO, WEAPON_NAME, PERKS };
+  TB.consts = { BOSSES, BASES, CAPS_TO_WIN, FIELD, NC, EMPTY, MUD, STONE, WATER, PALM, DUNE, QUICK, WELL, P_SPAWN, TOP_SPAWNS, ENEMY, BOSS, PLAYER, DIFF, POWERUPS, FORTRESS, PALETTES, WEAPONS, AMMO, WEAPON_NAME, PERKS, VEHICLES, VEHICLE_ORDER, ELITES, ELITE_ORDER, CARDS, CARD_ORDER };
 })();

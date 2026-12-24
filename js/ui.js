@@ -31,6 +31,14 @@
     s.kit = s.kit ? 1 : 0;
     // story scenes already seen, by key
     if (!Array.isArray(s.scenes)) s.scenes = [];
+    // battles lost in a row on each campaign stage: after three, Commander Salem offers help
+    if (!s.fails || typeof s.fails !== 'object') s.fails = {};
+    // the most waves held in the survival arena, and elite raiders brought down
+    if (typeof s.arenaBest !== 'number') s.arenaBest = 0;
+    // the vehicle each player on this phone drives
+    const VEH = TB.consts.VEHICLES;
+    if (!VEH[s.veh]) s.veh = 'guard';
+    if (!VEH[s.veh2] || s.veh2 === s.veh) s.veh2 = s.veh === 'gazelle' ? 'guard' : 'gazelle';
     s.stats = Object.assign({ kills: 0, towers: 0, falcon: 0, buys: 0, bosses: 0, daily: [], bossTypes: [] }, s.stats);
     if (!s.v) {
       // Saves from before the wadi joined the journey: its four stages came in after stage 20, so the
@@ -118,11 +126,29 @@
   for (const r of L.REGION_ORDER.concat(L.FINALE)) ICON.region[r] = V('region:' + r);
   ICON.bosses = { fort: ICON.boss, king: V('king'), catapult: V('catapult'), ship: V('ship'), chief: V('chief'), driller: V('driller'), sultan: V('sultan') };
   const BOSS_ORDER = ['king', 'fort', 'catapult', 'ship', 'chief', 'driller'];
+  // ---------- the four vehicles ----------
+  const VEH = TB.consts.VEHICLES, VEH_ORDER = TB.consts.VEHICLE_ORDER;
+  const vehIcon = (v, pal) => V('vehicle:' + (VEH[v] || VEH.guard).icon + ':' + (pal || 'p1'));
+  // A row of the four vehicles; ones another player already took can't be picked
+  function vehRow(label, current, taken, pal, onPick) {
+    const row = el('div', 'vrow');
+    if (label) row.append(el('span', 'vlabel', label));
+    for (const v of VEH_ORDER) {
+      const b = el('button', 'veh'), mine = v === current;
+      b.append(img(vehIcon(v, pal)), el('b', null, VEH[v].name));
+      b.setAttribute('aria-pressed', String(mine));
+      b.disabled = !mine && taken.includes(v);
+      if (b.disabled) b.title = 'اختارها لاعب آخر';
+      b.onclick = () => { if (!mine) { TB.audio.play('appear'); onPick(v); } };
+      row.append(b);
+    }
+    return row;
+  }
   const bossOf = st => (st.params && st.params.boss) || 'fort';
   const missionIcon = st => (st.mission === 'boss' ? ICON.bosses[bossOf(st)] : MISSION_ICON[st.mission]);
   ICON.cage = V('cage'); ICON.vip = V('vip'); ICON.loot = V('loot'); ICON.flood = V('flood');
   const MISSION_ICON = { defend: ICON.well, collect: ICON.skin, towers: ICON.tower, escort: ICON.camel, rescue: ICON.cage, survive: ICON.lantern, vip: ICON.vip, intercept: ICON.loot, boss: ICON.boss };
-  const OBJ_ICON = { foe: ICON.foe, skin: ICON.skin, tower: ICON.tower, camel: ICON.camel, moon: ICON.lantern, boss: ICON.boss, cage: ICON.cage, vip: ICON.vip, loot: ICON.loot, duel: V('duel'), flag: V('flag') };
+  const OBJ_ICON = { foe: ICON.foe, skin: ICON.skin, tower: ICON.tower, camel: ICON.camel, moon: ICON.lantern, boss: ICON.boss, cage: ICON.cage, vip: ICON.vip, loot: ICON.loot, duel: V('duel'), flag: V('flag'), hill: ICON.well };
   const TEAM_NAMES = ['فريق النخلة', 'فريق الموج'], TEAM_COLORS = ['#57C072', '#5AA8EA'];
   const TIME_NAME = { day: 'نهار', dawn: 'فجر', dusk: 'غروب', night: 'ليل' };
   const MAQAM_NAME = { hijaz: 'مقام الحجاز', bayati: 'مقام البيات', kurd: 'مقام الكرد', saba: 'مقام الصبا', rast: 'مقام الرست', nahawand: 'مقام النهاوند', sikah: 'مقام السيكاه', hijazkar: 'مقام الحجاز كار' };
@@ -239,6 +265,7 @@
   $('b-journey').onclick = () => { playersWanted = 1; goJourney(); };
   $('b-coop').onclick = () => { playersWanted = 2; goJourney(); gtoast(ICON.p2, 'لاعبان معاً', 'اختارا مرحلة، وكل واحد يمسك جهة من الشاشة'); };
   $('b-daily').onclick = () => openBrief(L.daily(), 'daily');
+  $('b-arena').onclick = () => openBrief(L.survival(1 + Math.floor(Math.random() * 1e6)), 'arena');
   $('b-souq').onclick = () => { buildSouq(); show('souq'); };
   $('b-medals').onclick = () => { buildMedals(); show('medals'); };
   $('b-help').onclick = () => { buildHelp(); show('help'); };
@@ -446,6 +473,7 @@
       case 'boss': return 'دمّر ' + TB.consts.BOSSES[bossOf(st)].name + ' واحمِ البئر';
       case 'rescue': { const total = count('C'); return 'حطّم ' + fmt(total) + ' أقفاص وأوصل ' + fmt(Math.max(1, total - (settings.difficulty === 'hard' ? 0 : 1))) + ' أسرى على الأقل إلى البئر'; }
       case 'vip': return 'احمِ عربة القائد سالم حتى تمرّ بـ' + fmt((st.stops || []).length) + ' مواقع وتخرج من الطرف الآخر';
+      case 'arena': return 'اصمد أطول ما تستطيع، وبعد كل موجة اختر بطاقة';
       case 'intercept': { const n = p.wagons || 4; return 'أوقف ' + fmt(Math.max(1, n - d.loot)) + ' من ' + fmt(n) + ' عربات غنيمة قبل أن تهرب'; }
     }
     return '';
@@ -455,10 +483,13 @@
     const tale = mode === 'campaign' && !NET.active ? TB.story.keyFor(stage, L) : null;
     if (tale && !save.scenes.includes(tale)) { playScene(tale, () => openBrief(stage, mode)); return; }
     pending = { stage, mode };
+    const struggling = mode === 'campaign' && !NET.active && (save.fails[stage.n] || 0) >= 3;
+    $('br-assist').hidden = !struggling;
+    for (const b of $('br-assist').querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
     $('portrait').src = ICON.commander;
     const info = L.REGIONS[stage.region];
     $('br-where').textContent = info.name + ' · ' + MAQAM_NAME[info.maqam];
-    $('br-title').textContent = mode === 'daily' ? 'تحدي اليوم' : mode === 'custom' ? 'خريطتي' : (mode === 'endless' ? 'الساحة ' + fmt(stage.n - L.count) : 'المرحلة ' + fmt(stage.n)) + ': ' + stage.name;
+    $('br-title').textContent = mode === 'arena' ? 'ساحة الصمود' : mode === 'daily' ? 'تحدي اليوم' : mode === 'custom' ? 'خريطتي' : (mode === 'endless' ? 'الساحة ' + fmt(stage.n - L.count) : 'المرحلة ' + fmt(stage.n)) + ': ' + stage.name;
     const tags = $('br-tags');
     tags.textContent = '';
     for (const t of [L.MISSIONS[stage.mission].name, TIME_NAME[stage.time], { easy: 'سهل', normal: 'عادي', hard: 'صعب' }[settings.difficulty]]) tags.append(el('span', 'tag', t));
@@ -470,7 +501,9 @@
     mc.drawImage(preview.renderPreview(), 0, 0);
     const best = $('br-best');
     best.textContent = '';
-    if (mode === 'daily') {
+    if (mode === 'arena') {
+      best.append(el('span', 'tag', save.arenaBest ? 'أطول صمود: ' + fmt(save.arenaBest) + ' موجات' : 'كم موجة ستصمد؟'));
+    } else if (mode === 'daily') {
       const b = save.dailyBest[stage.daily];
       best.append(el('span', 'tag', b ? 'أفضل نتيجة اليوم: ' + fmt(b) : 'تحدٍّ جديد كل يوم'));
     } else if (save.best[stage.n]) {
@@ -481,7 +514,20 @@
     if (NET.active) $('br-goal').textContent = goalText(stage) + ' · ' + fmt(NET.players.length) + ' لاعبين';
     $('briefing').hidden = false;
   }
-  function renderPlayers() { for (const b of $('br-players').children) b.setAttribute('aria-pressed', String(+b.dataset.v === playersWanted)); }
+  function renderPlayers() { for (const b of $('br-players').children) b.setAttribute('aria-pressed', String(+b.dataset.v === playersWanted)); renderVehicles(); }
+  let vehShown = 'veh';
+  function renderVehicles() {
+    const box = $('br-veh');
+    box.textContent = '';
+    box.hidden = NET.active;
+    if (box.hidden) return;
+    const duo = playersWanted === 2;
+    const pick = key => v => { save[key] = v; vehShown = key; persist(); renderVehicles(); };
+    box.append(vehRow(duo ? 'الأول' : 'عربتك', save.veh, duo ? [save.veh2] : [], myPaint(), pick('veh')));
+    if (duo) box.append(vehRow('الثاني', save.veh2, [save.veh], 'p2', pick('veh2')));
+    const v = VEH[duo ? save[vehShown] : save.veh];
+    box.append(el('div', 'vdesc', v.name + ' (' + v.tag + '): ' + v.desc));
+  }
   $('br-players').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -490,6 +536,13 @@
     if (pending) $('br-goal').textContent = goalText(pending.stage);
   });
   $('br-back').onclick = () => { $('briefing').hidden = true; };
+  $('br-assist').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || !pending) return;
+    pending.assist = pending.assist === b.dataset.a ? null : b.dataset.a;
+    for (const x of $('br-assist').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.a === pending.assist));
+    TB.audio.play('appear');
+  });
   $('br-start').onclick = () => { $('briefing').hidden = true; if (hosting()) NET.hostStart(pending); else startStage(pending); };
   $('briefing').addEventListener('click', e => { if (e.target === $('briefing')) $('briefing').hidden = true; });
 
@@ -776,6 +829,11 @@
     { id: 'fury', name: 'نار لا تنطفئ', desc: 'أشعل الحميّة عشر مرات', icon: ICON.fury, test: () => (save.stats.furies || 0) >= 10 },
     { id: 'powder', name: 'برميل البارود', desc: 'دمّر مركبتين بانفجار برميل واحد', icon: ICON.barrel, test: c => c.r && c.r.stats.barrelBest >= 2 },
     { id: 'supply', name: 'صيّاد الإمدادات', desc: 'التقط خمسة صناديق إمداد', icon: ICON.crate, test: () => (save.stats.crates || 0) >= 5 },
+    { id: 'spring', name: 'سيّد البئر', desc: 'افز بمباراة السيطرة على البئر', icon: ICON.well, test: () => (save.stats.hills || 0) >= 1 },
+    { id: 'steadfast', name: 'الصامد', desc: 'اصمد خمس موجات في ساحة الصمود', icon: ICON.pu.shield, test: c => c.r && c.r.waves >= 5 },
+    { id: 'legend', name: 'أسطورة الساحة', desc: 'اصمد عشر موجات في ساحة الصمود', icon: ICON.bosses.sultan, test: c => c.r && c.r.waves >= 10 },
+    { id: 'elite', name: 'صائد النخبة', desc: 'دمّر عشرين عدواً من النخبة', icon: ICON.pu.hammer, test: () => (save.stats.elites || 0) >= 20 },
+    { id: 'fleet', name: 'أسطول الواحة', desc: 'خض معركة بكل واحدة من العربات الأربع', icon: V('vehicle:R:p1'), test: () => VEH_ORDER.every(v => (save.stats.vehs || []).includes(v)) },
   ];
   function checkMedals(result) {
     const fresh = [];
@@ -849,6 +907,8 @@
       stage: p.stage, difficulty: extra.difficulty || settings.difficulty, players: extra.players || playersWanted,
       upgrades: myGear(), playerUpgrades: extra.playerUpgrades, falcons: extra.falcons || save.falcons,
       paints: extra.skins || [save.skin || ''],
+      vehicles: extra.vehicles || [save.veh, save.veh2],
+      assist: extra.remote ? null : p.assist || null,
     });
     game.remote = !!extra.remote;
     game.logCells = hosting();
@@ -931,8 +991,9 @@
       if (name === 'gameover') setTimeout(() => showOver(data), 250); else setTimeout(() => showResult(data), 150);
     } else if (name === 'powerup') { powerupToast(data); if (tut) tut.picked = true; }
     else if (name === 'toast') toast(data);
-    else if (name === 'frag' || name === 'capture' || name === 'flagtaken' || name === 'flagback' || name === 'flagdrop') {
-      const text = name === 'frag' ? nameOf(data.by) + ' أصاب ' + nameOf(data.victim) + '!'
+    else if (name === 'frag' || name === 'capture' || name === 'flagtaken' || name === 'flagback' || name === 'flagdrop' || name === 'hill' || name === 'hillnear') {
+      const text = name === 'hill' ? nameOf(data.pid) + ' يسيطر على البئر!' : name === 'hillnear' ? nameOf(data.pid) + ' على بعد عشر ثوانٍ من الفوز!'
+        : name === 'frag' ? nameOf(data.by) + ' أصاب ' + nameOf(data.victim) + '!'
         : name === 'capture' ? nameOf(data.pid) + ' خطف الراية! ' + TEAM_NAMES[data.team] + ' ' + fmt(data.caps[data.team])
           : name === 'flagtaken' ? nameOf(data.pid) + ' أخذ راية ' + TEAM_NAMES[data.team]
             : name === 'flagback' ? 'عادت راية ' + TEAM_NAMES[data.team] + ' إلى قاعدتها' : nameOf(data.pid) + ' أسقط الراية';
@@ -969,6 +1030,10 @@
     save.stats.bosses += r.stats.boss;
     save.stats.furies = (save.stats.furies || 0) + (r.stats.furies || 0);
     save.stats.crates = (save.stats.crates || 0) + (r.stats.crates || 0);
+    save.stats.elites = (save.stats.elites || 0) + (r.stats.eliteKills || 0);
+    const mine = game.players[myPid] && game.players[myPid].veh;
+    if (!Array.isArray(save.stats.vehs)) save.stats.vehs = [];
+    if (mine && !save.stats.vehs.includes(mine)) save.stats.vehs.push(mine);
     if (r.won && r.bossType && r.stats.boss && !save.stats.bossTypes.includes(r.bossType)) save.stats.bossTypes.push(r.bossType);
     if (run.mode === 'daily' && !save.stats.daily.includes(r.stage.daily)) save.stats.daily.push(r.stage.daily);
   }
@@ -977,9 +1042,10 @@
   function showDuel(r) {
     if (screen !== 'play') return;
     TB.audio.engine('off'); TB.audio.stopMusic(); musicKey = '';
-    const me = r.ranking.find(x => x.pid === myPid) || { kills: 0, caps: 0 };
+    const me = r.ranking.find(x => x.pid === myPid) || { kills: 0, caps: 0, hold: 0 };
     const iWon = !!r.winner && (r.winner.pid === myPid || (r.winner.team != null && (myPid & 1) === r.winner.team));
-    Object.assign(r, { myKills: me.kills, iWon, coins: 20 + me.kills * 10 + me.caps * 15 + (iWon ? 40 : 0), online: true });
+    Object.assign(r, { myKills: me.kills, iWon, coins: 20 + me.kills * 10 + me.caps * 15 + Math.floor((me.hold || 0) / 2) + (iWon ? 40 : 0), online: true });
+    if (r.duel === 'hill' && iWon) save.stats.hills = (save.stats.hills || 0) + 1;
     bank(r);
     save.stats.duels = (save.stats.duels || 0) + (iWon ? 1 : 0);
     save.stats.flags = (save.stats.flags || 0) + me.caps;
@@ -989,20 +1055,20 @@
     lastResult = r;
     $('r-title').textContent = !r.winner ? 'تعادل!' : r.winner.team != null ? 'فاز ' + TEAM_NAMES[r.winner.team] + '!' : r.winner.pid === myPid ? 'فزت بالمبارزة!' : 'فاز ' + nameOf(r.winner.pid) + '!';
     $('r-why').textContent = L.MISSIONS[r.duel].name + (r.duel === 'flag' ? ' · ' + TEAM_NAMES[0] + ' ' + fmt(r.caps[0]) + ' – ' + fmt(r.caps[1]) + ' ' + TEAM_NAMES[1] : '');
-    $('r-score').textContent = '⚔ ' + fmt(me.kills);
+    $('r-score').textContent = r.duel === 'hill' ? '⌂ ' + fmt(me.hold || 0) + ' ث' : '⚔ ' + fmt(me.kills);
     document.querySelector('#result .result-stars').hidden = true;
     const box = $('r-rank');
     box.textContent = '';
     const order = r.ranking.slice().sort((a, b) => {
       const wa = r.winner && (r.winner.pid === a.pid || (r.winner.team != null && (a.pid & 1) === r.winner.team)) ? 1 : 0;
       const wb = r.winner && (r.winner.pid === b.pid || (r.winner.team != null && (b.pid & 1) === r.winner.team)) ? 1 : 0;
-      return wb - wa || b.caps - a.caps || b.kills - a.kills || b.lives - a.lives;
+      return wb - wa || (b.hold || 0) - (a.hold || 0) || b.caps - a.caps || b.kills - a.kills || b.lives - a.lives;
     });
     order.forEach((x, i) => {
       const won = r.winner && (r.winner.pid === x.pid || (r.winner.team != null && (x.pid & 1) === r.winner.team));
       const row = el('div', 'rk' + (won ? ' win' : ''));
-      row.append(el('b', null, fmt(i + 1)), img(V('vehicle:A:' + game.paletteOf(x.pid))), el('span', null, x.pid === myPid ? 'أنت' : nameOf(x.pid)),
-        el('small', null, '⚔ ' + fmt(x.kills) + (r.duel === 'flag' ? ' · رايات ' + fmt(x.caps) : '')));
+      row.append(el('b', null, fmt(i + 1)), img(vehIcon(game.players[x.pid] && game.players[x.pid].veh, game.paletteOf(x.pid))), el('span', null, x.pid === myPid ? 'أنت' : nameOf(x.pid)),
+        el('small', null, (r.duel === 'hill' ? 'البئر ' + fmt(x.hold || 0) + ' ث · ' : '') + '⚔ ' + fmt(x.kills) + (r.duel === 'flag' ? ' · رايات ' + fmt(x.caps) : '')));
       box.append(row);
     });
     box.hidden = false;
@@ -1032,6 +1098,7 @@
     TB.audio.stopMusic(); musicKey = '';
     const n = r.stage.n, mode = run.mode;
     // A guest played the host's stage: it earns dirhams and medals, not a place on its own journey
+    if (mode === 'campaign' && !NET.active) delete save.fails[n];
     if ((mode === 'campaign' || mode === 'endless') && !guest()) {
       save.stars[n] = Math.max(save.stars[n] || 0, r.stars);
       save.best[n] = Math.max(save.best[n] || 0, r.score);
@@ -1096,7 +1163,8 @@
       }, 700 + (medals || 0) * 2600);
     }
   }
-  const myTankIcon = () => V('vehicle:A:' + (save.skin && S.SKINS[save.skin] ? 'sk_' + save.skin : 'p1'));
+  const myPaint = () => (save.skin && S.SKINS[save.skin] ? 'sk_' + save.skin : 'p1');
+  const myTankIcon = () => vehIcon(save.veh, myPaint());
   function stageLabel(st, mode) {
     return mode === 'daily' ? 'تحدي اليوم' : mode === 'custom' ? 'خريطتي' : mode === 'endless' ? 'الساحة ' + fmt(st.n - L.count) : 'المرحلة ' + fmt(st.n) + ': ' + st.name;
   }
@@ -1159,6 +1227,14 @@
     $('o-reason').textContent = { well: 'سقط البئر في يد العقارب.', lives: NET.active ? 'نفدت دباباتكم.' : 'نفدت دباباتك.', camels: 'لم تصل القافلة.', skins: 'سرق العقارب القِرَب.',
       prisoners: 'لم يبقَ من الأسرى ما يكفي.', vip: 'أُصيبت عربة القائد سالم.', loot: 'هرب العقارب بالغنيمة.' }[r.reason] || '';
     $('o-score').textContent = fmt(r.score);
+    const arena = r.waves != null;
+    $('o-title').textContent = arena ? 'انتهت ساحة الصمود' : 'خسرنا هذه الجولة';
+    if (arena) {
+      const record = !guest() && r.waves > (save.arenaBest || 0) && r.waves > 0;
+      if (!guest()) { save.arenaBest = Math.max(save.arenaBest || 0, r.waves); persist(); }
+      $('o-reason').textContent = (r.waves ? (NET.active || r.players > 1 ? 'صمدتم ' : 'صمدت ') + fmt(r.waves) + ' ' + (r.waves > 2 && r.waves < 11 ? 'موجات' : 'موجة') : 'سقطت الواحة في الموجة الأولى') +
+        (record ? ' · رقم قياسي جديد!' : save.arenaBest ? ' · أطول صمود: ' + fmt(save.arenaBest) : '');
+    }
     const earned = $('o-earned');
     earned.textContent = '';
     const coins = el('span', 'pill'); coins.append(el('i', 'coin'), document.createTextNode('+' + fmt(r.coins) + ' درهم'));
@@ -1172,6 +1248,11 @@
       ...(r.mission === 'boss' && r.bossType === 'ship' ? ['السفينة تطلق جانباً فقط: هاجمها من مستوى مختلف ثم انعطف نحوها.'] : []),
     ];
     $('o-tip').textContent = 'نصيحة: ' + TIPS[Math.floor(Math.random() * TIPS.length)];
+    if (run.mode === 'campaign' && !NET.active && r.stage && r.stage.n) {
+      const n = r.stage.n, fails = save.fails[n] = (save.fails[n] || 0) + 1;
+      persist();
+      if (fails >= 3) $('o-tip').textContent = 'القائد سالم: «لا تيأس! في المحاولة القادمة خذ مني درعاً إضافياً أو صقراً مجانياً.»';
+    }
     $('o-map').textContent = guest() ? 'اخرج من الغرفة' : hosting() ? 'عُد إلى الغرفة' : run.mode === 'custom' ? 'المصمّم' : 'الرحلة';
     $('o-retry').hidden = guest();
     $('o-souq').hidden = NET.active;
@@ -1209,7 +1290,7 @@
       const c = el('div', 'chip' + (NET.active && i === myPid ? ' me' : ''));
       const lives = el('b'), hp = el('div', 'hp'), lvl = el('div', 'lvl');
       for (let k = 0; k < 3; k++) lvl.append(el('i'));
-      c.append(img(V('vehicle:A:' + game.paletteOf(i))));
+      c.append(img(vehIcon(pl.veh, game.paletteOf(i))));
       if (names) c.append(el('span', 'nm', i === myPid ? 'أنت' : names[i] || ''));
       const give = el('span', 'give', '+ عربة'), kills = el('span', 'kills');
       give.hidden = true;
@@ -1241,10 +1322,11 @@
     persist();
     checkMedals(null);
   }
-  const CHAT = ['احمِ البئر!', 'أنا قادم!', 'ساعدني!', 'أحسنت!', 'هجوم!', 'اتبعني', 'انتبه للمدفعية!', 'شكراً'];
+  const CHAT = ['احمِ البئر!', 'أنا قادم!', 'ساعدني!', 'أحسنت!', 'هجوم!', 'اتبعني', 'انتبه للمدفعية!', 'شكراً',
+    '👍', '😂', '😮', '😡', '🔥', '🐪', '❤️', '👋'];
   let chats = [], chatAt = 0;
   CHAT.forEach((text, i) => {
-    const b = el('button', null, text);
+    const b = el('button', i >= 8 ? 'emo' : null, text);
     b.onclick = e => {
       e.stopPropagation();
       $('chatbox').hidden = true;
@@ -1259,23 +1341,134 @@
     const text = CHAT[i];
     if (!text || !game.players[pid]) return;
     chats = chats.filter(c => c.pid !== pid);
-    chats.push({ pid, text, until: performance.now() + 2600 });
+    chats.push({ pid, text, emo: i >= 8, until: performance.now() + 2600 });
     TB.audio.play('appear');
     if (!game.players[pid].tank) toast(nameOf(pid) + ': ' + text);
   }
+  // ---------- the horn: a toot heard by everyone, with rings of sound out of the car ----------
+  const HORN_RGB = ['91,209,122', '111,179,242', '185,148,240', '245,162,83'];
+  let hornLocal = 0;
+  function hornAt(pid) {
+    const pl = game.players[pid], t = pl && pl.tank;
+    TB.audio.play('horn');
+    if (t) vfx.event(['H', Math.round(t.x + 8), Math.round(t.y + 8), HORN_RGB[pid]], game);
+    else toast(nameOf(pid) + ' يزمّر!');
+  }
+  function blowHorn() {
+    if (!NET.active || performance.now() - hornLocal < 1500) return;
+    hornLocal = performance.now();
+    NET.horn();
+  }
+  $('b-horn').onclick = e => { e.stopPropagation(); blowHorn(); };
+
+  // ---------- the music heats up with the battle ----------
+  let musicHeat = 0, heatAt = 0;
+  function battleHeat() {
+    if (game.state !== 'play') return 0;
+    const w = game.well, b = game.boss, mine = cardPids().map(pid => game.players[pid]).filter(Boolean);
+    const danger = (w && !w.dead && w.hp <= Math.max(1, Math.floor(w.max / 3))) || (b && b.max && b.hp <= b.max * 0.3) ||
+      (game.duel && game.timer > 0 && game.timer < 1800) || (game.mission === 'survive' && game.timer > 0 && game.timer < 1200) ||
+      mine.some(pl => pl.tank && pl.tank.hp === 1 && pl.tank.max > 1) || (game.vip && !game.vip.dead && game.vip.hp <= 2);
+    if (danger) return 2;
+    const foes = game.tanks.filter(t => t.team === 'e').length;
+    return b || foes >= 5 || game.players.some(pl => pl.furyT > 0) || (game.combo >= 3 && game.t - game.comboAt < 150) || game.carpet || game.rain > 0 || game.quake > 0 ? 1 : 0;
+  }
+  function updateHeat() {
+    const now = performance.now(), h = battleHeat();
+    if (h > musicHeat || (h < musicHeat && now - heatAt > 3500)) { musicHeat = h; TB.audio.intensity(h); }
+    if (h >= musicHeat) heatAt = now;
+  }
+
+  // ---------- the survival arena: a card for every guardian between waves ----------
+  const CARDS = TB.consts.CARDS, CARD_TIME = 60 * 20;
+  const CARD_ICON = {
+    armor: V('vehicle:H:p1'), reload: ICON.pu.coffee, speed: ICON.engine, power: ICON.pu.hammer, life: ICON.pu.dates, falcon: ICON.falcon,
+    ammo: ICON.crate, fury: ICON.fury, guard: ICON.pu.shield, vamp: ICON.pu.qirba, well: ICON.well, mason: ICON.pu.mason, coins: ICON.loot,
+  };
+  const CARD_KEYS = [['١', '٢', '٣'], ['٨', '٩', '٠']];
+  let cardsKey = '', myCardPick = null;
+  const cardPids = () => (NET.active ? [myPid] : game.players.map(p => p.pid));
+  const pickedCard = (a, pid) => a.picks[pid] || (guest() && pid === myPid && myCardPick && myCardPick.wave === a.wave ? myCardPick.id : null);
+  function chooseCard(pid, id) {
+    const a = game.arena;
+    if (!a || a.phase !== 'cards' || pickedCard(a, pid)) return;
+    vibrate(20);
+    if (guest()) { myCardPick = { wave: a.wave, id }; NET.clientCard(id); } else game.pickCard(pid, id);
+    updateCards();
+  }
+  function updateCards() {
+    const a = game.arena, box = $('cards');
+    if (!a || a.phase !== 'cards' || game.state !== 'play') {
+      if (!box.hidden) { box.hidden = true; cardsKey = ''; }
+      return;
+    }
+    $('cards-time').style.width = Math.max(0, Math.min(100, a.t / CARD_TIME * 100)) + '%';
+    const pids = cardPids(), key = a.wave + '|' + pids.map(pid => pickedCard(a, pid)).join() + '|' + JSON.stringify(a.picks) + JSON.stringify(a.offers);
+    if (key === cardsKey) return;
+    cardsKey = key;
+    box.hidden = false;
+    box.classList.toggle('many', pids.length > 1);
+    $('cards-title').textContent = 'صمدتم الموجة ' + fmt(a.wave) + '! ' + (pids.length > 1 ? 'كل حارس يختار بطاقة' : 'اختر بطاقة');
+    const rows = $('cards-rows');
+    rows.textContent = '';
+    pids.forEach((pid, r) => {
+      const offers = a.offers[pid], picked = pickedCard(a, pid);
+      if (!offers) return;
+      const row = el('div', 'card-row' + (picked ? ' done' : ''));
+      if (pids.length > 1) { const who = el('span', 'who', nameOf(pid)); who.style.color = PLAYER_COLORS[pid]; row.append(who); }
+      offers.forEach((id, i) => {
+        const c = CARDS[id], b = el('button', 'acard' + (picked === id ? ' picked' : ''));
+        if (!c) return;
+        b.append(img(CARD_ICON[id] || ICON.star), el('b', null, c.name), el('small', null, c.desc));
+        if (!touch && r < 2) b.append(el('kbd', null, CARD_KEYS[r][i]));
+        b.onclick = e => { e.stopPropagation(); chooseCard(pid, id); };
+        row.append(b);
+      });
+      rows.append(row);
+    });
+    const others = $('cards-others');
+    others.textContent = '';
+    if (NET.active) {
+      for (const pl of game.players) {
+        if (pl.pid === myPid) continue;
+        const done = !!a.picks[pl.pid];
+        others.append(el('span', done ? 'ok' : null, nameOf(pl.pid) + (done ? ' ✓' : ' …')));
+      }
+    }
+  }
+  $('cards').addEventListener('pointerdown', e => e.stopPropagation());
+
+  // Knocked out: the battle goes on and you watch it, with a word on how you'll come back
+  function updateSpectate() {
+    let text = '';
+    if (game.state === 'play' && !(game.arena && game.arena.phase === 'cards')) {
+      const out = cardPids().filter(pid => { const pl = game.players[pid]; return pl && pl.lives <= 0 && !pl.tank && !pl.away; });
+      if (out.length && game.nPlayers > 1) {
+        const who = NET.active ? 'خرجتَ من المعركة' : out.map(nameOf).join(' و') + (out.length > 1 ? ' خرجا' : ' خرج') + ' من المعركة';
+        text = who + ' · ' + (game.duel ? 'تابِع حتى النهاية' : game.arena ? 'العودة بعد هذه الموجة' : 'تابِع رفاقك، ويمكن لرفيق أن يعطيك عربة');
+      }
+    }
+    const box = $('spectate');
+    if ((text !== '') === box.hidden) box.hidden = !text;
+    if (text && $('spectate-text').textContent !== text) $('spectate-text').textContent = text;
+  }
+
   function updateHud() {
+    updateCards();
+    updateSpectate();
+    if ((game.t & 15) === 0) updateHeat();
     const set = (key, value, fn) => { if (hud[key] !== value) { hud[key] = value; fn(value); } };
     const st = game.stage;
     set('stage', run.mode + st.n + st.region, () => {
       $('ico-region').src = ICON.region[st.region];
-      $('h-stage').textContent = st.duel === 'duel' ? 'مبارزة' : st.duel === 'flag' ? 'الراية' : run.mode === 'tutorial' ? 'الدرس' : run.mode === 'daily' ? 'اليوم' : run.mode === 'custom' ? 'خريطتي' : run.mode === 'endless' ? 'ساحة ' + fmt(st.n - L.count) : fmt(st.n);
+      $('h-stage').textContent = st.duel === 'duel' ? 'مبارزة' : st.duel === 'flag' ? 'الراية' : st.duel === 'hill' ? 'البئر' : run.mode === 'tutorial' ? 'الدرس' : run.mode === 'daily' ? 'اليوم' : run.mode === 'custom' ? 'خريطتي' : run.mode === 'arena' ? 'الصمود' : run.mode === 'endless' ? 'ساحة ' + fmt(st.n - L.count) : fmt(st.n);
     });
     game.players.forEach((pl, i) => {
       const t = pl.tank, chip = chips[i], max = t ? t.max : 3 + ((pl.upg && pl.upg.armor) || 0);
       if (!chip) return;
-      set('p' + i, [pl.lives, t ? t.hp : 0, max, pl.level, names && names[i], pl.kills].join(), () => {
-        chip.lives.textContent = game.duel === 'flag' ? '∞' : fmt(Math.max(0, pl.lives));
-        chip.kills.textContent = '⚔ ' + fmt(pl.kills || 0);
+      set('p' + i, [pl.lives, t ? t.hp : 0, max, pl.level, names && names[i], pl.kills, Math.floor((pl.hold || 0) / 60)].join(), () => {
+        chip.lives.textContent = game.duel === 'flag' || game.duel === 'hill' ? '∞' : fmt(Math.max(0, pl.lives));
+        chip.kills.textContent = game.duel === 'hill' ? '⌂ ' + fmt(Math.floor((pl.hold || 0) / 60)) + ' · ⚔ ' + fmt(pl.kills || 0) : '⚔ ' + fmt(pl.kills || 0);
         pips(chip.hp, t ? Math.max(0, t.hp) : 0, max);
         [...chip.lvl.children].forEach((s, j) => s.classList.toggle('on', j < pl.level));
         chip.c.classList.toggle('gone', pl.lives <= 0 && !t);
@@ -1291,7 +1484,7 @@
     });
     set('score', game.score, v => { $('h-score').textContent = fmt(v); });
     const obj = game.objective();
-    set('obj', obj.icon + obj.value + '/' + obj.max, () => {
+    set('obj', obj.icon + obj.value + '/' + obj.max + obj.label, () => {
       $('h-obj').hidden = obj.icon === 'boss';
       $('h-obj-ico').src = OBJ_ICON[obj.icon];
       $('h-obj-label').textContent = obj.label;
@@ -1455,7 +1648,8 @@
       for (const c of chats) {
         const t = game.players[c.pid] && game.players[c.pid].tank;
         if (!t) continue;
-        const w = cvx.measureText(c.text).width + 6 * s, h = 10 * s, x = (8 + t.x + 8) * s, y = (8 + t.y - (names ? 15 : 7)) * s;
+        cvx.font = '800 ' + Math.round((c.emo ? 9 : 6) * s) + 'px ' + getComputedStyle(document.body).fontFamily;
+        const w = cvx.measureText(c.text).width + 6 * s, h = (c.emo ? 13 : 10) * s, x = (8 + t.x + 8) * s, y = (8 + t.y - (names ? 15 : 7)) * s;
         cvx.fillStyle = 'rgba(255,250,235,0.95)';
         cvx.strokeStyle = PLAYER_COLORS[c.pid] || '#F2B134'; cvx.lineWidth = Math.max(1.5, s * 0.8);
         cvx.beginPath(); cvx.roundRect(x - w / 2, y - h, w, h, 3 * s); cvx.fill(); cvx.stroke();
@@ -1612,7 +1806,9 @@
     const duo = localDuo(), tilted = tiltMode();
     $('play').classList.toggle('duo', duo);
     $('b-chat').hidden = !NET.active;
+    $('b-horn').hidden = !NET.active;
     $('chatbox').hidden = true;
+    musicHeat = 0; TB.audio.intensity(0);
     padStyle();
     padL.hidden = tilted;
     tiltView.hidden = !tilted;
@@ -1680,6 +1876,7 @@
   function autoAim(pid) {
     const pl = game.players[pid], t = pl && pl.tank;
     if (!t || game.state !== 'play') return false;
+    if (game.vehOf(pid).lob) return !!game.lobTarget(t);
     const C = TB.consts, d = t.dir, cx = t.x + 8, cy = t.y + 8, reach = 150;
     const inLane = (x, y, w, h) => {
       const ox = x + w / 2, oy = y + h / 2;
@@ -1808,6 +2005,15 @@
     }
     if (paused || open('result') || open('over')) return;
     if (e.code === 'KeyF') { e.preventDefault(); callFalcon(); return; }
+    if (e.code === 'KeyH') { e.preventDefault(); if (!e.repeat) blowHorn(); return; }
+    // between arena waves the number keys pick cards instead of weapons
+    const ar = game.arena, ck = ar && ar.phase === 'cards' && { Digit1: [0, 0], Digit2: [0, 1], Digit3: [0, 2], Digit8: [1, 0], Digit9: [1, 1], Digit0: [1, 2], Numpad1: [1, 0], Numpad2: [1, 1], Numpad3: [1, 2] }[e.code];
+    if (ck) {
+      e.preventDefault();
+      const pid = NET.active ? myPid : ck[0];
+      if (ar.offers[pid] && !e.repeat) chooseCard(pid, ar.offers[pid][ck[1]]);
+      return;
+    }
     const wk = WPN_KEYS.findIndex(m => m[e.code]);
     if (wk >= 0) { e.preventDefault(); if (!e.repeat) useWeapon(wk, WPN_KEYS[wk][e.code]); return; }
     const k = keyOwner(e.code);
@@ -2106,7 +2312,7 @@
     saveSettings: () => store.set('settings', settings),
     customMap: () => edMap.slice(),
     pickOnline: () => { onlinePick = true; buildJourney(); show('journey'); },
-    showChat, chats: () => chats.slice(),
+    showChat, chats: () => chats.slice(), vehIcon, vehRow, hornAt,
   };
   NET.init();
   // An invitation link (?room=CODE) opens the room straight away

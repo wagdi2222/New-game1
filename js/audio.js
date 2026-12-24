@@ -130,7 +130,7 @@
     if (!opts) return;
     if (!ctx) { pendingMusic = opts; return; }
     const tempo = opts.tempo || 108;
-    seq = { opts, step: 0, next: ctx.currentTime + 0.12, eighth: 60 / tempo / 2 };
+    seq = { opts, step: 0, next: ctx.currentTime + 0.12, eighth: 60 / tempo / 2, hot: 0 };
     seq.timer = setInterval(schedule, 50);
     schedule();
   }
@@ -156,8 +156,19 @@
           if (note[1] >= 4) { pluck(f, t + seq.eighth * 2, 0.08); pluck(f, t + seq.eighth * 3, 0.06); }
         }
       }
+      // the music heats up with the battle: extra taks and a riq, then a bass walk, a doubled melody and a faster beat
+      const hot = seq.hot;
+      if (musicOn && hot >= 1) {
+        if (rhythm[bar] === '.') drum('k', t, musicBus, 0.32 + 0.12 * hot);
+        noise(t, 0.035, { freq: 7500, vol: 0.018 + 0.014 * hot, filter: 'highpass' }, musicBus);
+        if (hot >= 2) {
+          if (bar === 2 || bar === 6) pluck(freqOf(opts.maqam, bar === 2 ? 2 : 3, -1), t, 0.11);
+          const note = SCORE[i % SCORE.length];
+          if (note) pluck(freqOf(opts.maqam, note[0], 1), t, 0.06);
+        }
+      }
       seq.step++;
-      seq.next += seq.eighth;
+      seq.next += seq.eighth / (1 + 0.06 * hot);
     }
   }
   function phrase(maqam, notes, step, vol) {
@@ -233,6 +244,14 @@
     // secondary weapons: the hiss of a smoke pot, the click of a mine set down, a rocket's rising whoosh
     smoke: t => { noise(t, 1.1, { freq: 3200, to: 700, filter: 'bandpass', q: 0.9, vol: 0.2 }); tone(160, t, 0.2, { type: 'triangle', to: 90, vol: 0.05 }); },
     mineset: t => { tone(1200, t, 0.04, { type: 'square', vol: 0.04 }); tone(800, t + 0.07, 0.06, { type: 'square', vol: 0.04 }); },
+    thunder: t => { noise(t, 0.08, { freq: 6000, vol: 0.25, filter: 'highpass' }); noise(t + 0.05, 2.2, { freq: 420, to: 60, vol: 0.5 }); tone(55, t + 0.05, 1.6, { type: 'sine', to: 32, vol: 0.18 }); },
+    quake: t => { noise(t, 2.6, { freq: 160, to: 70, vol: 0.55 }); tone(38, t, 2.4, { type: 'sine', to: 30, vol: 0.25 }); for (let i = 0; i < 6; i++) noise(t + 0.3 + i * 0.33, 0.12, { freq: 900, to: 300, vol: 0.14 }); },
+    carpet: t => [0, 4, 7, 11, 12].forEach((s, i) => tone(523 * Math.pow(2, s / 12), t + i * 0.07, 0.3, { type: 'triangle', vol: 0.05 })),
+    horn: t => { tone(311, t, 0.42, { type: 'sawtooth', vol: 0.07 }); tone(392, t, 0.42, { type: 'sawtooth', vol: 0.06 }); tone(311, t + 0.48, 0.3, { type: 'sawtooth', vol: 0.07 }); tone(392, t + 0.48, 0.3, { type: 'sawtooth', vol: 0.06 }); },
+    firework: t => { noise(t, 0.05, { freq: 3000, vol: 0.08 }); noise(t + 0.03, 0.6, { freq: 5200, to: 1800, filter: 'bandpass', q: 0.8, vol: 0.1 }); },
+    elite: t => { tone(196, t, 0.32, { type: 'sawtooth', to: 392, vol: 0.05 }); tone(294, t + 0.08, 0.26, { type: 'triangle', to: 587, vol: 0.05 }); noise(t, 0.2, { freq: 3000, filter: 'bandpass', q: 3, vol: 0.05 }); },
+    twin: t => { tone(420, t, 0.11, { to: 110, vol: 0.08 }); tone(470, t + 0.03, 0.1, { to: 120, vol: 0.06 }); noise(t, 0.07, { freq: 2200, vol: 0.07 }); },
+    dodge: t => { noise(t, 0.16, { freq: 5000, to: 1800, filter: 'bandpass', q: 2, vol: 0.12 }); tone(900, t, 0.08, { type: 'triangle', to: 1500, vol: 0.03 }); },
     missile: t => { noise(t, 0.8, { freq: 600, to: 3000, filter: 'bandpass', q: 1.4, vol: 0.22 }); tone(220, t, 0.6, { type: 'sawtooth', to: 660, vol: 0.04 }); },
   };
   // the chain of hits climbs in pitch with every link
@@ -281,6 +300,7 @@
 
   TB.audio = {
     init, play, engine: setEngine, music: playMusic, stopMusic, MAQAMAT,
+    intensity(n) { if (seq) seq.hot = Math.max(0, Math.min(2, n | 0)); },
     setSfx(on) { sfxOn = on; if (sfxBus) sfxBus.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.02); if (!on) setEngine('off'); },
     setMusic(on) { musicOn = on; if (musicBus) musicBus.gain.setTargetAtTime(on ? 0.75 : 0, ctx.currentTime, 0.05); },
     setEngineEnabled(on) { engineOn = on; if (!on) setEngine('off'); },

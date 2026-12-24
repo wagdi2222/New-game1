@@ -5,7 +5,7 @@
   'use strict';
   const TB = window.TB, L = TB.levels;
   const $ = id => document.getElementById(id);
-  const VERSION = 2, SNAP_EVERY = 3, MAX = 4;
+  const VERSION = 3, SNAP_EVERY = 3, MAX = 4;
   // Silence before a phone counts as gone (ms). Phones that switch to WhatsApp keep answering for a while.
   const QUIET_LOBBY = 30000, QUIET_BATTLE = 20000, QUIET_HOST = 30000, QUIET_HOST_PAUSED = 90000, WEAK = 3500;
   const SITE = 'https://wagdi2222.github.io/New-game1/';
@@ -19,7 +19,7 @@
     const make = () => Math.random().toString(36).slice(2, 12);
     try { let t = localStorage.getItem('waha.tok'); if (!t) { t = make(); localStorage.setItem('waha.tok', t); } return t; } catch (e) { return make(); }
   })();
-  const hello = u => ({ t: 'hello', v: VERSION, name: u.settings.name || cleanName(''), upg: TB.gear(), falcons: u.save.falcons, rank: TB.progress.rankOf(u.save.xp || 0).index, skin: u.save.skin || '', tok: TOKEN });
+  const hello = u => ({ t: 'hello', v: VERSION, name: u.settings.name || cleanName(''), upg: TB.gear(), falcons: u.save.falcons, rank: TB.progress.rankOf(u.save.xp || 0).index, skin: u.save.skin || '', veh: u.save.veh, tok: TOKEN });
   const send = (conn, msg) => { try { if (conn && conn.open) conn.send(msg); } catch (e) { /* closed */ } };
   const clamp = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
   // A guest's gear as the host will accept it: levels in range and only real skills on the right line
@@ -70,7 +70,7 @@
       const code = await TB.net.host({ onOpen: () => {}, onData: hostData, onClose: hostClose });
       if (my !== O.attempt) { TB.net.close(); return; }
       Object.assign(O, { active: true, role: 'host', code, me: 0, inGame: false, hostPaused: false });
-      O.players = [{ name, upg: TB.gear(), falcons: u.save.falcons, conn: null, ping: 0, gamePid: 0, rank: TB.progress.rankOf(u.save.xp || 0).index }];
+      O.players = [{ name, upg: TB.gear(), falcons: u.save.falcons, conn: null, ping: 0, gamePid: 0, rank: TB.progress.rankOf(u.save.xp || 0).index, veh: u.save.veh }];
       renderRoom();
       view('room');
     } catch (e) {
@@ -79,7 +79,14 @@
   }
 
   function lobbyList() {
-    return O.players.map((p, i) => ({ name: p.name, ping: p.ping || 0, host: i === 0, playing: O.inGame && p.gamePid != null, rank: p.rank || 0, skin: p.skin || '', away: !!p.away }));
+    return O.players.map((p, i) => ({ name: p.name, ping: p.ping || 0, host: i === 0, playing: O.inGame && p.gamePid != null, rank: p.rank || 0, skin: p.skin || '', away: !!p.away, veh: p.veh }));
+  }
+  // Every player drives a different vehicle: the one they asked for if it is free, else the first free one
+  const VEH_ORDER = () => TB.consts.VEHICLE_ORDER;
+  function freeVehicle(want, except) {
+    const taken = O.players.filter(x => x !== except).map(x => x.veh);
+    if (VEH_ORDER().includes(want) && !taken.includes(want)) return want;
+    return VEH_ORDER().find(v => !taken.includes(v)) || 'guard';
   }
   function broadcast(msg, onlyPlaying) {
     for (const p of O.players) if (p.conn && (!onlyPlaying || p.gamePid != null)) send(p.conn, msg);
@@ -107,6 +114,7 @@
           skin: TB.sprites.SKINS[d.skin] ? d.skin : '', tok,
           upg: cleanGear(upg),
         });
+        O.players[O.players.length - 1].veh = freeVehicle(String(d.veh), O.players[O.players.length - 1]);
         send(conn, { t: 'welcome', code: O.code });
         broadcastLobby();
         ui().gtoast(ui().ICON.p2, 'انضم ' + cleanName(d.name), O.inGame ? 'سيدخل معكم في الجولة القادمة' : 'الغرفة فيها الآن ' + ui().fmt(O.players.length) + ' لاعبين');
@@ -125,13 +133,26 @@
       case 'wpn':
         if (p && p.gamePid != null && O.inGame && !O.hostPaused) ui().game.useWeapon(p.gamePid, String(d.w));
         break;
+      case 'card':
+        if (p && p.gamePid != null && O.inGame) ui().game.pickCard(p.gamePid, String(d.id));
+        break;
       case 'chat': {
         const now = performance.now();
-        if (p && p.gamePid != null && O.inGame && now - (p.chatAt || 0) > 1000) { p.chatAt = now; relayChat(p.gamePid, clamp(d.i, 0, 7, 0)); }
+        if (p && p.gamePid != null && O.inGame && now - (p.chatAt || 0) > 1000) { p.chatAt = now; relayChat(p.gamePid, clamp(d.i, 0, 15, 0)); }
+        break;
+      }
+      case 'horn': {
+        const now = performance.now();
+        if (p && p.gamePid != null && O.inGame && now - (p.hornAt || 0) > 1500) { p.hornAt = now; relayHorn(p.gamePid); }
         break;
       }
       case 'give':
         if (p && p.gamePid != null && O.inGame) ui().game.giveLife(p.gamePid, clamp(d.to, 0, 3, 0));
+        break;
+      case 'veh':
+        // a guest asks to change vehicle between battles; granted only when nobody else drives it
+        if (p && !O.inGame && TB.consts.VEHICLES[d.v] && freeVehicle(d.v, p) === d.v) { p.veh = d.v; broadcastLobby(); }
+        else if (p) broadcastLobby();
         break;
       case 'pong':
         if (p && typeof d.c === 'number') p.ping = Math.max(0, Math.round(performance.now() - d.c));
@@ -143,6 +164,10 @@
     }
   }
 
+  function relayHorn(pid) {
+    broadcast({ t: 'horn', pid }, true);
+    ui().hornAt(pid);
+  }
   function relayChat(pid, i) {
     broadcast({ t: 'chat', pid, i }, true);
     ui().showChat(pid, i);
@@ -202,7 +227,7 @@
     O.players[0].skin = u.save.skin || '';
     const extra = {
       players: O.players.length, playerUpgrades: O.players.map(p => p.upg), falcons: O.players.map(p => p.falcons),
-      names: O.names, myPid: 0, skins: O.players.map(p => p.skin || ''),
+      names: O.names, myPid: 0, skins: O.players.map(p => p.skin || ''), vehicles: O.players.map(p => p.veh),
     };
     O.extra = extra;
     u.startStage(pending, extra);
@@ -212,7 +237,7 @@
   function sendStart(p, resume) {
     const u = ui(), extra = O.extra, msg = {
       t: 'start', stage: JSON.parse(JSON.stringify(O.pending.stage)), mode: O.pending.mode, difficulty: u.settings.difficulty, me: p.gamePid,
-      n: extra.players, ups: extra.playerUpgrades, fal: extra.falcons, names: O.names, skins: extra.skins,
+      n: extra.players, ups: extra.playerUpgrades, fal: extra.falcons, names: O.names, skins: extra.skins, veh: extra.vehicles,
     };
     if (resume) msg.map = Array.from(u.game.map);
     send(p.conn, msg);
@@ -259,9 +284,9 @@
     broadcast({
       t: 'end', r: {
         won: result.won, stars: result.stars, score: result.score, coins: result.coins, reason: result.reason, mission: result.mission,
-        players: result.players, noDamage: result.noDamage, bossType: result.bossType,
+        players: result.players, noDamage: result.noDamage, bossType: result.bossType, waves: result.waves,
         stats: { deaths: st.deaths, hpLost: st.hpLost, wellDamaged: st.wellDamaged, camelsLost: st.camelsLost, camelsArrived: st.camelsArrived,
-          skinsCollected: st.skinsCollected, skinsStolen: st.skinsStolen, combo: st.combo, towers: st.towers, boss: st.boss, falconUses: st.falconUses, kills: st.kills,
+          skinsCollected: st.skinsCollected, skinsStolen: st.skinsStolen, combo: st.combo, towers: st.towers, boss: st.boss, falconUses: st.falconUses, kills: st.kills, eliteKills: st.eliteKills || 0,
           prisonersSaved: st.prisonersSaved, prisonersLost: st.prisonersLost, vipHit: st.vipHit, storms: st.storms,
           maxCombo: st.maxCombo, furies: st.furies, crates: st.crates, barrelBest: st.barrelBest,
           wagonsStopped: st.wagonsStopped, wagonsEscaped: st.wagonsEscaped, floods: st.floods, drowned: st.drowned, smokes: st.smokes, traps: st.traps, missiles: st.missiles, weaponKills: st.weaponKills },
@@ -331,13 +356,17 @@
         u.startStage({ stage: d.stage, mode: d.mode }, {
           remote: true, players: clamp(d.n, 1, 4, 1), playerUpgrades: d.ups, falcons: d.fal, names: O.names, myPid: O.me, difficulty: d.difficulty,
           skins: (Array.isArray(d.skins) ? d.skins : []).map(k => (TB.sprites.SKINS[k] ? k : '')),
+          vehicles: (Array.isArray(d.veh) ? d.veh : []).map(v => (TB.consts.VEHICLES[v] ? v : 'guard')),
         });
         const g = u.game;
         if (Array.isArray(d.map) && d.map.length === g.map.length) { g.map.set(d.map.map(v => clamp(v, 0, 6, 0))); g.redrawTerrain(); }
         break;
       }
       case 'chat':
-        if (O.inGame) u.showChat(clamp(d.pid, 0, 3, 0), clamp(d.i, 0, 7, 0));
+        if (O.inGame) u.showChat(clamp(d.pid, 0, 3, 0), clamp(d.i, 0, 15, 0));
+        break;
+      case 'horn':
+        if (O.inGame) u.hornAt(clamp(d.pid, 0, 3, 0));
         break;
       case 'snap': {
         if (!O.inGame || u.screen() !== 'play' || !d.s) return;
@@ -428,6 +457,10 @@
     else send(O.conn, { t: 'chat', i });
   }
   const give = to => send(O.conn, { t: 'give', to });
+  function horn() {
+    if (O.role === 'host') relayHorn(0);
+    else send(O.conn, { t: 'horn' });
+  }
 
   // Called by the main loop on a guest's phone: glide between snapshots and send the controls
   function clientFrame(now, dir, fire, alt) {
@@ -441,6 +474,7 @@
   }
   function clientFalcon() { send(O.conn, { t: 'falcon' }); }
   function clientWeapon(w) { send(O.conn, { t: 'wpn', w }); }
+  function clientCard(id) { send(O.conn, { t: 'card', id }); }
 
   // Every second: the host checks on its guests, a guest checks on the host
   function heartbeat() {
@@ -494,16 +528,31 @@
       slot.className = 'slot' + (p ? '' : ' empty');
       const icon = new Image();
       icon.alt = '';
-      icon.src = p && TB.sprites.SKINS[p.skin] ? TB.icons.url('vehicle:A:sk_' + p.skin) : u.ICON.players[i];
+      icon.src = u.vehIcon(p && p.veh, p && TB.sprites.SKINS[p.skin] ? 'sk_' + p.skin : TB.consts.PALETTES[i]);
       const text = document.createElement('div');
       const b = document.createElement('b');
       b.textContent = p ? p.name + ((host && i === 0) || (!host && i === O.slot) ? ' (أنت)' : '') : 'بانتظار لاعب…';
       const small = document.createElement('small');
-      const rank = p ? TB.progress.RANKS[clamp(p.rank, 0, 13, 0)][1] + ' · ' : '';
+      const V = p && TB.consts.VEHICLES[p.veh];
+      const rank = p ? TB.progress.RANKS[clamp(p.rank, 0, 13, 0)][1] + ' · ' + (V ? V.name + ' · ' : '') : '';
       small.textContent = !p ? 'ادعُ صديقاً بالرابط' : rank + (p.host ? 'المضيف' : p.away ? 'انقطع، ننتظر عودته' : p.ping ? 'الاتصال ' + u.fmt(p.ping) + ' م.ث' : 'متصل');
       text.append(b, small);
       slot.append(icon, text);
       box.append(slot);
+    }
+    // my vehicle: the ones the others drive are locked
+    const mine = host ? 0 : O.slot, me = list[mine];
+    const vbox = $('on-veh');
+    vbox.textContent = '';
+    if (me) {
+      const taken = list.filter((x, j) => j !== mine && x).map(x => x.veh);
+      vbox.append(u.vehRow('عربتك', me.veh, taken, TB.sprites.SKINS[u.save.skin] ? 'sk_' + u.save.skin : TB.consts.PALETTES[mine], v => {
+        u.save.veh = v; u.persist();
+        if (host) { O.players[0].veh = v; broadcastLobby(); }
+        else { me.veh = v; renderRoom(); send(O.conn, { t: 'veh', v }); }
+      }));
+      const V = TB.consts.VEHICLES[me.veh];
+      if (V) vbox.append(Object.assign(document.createElement('div'), { className: 'vdesc', textContent: V.name + ' (' + V.tag + '): ' + V.desc }));
     }
     $('on-hostctl').hidden = !host;
     $('on-wait').hidden = host;
@@ -542,10 +591,12 @@
       if (O.players.length < 2) { ui().gtoast(ui().ICON.foe, 'تحتاج صديقاً واحداً على الأقل', 'ادعُ صديقاً بالرابط ثم ابدأ المبارزة'); return; }
       hostStart(arenaRun(mode));
     };
+    $('on-arena').onclick = () => hostStart({ stage: L.survival(1 + Math.floor(Math.random() * 1e6)), mode: 'arena' });
+    $('on-hill').onclick = () => duel('hill');
     $('on-duel').onclick = () => duel('duel');
     $('on-flag').onclick = () => duel('flag');
     setInterval(heartbeat, 1000);
   }
 
-  Object.assign(O, { init, open, hostStart, hostFrame, hostEnd, capture, setPause, toLobby, clientFrame, clientFalcon, clientWeapon, leave, renderRoom, chat, give, arenaRun });
+  Object.assign(O, { init, open, hostStart, hostFrame, hostEnd, capture, setPause, toLobby, clientFrame, clientFalcon, clientWeapon, clientCard, leave, renderRoom, chat, give, horn, arenaRun });
 })();
