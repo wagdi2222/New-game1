@@ -5,7 +5,7 @@
   'use strict';
   const TB = window.TB, L = TB.levels;
   const $ = id => document.getElementById(id);
-  const VERSION = 1, SNAP_EVERY = 3, MAX = 4;
+  const VERSION = 2, SNAP_EVERY = 3, MAX = 4;
   // Silence before a phone counts as gone (ms). Phones that switch to WhatsApp keep answering for a while.
   const QUIET_LOBBY = 30000, QUIET_BATTLE = 20000, QUIET_HOST = 30000, QUIET_HOST_PAUSED = 90000, WEAK = 3500;
   const SITE = 'https://wagdi2222.github.io/New-game1/';
@@ -19,9 +19,17 @@
     const make = () => Math.random().toString(36).slice(2, 12);
     try { let t = localStorage.getItem('waha.tok'); if (!t) { t = make(); localStorage.setItem('waha.tok', t); } return t; } catch (e) { return make(); }
   })();
-  const hello = u => ({ t: 'hello', v: VERSION, name: u.settings.name || cleanName(''), upg: u.save.upg, falcons: u.save.falcons, rank: TB.progress.rankOf(u.save.xp || 0).index, skin: u.save.skin || '', tok: TOKEN });
+  const hello = u => ({ t: 'hello', v: VERSION, name: u.settings.name || cleanName(''), upg: TB.gear(), falcons: u.save.falcons, rank: TB.progress.rankOf(u.save.xp || 0).index, skin: u.save.skin || '', tok: TOKEN });
   const send = (conn, msg) => { try { if (conn && conn.open) conn.send(msg); } catch (e) { /* closed */ } };
   const clamp = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
+  // A guest's gear as the host will accept it: levels in range and only real skills on the right line
+  function cleanGear(u) {
+    u = u && typeof u === 'object' ? u : {};
+    const P = (TB.consts && TB.consts.PERKS) || {}, k = u.perks && typeof u.perks === 'object' ? u.perks : {}, a = u.ammo && typeof u.ammo === 'object' ? u.ammo : {};
+    const perks = {};
+    for (const line of ['armor', 'cannon', 'engine']) perks[line] = typeof k[line] === 'string' && P[k[line]] && P[k[line]].line === line ? k[line] : '';
+    return { armor: clamp(u.armor, 0, 3, 0), cannon: clamp(u.cannon, 0, 2, 0), engine: clamp(u.engine, 0, 3, 0), perks, ammo: { smoke: clamp(a.smoke, 0, 1, 0), missile: clamp(a.missile, 0, 1, 0) } };
+  }
   const cleanName = n => String(n || '').replace(/[<>\n\r\t]/g, '').trim().slice(0, 12) || 'حارس';
 
   // ---------- screen ----------
@@ -62,7 +70,7 @@
       const code = await TB.net.host({ onOpen: () => {}, onData: hostData, onClose: hostClose });
       if (my !== O.attempt) { TB.net.close(); return; }
       Object.assign(O, { active: true, role: 'host', code, me: 0, inGame: false, hostPaused: false });
-      O.players = [{ name, upg: Object.assign({}, u.save.upg), falcons: u.save.falcons, conn: null, ping: 0, gamePid: 0, rank: TB.progress.rankOf(u.save.xp || 0).index }];
+      O.players = [{ name, upg: TB.gear(), falcons: u.save.falcons, conn: null, ping: 0, gamePid: 0, rank: TB.progress.rankOf(u.save.xp || 0).index }];
       renderRoom();
       view('room');
     } catch (e) {
@@ -97,7 +105,7 @@
         O.players.push({
           name: cleanName(d.name), conn, ping: 0, seen: performance.now(), gamePid: null, falcons: clamp(d.falcons, 0, 3, 0), rank: clamp(d.rank, 0, 13, 0),
           skin: TB.sprites.SKINS[d.skin] ? d.skin : '', tok,
-          upg: { armor: clamp(upg.armor, 0, 3, 0), cannon: clamp(upg.cannon, 0, 2, 0), engine: clamp(upg.engine, 0, 3, 0) },
+          upg: cleanGear(upg),
         });
         send(conn, { t: 'welcome', code: O.code });
         broadcastLobby();
@@ -113,6 +121,9 @@
         break;
       case 'falcon':
         if (p && p.gamePid != null && O.inGame && !O.hostPaused) ui().game.useFalcon(p.gamePid);
+        break;
+      case 'wpn':
+        if (p && p.gamePid != null && O.inGame && !O.hostPaused) ui().game.useWeapon(p.gamePid, String(d.w));
         break;
       case 'chat': {
         const now = performance.now();
@@ -186,7 +197,7 @@
     O.players.forEach((p, i) => { p.gamePid = i; });
     O.names = O.players.map(p => p.name);
     O.inGame = true; O.hostPaused = false; O.events = []; O.lastSent = -99;
-    O.players[0].upg = Object.assign({}, u.save.upg);
+    O.players[0].upg = TB.gear();
     O.players[0].falcons = u.save.falcons;
     O.players[0].skin = u.save.skin || '';
     const extra = {
@@ -253,7 +264,7 @@
           skinsCollected: st.skinsCollected, skinsStolen: st.skinsStolen, combo: st.combo, towers: st.towers, boss: st.boss, falconUses: st.falconUses, kills: st.kills,
           prisonersSaved: st.prisonersSaved, prisonersLost: st.prisonersLost, vipHit: st.vipHit, storms: st.storms,
           maxCombo: st.maxCombo, furies: st.furies, crates: st.crates, barrelBest: st.barrelBest,
-          wagonsStopped: st.wagonsStopped, wagonsEscaped: st.wagonsEscaped, floods: st.floods, drowned: st.drowned },
+          wagonsStopped: st.wagonsStopped, wagonsEscaped: st.wagonsEscaped, floods: st.floods, drowned: st.drowned, smokes: st.smokes, traps: st.traps, missiles: st.missiles, weaponKills: st.weaponKills },
       },
     }, true);
     O.inGame = false;
@@ -429,6 +440,7 @@
     }
   }
   function clientFalcon() { send(O.conn, { t: 'falcon' }); }
+  function clientWeapon(w) { send(O.conn, { t: 'wpn', w }); }
 
   // Every second: the host checks on its guests, a guest checks on the host
   function heartbeat() {
@@ -535,5 +547,5 @@
     setInterval(heartbeat, 1000);
   }
 
-  Object.assign(O, { init, open, hostStart, hostFrame, hostEnd, capture, setPause, toLobby, clientFrame, clientFalcon, leave, renderRoom, chat, give, arenaRun });
+  Object.assign(O, { init, open, hostStart, hostFrame, hostEnd, capture, setPause, toLobby, clientFrame, clientFalcon, clientWeapon, leave, renderRoom, chat, give, arenaRun });
 })();

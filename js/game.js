@@ -37,7 +37,16 @@
     ship: { id: 'ship', tag: 'تقصف الشاطئ من البحر', name: 'سفينة القراصنة', short: 'السفينة', arrives: 'وصلت', design: 'ship', pal: 'ship', speed: 0.34, bullet: 2.6, score: 3400, coins: 170, fire: 1 },
     chief: { id: 'chief', tag: 'رأس عصابة العقارب', name: 'زعيم العقارب', short: 'الزعيم', arrives: 'وصل', design: 'chief', pal: 'enemy', speed: 0.4, bullet: 2.8, score: 5000, coins: 250, fire: 1 },
     driller: { id: 'driller', tag: 'يغوص في الرمل ويخرج من تحتك', name: 'الحفّار العملاق', short: 'الحفّار', arrives: 'وصل', design: 'driller', pal: 'enemy', speed: 0.42, bullet: 2.6, score: 5500, coins: 280, fire: 1 },
+    // the final battle: the gang's sultan, who learns another boss's trick each time he is hurt
+    sultan: { id: 'sultan', tag: 'سيّد العصابة وصاحب كل الحيل', name: 'سلطان العقارب', short: 'السلطان', arrives: 'وصل', design: 'sultan', pal: 'enemy', speed: 0.44, bullet: 2.8, score: 9000, coins: 500, fire: 1 },
   };
+  // What the sultan learns at each quarter of his health, and how the announcer calls it
+  const SULTAN_PHASES = [null,
+    ['يندفع كالملك ويقصف كالقلعة', 'السلطان'],
+    ['يرمي الصخور ويطلق من جانبيه', 'غضب السلطان'],
+    ['يستدعي رجاله ويطلق مروحة نار', 'جنون السلطان'],
+    ['يغوص في الرمل كالحفّار', 'آخر حيل السلطان'],
+  ];
   const BOSS = BOSSES.fort;
   // Cannon levels from the blacksmith's hammer (and the souq): faster shells, two shells, then shells that break stone
   const PLAYER = [
@@ -55,6 +64,20 @@
   // A chain of kills close together multiplies the points; the announcer names each link
   const COMBO_GAP = 180, COMBO_TEXT = ['', '', 'ضربة مزدوجة!', 'ثلاثية!', 'رباعية!', 'خماسية!', 'لا يُوقَف!'];
   const FURY_TIME = 480, TRIPLE_TIME = 720;
+  // Secondary weapons, a few of each per battle: a smoke pot that hides the guardians and blinds the gang,
+  // a mine laid behind the car, and a guided rocket that flies over walls to the nearest raider
+  const WEAPONS = ['smoke', 'mine', 'missile'];
+  const AMMO = { smoke: 1, mine: 2, missile: 1 };
+  const WEAPON_NAME = { smoke: 'دخان', mine: 'لغم', missile: 'صاروخ' };
+  // Skills from the souq: two for each of armour, cannon and engine, one of them in use at a time
+  const PERKS = {
+    reflect: { line: 'armor', name: 'الدرع العاكس', desc: 'ثلث قذائف العدو التي تصيبك ترتدّ عليه بدل أن تؤذيك.', price: 700 },
+    mend: { line: 'armor', name: 'الدرع المرمِّم', desc: 'تستعيد نقطة صحة كل ثماني ثوانٍ لا تُصاب فيها.', price: 800 },
+    bounce: { line: 'cannon', name: 'القذيفة المرتدّة', desc: 'قذيفتك ترتدّ مرة عن الحجر وحافة الميدان فتصيب من خلفه.', price: 700 },
+    shrapnel: { line: 'cannon', name: 'القذيفة المتشظّية', desc: 'تتطاير شظايا قذيفتك فتصيب كل عدو قريب من الهدف.', price: 900 },
+    tracks: { line: 'engine', name: 'جنزير الكثبان', desc: 'لا تبطئك الكثبان ولا تمسكك الرمال المتحركة ولا يجرفك السيل.', price: 600 },
+    nitro: { line: 'engine', name: 'محرك النيترو', desc: 'كلما أُصبت اندفعت بسرعة مضاعفة ثانيتين لتفلت من الخطر.', price: 650 },
+  };
 
   // 8px ring of mud around the well
   const FORTRESS = [];
@@ -116,6 +139,7 @@
       this.cages = []; this.prisoners = []; this.vip = null; this.storm = 0; this.lastKill = null;
       this.barrels = []; this.drop = null; this.combo = 0; this.comboAt = -999;
       this.wagons = []; this.flood = null; this.floodBand = null; this.floodNext = -1;
+      this.clouds = []; this.traps = []; this.missiles = [];
       this.vq.length = 0; this.vqNet.length = 0;
       this.decalctx.clearRect(0, 0, FIELD, FIELD);
     }
@@ -201,6 +225,7 @@
         prisonersSaved: 0, prisonersLost: 0, cagesOpened: 0, vipHit: false, storms: 0,
         maxCombo: 0, furies: 0, crates: 0, barrels: 0, barrelBest: 0,
         wagonsStopped: 0, wagonsEscaped: 0, floods: 0, drowned: 0,
+        smokes: 0, traps: 0, missiles: 0, weaponKills: 0,
       };
       this.endTimer = 0; this.result = null;
       this.duel = st.duel || null; this.flags = []; this.caps = null; this.winner = null;
@@ -215,7 +240,12 @@
           pl.lives = this.duel === 'flag' ? 99 : 3;
         }
       }
-      for (const pl of this.players) { pl.fury = 0; pl.furyT = 0; pl.triple = 0; }
+      for (const pl of this.players) {
+        pl.fury = 0; pl.furyT = 0; pl.triple = 0; pl.wcd = 0;
+        const armed = !this.duel && this.mission !== 'tutorial', extra = (pl.upg && pl.upg.ammo) || {};
+        pl.ammo = {};
+        for (const w of WEAPONS) pl.ammo[w] = armed ? AMMO[w] + Math.max(0, Math.min(3, extra[w] | 0)) : 0;
+      }
       // Oil barrels on the field, and now and then a supply plane, outside duels and the lesson
       const extras = !this.duel && this.mission !== 'tutorial';
       if (extras) this.placeBarrels(this.mission === 'boss' ? 3 : 2 + ((st.level || 0) >= 6 ? 1 : 0) + ((st.level || 0) >= 12 ? 1 : 0));
@@ -395,6 +425,12 @@
       this.spawns.push({ team: 'p', pid: pl.pid, x: sp.x, y: sp.y, t: 36 });
     }
 
+    // The skill a guardian has chosen for one line of upgrades (none in duels)
+    perkOf(pid, line) {
+      const pl = pid == null ? null : this.players[pid], k = pl && pl.upg && pl.upg.perks;
+      return k && PERKS[k[line]] && PERKS[k[line]].line === line ? k[line] : null;
+    }
+
     // Whether vehicle b is an enemy of vehicle a
     isFoe(a, b) {
       if (!a || !b || a === b) return false;
@@ -473,9 +509,13 @@
     }
 
     // Dunes slow vehicles down; quicksand holds them for a moment
-    terrainFactor(t) { return (this.cellAt(t.x + t.size / 2, t.y + t.size / 2) === DUNE ? 0.55 : 1) * (t.wet > 0 ? 0.6 : 1); }
+    terrainFactor(t) {
+      if (t.team === 'p' && this.perkOf(t.pid, 'engine') === 'tracks') return 1;
+      return (this.cellAt(t.x + t.size / 2, t.y + t.size / 2) === DUNE ? 0.55 : 1) * (t.wet > 0 ? 0.6 : 1);
+    }
     sinking(t) {
       if (t.dig >= 2) return false;
+      if (t.team === 'p' && this.perkOf(t.pid, 'engine') === 'tracks') return false;
       if (t.sink > 0) { if (--t.sink === 0) t.sandFree = 90; return true; }
       if (t.sandFree > 0) { t.sandFree--; return false; }
       if (this.cellAt(t.x + t.size / 2, t.y + t.size / 2) === QUICK) {
@@ -505,9 +545,10 @@
         const speed = spec.bullet * this.diff.eBullet;
         if (t.btype === 'ship') return this.broadside(t);
         // the king snaps both claws; the chief fires a wider fan once he is angry
-        const offs = t.btype === 'king' ? [-12, 12] : t.btype === 'catapult' ? [0] : t.btype === 'chief' && t.phase >= 3 ? [-14, -7, 0, 7, 14] : [-10, 0, 10];
+        const fan = (t.btype === 'chief' || t.btype === 'sultan') && t.phase >= 3;
+        const offs = t.btype === 'king' ? [-12, 12] : t.btype === 'catapult' ? [0] : fan ? [-14, -7, 0, 7, 14] : [-10, 0, 10];
         for (const off of offs) this.shoot(t, off, speed, 1, false);
-        t.cooldown = t.btype === 'chief' && t.phase >= 2 ? 50 : 70;
+        t.cooldown = (t.btype === 'chief' || t.btype === 'sultan') && t.phase >= 2 ? 50 : 70;
       } else {
         if (t.bullets >= (spec.burst ? 2 : 1)) return;
         this.shoot(t, 0, spec.bullet * this.diff.eBullet, 1, false);
@@ -532,6 +573,7 @@
 
     updatePlayer(pl) {
       if (pl.coffee > 0) pl.coffee--;
+      if (pl.wcd > 0) pl.wcd--;
       if (pl.triple > 0) pl.triple--;
       if (pl.furyT > 0 && --pl.furyT === 0 && pl.tank) { pl.tank.fury = false; this.vfx('T', Math.round(pl.tank.x + 8), Math.round(pl.tank.y - 4), 'هدأت الحميّة', '#F4E6C8'); }
       const p = pl.tank, inp = this.inputs[pl.pid];
@@ -539,10 +581,17 @@
       if (p.shield > 0) p.shield--;
       if (p.cooldown > 0) p.cooldown--;
       if (p.flash > 0) p.flash--;
+      if (p.nitro > 0) p.nitro--;
+      // the mending armour patches the car up after a quiet spell
+      if (p.hp < p.max && this.state === 'play' && this.perkOf(pl.pid, 'armor') === 'mend' && (p.calm = (p.calm || 0) + 1) >= 480) {
+        p.hp++; p.calm = 0;
+        this.vfx('T', Math.round(p.x + 8), Math.round(p.y - 2), '+١ صحة', '#7DFFB0');
+        this.sound('shield');
+      }
       if (p.stun > 0) { p.stun--; p.moving = false; return; }
       if (this.state !== 'play') { p.moving = false; return; }
       if (this.sinking(p)) { p.moving = false; if (inp.fire) this.fire(p); return; }
-      const speed = PLAYER_SPEED * (1 + 0.1 * pl.upg.engine) * (pl.coffee > 0 ? 1.6 : 1) * (pl.furyT > 0 ? 1.2 : 1) * this.terrainFactor(p);
+      const speed = PLAYER_SPEED * (1 + 0.1 * pl.upg.engine) * (pl.coffee > 0 ? 1.6 : 1) * (pl.furyT > 0 ? 1.2 : 1) * (p.nitro > 0 ? 1.7 : 1) * this.terrainFactor(p);
       let dir = inp.dir;
       // Stick pushed between two directions: while the main way is blocked, slide along the other one
       if (dir >= 0 && inp.alt >= 0 && (inp.alt & 1) !== (dir & 1) && !this.canGo(p, dir) && this.canGo(p, inp.alt)) dir = inp.alt;
@@ -640,7 +689,7 @@
       // The boss duels the tanks; its raiders go for the well
       if (this.well && !this.well.dead) list.push({ x: this.well.x, y: this.well.y, w: boss ? 0.1 : 0.35 });
       const chase = boss ? 0.75 : Math.min(0.45, 0.15 + (this.stage.level || 0) * 0.02) * this.diff.chase;
-      for (const pl of this.players) if (pl.tank) list.push({ x: pl.tank.x, y: pl.tank.y, w: chase / this.nPlayers });
+      for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank)) list.push({ x: pl.tank.x, y: pl.tank.y, w: chase / this.nPlayers });
       for (const c of this.camels) if (!c.dead && !c.arrived && c.x >= 0) list.push({ x: c.x, y: c.y, w: 0.4 / this.camels.length });
       const v = this.vip;
       if (v && !v.dead && !v.arrived && v.x >= 0) list.push({ x: v.x, y: v.y, w: boss ? 0.15 : 0.3 });
@@ -681,7 +730,7 @@
     inSight(e) {
       const targets = [];
       if (this.well && !this.well.dead) targets.push(this.well);
-      for (const pl of this.players) if (pl.tank) targets.push(pl.tank);
+      for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank)) targets.push(pl.tank);
       for (const c of this.camels) if (!c.dead && !c.arrived) targets.push(c);
       if (this.vip && !this.vip.dead && !this.vip.arrived) targets.push(this.vip);
       const half = e.size / 2 - 8;
@@ -700,12 +749,14 @@
       if (e.burst && --e.burstTimer <= 0) { e.burst = 0; this.shoot(e, 0, ENEMY[1].bullet * this.diff.eBullet, 1, false); this.sound('eshoot'); }
       if (this.sinking(e)) { e.moving = false; return; }
       const spec = this.specOf(e);
-      const confused = this.whirl > 0;
+      // the whirlwind or a cloud of smoke leaves the gang groping about
+      const confused = this.whirl > 0 || this.inCloud(e);
       if (e.kind < 0 && this.bossAct(e, spec, confused)) return;
       const speed = spec.speed * this.diff.eSpeed * (1 + Math.min(0.25, (this.stage.level || 0) * 0.01)) * this.terrainFactor(e) * (confused ? 0.6 : 1) * (e.phase >= 2 ? 1.25 : 1);
       // The mortar stops to fire; the miner drops mines as it goes
       if (spec.mortar || (e.kind < 0 && e.btype !== 'king' && e.btype !== 'driller')) {
-        if (--e.special <= 0 && !confused && (e.btype === 'catapult' ? this.launchVolley(e) : this.launchShell(e))) {
+        const boulders = e.btype === 'catapult' || (e.btype === 'sultan' && e.phase >= 2 && Math.random() < 0.5);
+        if (--e.special <= 0 && !confused && (boulders ? this.launchVolley(e) : this.launchShell(e))) {
           e.special = (e.kind < 0 ? (e.btype === 'catapult' ? 170 : e.phase >= 2 ? 150 : 200) : 230) + Math.random() * 120;
         }
         if (e.hold > 0) { e.hold--; e.moving = false; return; }
@@ -733,7 +784,8 @@
     bossAct(e, spec, confused) {
       if (e.btype === 'ship') { this.sail(e, spec, confused); return true; }
       if (e.btype === 'driller') return this.drill(e, spec, confused);
-      if (e.btype !== 'king' && !(e.btype === 'chief' && e.phase >= 3)) return false;
+      if (e.btype === 'sultan' && this.sultanAct(e, spec, confused)) return true;
+      if (e.btype !== 'king' && e.btype !== 'sultan' && !(e.btype === 'chief' && e.phase >= 3)) return false;
       if (e.windup > 0) {
         e.moving = false;
         if (--e.windup === 0) { e.charge = 80; this.sound('mortar'); }
@@ -765,7 +817,7 @@
         const cx = e.x + e.size / 2, cy = e.y + e.size / 2;
         for (const pl of this.players) {
           const p = pl.tank;
-          if (!p) continue;
+          if (!p || this.hidden(p)) continue;
           const dx = p.x + 8 - cx, dy = p.y + 8 - cy;
           let dir = -1;
           if (Math.abs(dx) < 14 && Math.abs(dy) < 150) dir = dy < 0 ? 0 : 2;
@@ -884,6 +936,57 @@
       }
     }
 
+    // The sultan: a roar when he learns a new trick, side volleys like the pirate ship, and in the end
+    // he burrows like the driller. His charge, shells and boulders come through the other bosses' code.
+    sultanAct(e, spec, confused) {
+      if (e.rage > 0) { e.rage--; e.moving = false; e.anim++; return true; }
+      const busy = e.windup > 0 || e.charge > 0 || e.hold > 0;
+      if (e.phase >= 4) {
+        if (e.dig == null) { e.dig = 0; e.digT = 90; }
+        if (e.dig > 0) return this.drill(e, spec, confused);
+        if (!busy && this.drill(e, spec, confused)) return true;
+      }
+      if (e.phase >= 2 && !busy && !confused && e.cooldown <= 0 && --e.flankT <= 0) {
+        this.flankVolley(e);
+        e.flankT = 170 + Math.random() * 110;
+      }
+      return false;
+    }
+
+    sultanPhase(e) {
+      const k = e.hp / e.max, next = k <= 0.25 ? 4 : k <= 0.5 ? 3 : k <= 0.75 ? 2 : 1;
+      if (next <= e.phase) return;
+      e.phase = next;
+      e.rage = 55; e.windup = 0; e.charge = 0; e.flankT = 90;
+      const [what, title] = SULTAN_PHASES[next];
+      this.vfx('C', title, what, '255,122,74');
+      this.vfx('R', Math.round(e.x + 16), Math.round(e.y + 16));
+      this.vfx('S', 5);
+      this.sound('roar');
+      this.vibrate([80, 40, 120]);
+      if (next === 3) {
+        // he calls his best raiders
+        e.called = true;
+        const kinds = [4, 1, 3];
+        let k2 = 0;
+        for (const sp of TOP_SPAWNS) {
+          if (k2 >= kinds.length) break;
+          if (this.tanks.some(t => !t.dead && t.dig !== 2 && hit(sp.x, sp.y, 16, 16, t.x, t.y, t.size, t.size)) || this.cellsIn(sp.x, sp.y, 16, 16, solid)) continue;
+          this.spawns.push({ team: 'e', x: sp.x, y: sp.y, t: 60, kind: kinds[k2++], bonus: k2 === 1 });
+        }
+      }
+      if (next === 4) { e.dig = 0; e.digT = 70; }
+    }
+
+    // Shells out of both flanks at once
+    flankVolley(e) {
+      const speed = BOSSES.sultan.bullet * this.diff.eBullet, d0 = e.dir;
+      for (const side of [1, 3]) { e.dir = (d0 + side) % 4; this.shoot(e, -9, speed, 1, false); this.shoot(e, 9, speed, 1, false); }
+      e.dir = d0;
+      e.cooldown = 45;
+      this.sound('mortar');
+    }
+
     // The giant driller bores under the sand, tunnels toward a guardian and bursts out beneath them.
     // dig: 0 on the surface, 1 boring down, 2 tunnelling (out of reach), 3 about to break out
     drill(e, spec, confused) {
@@ -902,7 +1005,7 @@
       }
       if (e.dig === 2) {
         let tg = null;
-        for (const pl of this.players) if (pl.tank && (!tg || dist(pl.tank, e) < dist(tg, e))) tg = pl.tank;
+        for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank) && (!tg || dist(pl.tank, e) < dist(tg, e))) tg = pl.tank;
         if (!tg || confused) tg = { x: 96, y: 80 };
         const gx = Math.max(0, Math.min(FIELD - 32, tg.x - 8)), gy = Math.max(0, Math.min(FIELD - 32, tg.y - 8));
         const dx = gx - e.x, dy = gy - e.y, d = Math.hypot(dx, dy), sp = 0.85;
@@ -1020,14 +1123,14 @@
         if (!this.inFlood(t)) { t.wet = 0; continue; }
         t.wet = (t.wet || 0) + 1;
         const nx = t.x + f.dir * 0.8;
-        if (!this.tankBlocked(t, nx, t.y)) t.x = nx;
+        if (!(t.team === 'p' && this.perkOf(t.pid, 'engine') === 'tracks') && !this.tankBlocked(t, nx, t.y)) t.x = nx;
         if (t.wet % 70 !== 40) continue;
         if (t.team === 'p') { this.damagePlayer(t, 1); continue; }
         this.damageEnemy(t, 1, null);
         if (t.dead) { this.stats.drowned++; this.vfx('T', Math.round(t.x + 8), Math.round(t.y), 'جرفه السيل!', '#9ED8FF'); }
       }
       const b = this.floodBand;
-      for (const m of this.mines) {
+      for (const m of this.mines.concat(this.traps)) {
         if (m.done || m.y + 8 <= b.y0 || m.y >= b.y1 || (f.dir > 0 ? m.x + 4 >= f.front : m.x + 4 <= FIELD - f.front)) continue;
         m.done = true;
         this.addEffect({ x: m.x + 4, y: m.y + 4, kind: 'dust', t: 0 });
@@ -1190,6 +1293,7 @@
     bulletStep(b) {
       if (b.x - 2 < 0 || b.y - 2 < 0 || b.x + 2 > FIELD || b.y + 2 > FIELD) {
         b.x = Math.max(2, Math.min(FIELD - 2, b.x)); b.y = Math.max(2, Math.min(FIELD - 2, b.y));
+        if (this.bounces(b)) { this.bounce(b); return; }
         this.killBullet(b, true);
         if (b.team === 'p') this.sound('wall');
         return;
@@ -1197,6 +1301,7 @@
       const terrain = this.bulletTerrain(b);
       if (terrain) {
         this.vfx('W', Math.round(b.x), Math.round(b.y), b.dir, b.mat || 0);
+        if (terrain === 'stone' && this.bounces(b)) { this.bounce(b); return; }
         this.killBullet(b, true, terrain === 'mud', true);
         return;
       }
@@ -1257,6 +1362,7 @@
       }
       for (const t of this.tanks) {
         if (t.dead || t === b.owner || t.dig >= 2 || !hit(bx, by, 4, 4, t.x + 1, t.y + 1, t.size - 2, t.size - 2)) continue;
+        if (b.owner.proxy && t.team === 'p' && t.pid === b.owner.pid) continue;
         // a shell fired in fury goes straight through up to three raiders
         if (b.fury && t.team === 'e') {
           b.hits = b.hits || [];
@@ -1325,10 +1431,45 @@
       this.vfx('A', Math.round(b.x), Math.round(b.y), b.dir);
       if (t.team === 'p') {
         if (t.shield > 0) { this.sound('stone'); return; }
+        // the reflecting armour sends one shell in three straight back where it came from
+        if (b.team === 'e' && this.perkOf(t.pid, 'armor') === 'reflect' && Math.random() < 0.34) {
+          const back = (b.dir + 2) % 4;
+          this.bullets.push({ id: this.nextId++, x: b.x + DX[back] * 4, y: b.y + DY[back] * 4, dir: back, speed: Math.max(2.6, b.speed * 1.2), dmg: 1, power: false,
+            owner: { team: 'p', pid: t.pid, bullets: 1, size: 16, x: t.x, y: t.y, proxy: true }, team: 'p', dead: false, age: 0 });
+          this.vfx('T', Math.round(t.x + 8), Math.round(t.y - 2), 'ارتدّت!', '#FFE27A');
+          this.sound('stone');
+          return;
+        }
         this.damagePlayer(t, b.dmg, b.owner && b.owner.team === 'p' ? b.owner.pid : null);
         return;
       }
-      this.damageEnemy(t, b.dmg, b.owner && b.owner.team === 'p' && b.owner.pid != null ? b.owner.pid : null);
+      const by = b.owner && b.owner.team === 'p' && b.owner.pid != null ? b.owner.pid : null;
+      this.damageEnemy(t, b.dmg, by);
+      if (by != null && this.perkOf(by, 'cannon') === 'shrapnel') this.splinter(b.x, b.y, by, t);
+    }
+
+    // Shrapnel: a light hit on every other raider close to the blast
+    splinter(x, y, by, except) {
+      this.vfx('b', Math.round(x), Math.round(y));
+      for (const o of this.tanks) {
+        if (o === except || o.team !== 'e' || o.dead || o.dig >= 2) continue;
+        if (Math.hypot(o.x + o.size / 2 - x, o.y + o.size / 2 - y) > 12 + o.size / 2) continue;
+        this.damageEnemy(o, 1, by);
+      }
+    }
+
+    // A shell from a cannon with the bouncing skill turns back once instead of bursting
+    bounces(b) {
+      if (b.team !== 'p' || b.bounced || !b.owner || b.owner.pid == null || b.owner.vip) return false;
+      return this.perkOf(b.owner.pid, 'cannon') === 'bounce';
+    }
+    bounce(b) {
+      b.bounced = true;
+      b.dir = (b.dir + 2) % 4;
+      b.x += DX[b.dir] * 3; b.y += DY[b.dir] * 3;
+      b.hits = null;
+      this.vfx('A', Math.round(b.x), Math.round(b.y), (b.dir + 2) % 4);
+      this.sound('stone');
     }
 
     damageEnemy(e, dmg, by) {
@@ -1338,6 +1479,7 @@
       if (e.hp > 0) {
         e.flash = 12; this.sound('armor');
         if (e.btype === 'chief') this.chiefPhase(e);
+        if (e.btype === 'sultan') this.sultanPhase(e);
         if (e.kind < 0 && by != null) this.addFury(by, 2);
         return;
       }
@@ -1400,6 +1542,11 @@
       if (p.dead || p.shield > 0) return;
       p.hp -= dmg;
       p.flash = 14;
+      p.calm = 0;
+      if (p.hp > 0 && this.perkOf(p.pid, 'engine') === 'nitro') {
+        if (!(p.nitro > 0)) this.vfx('T', Math.round(p.x + 8), Math.round(p.y - 2), 'نيترو!', '#8FD0FF');
+        p.nitro = 120;
+      }
       this.vfx('S', 3, p.pid);
       this.stats.hpLost += dmg;
       this.sound('hurt');
@@ -1921,11 +2068,16 @@
       this.sound('crate');
       this.vibrate(30);
       const roll = Math.random();
-      if (roll < 0.3) {
+      if (roll < 0.62 && roll >= 0.42 && pl.ammo) {
+        const w = WEAPONS[Math.floor(Math.random() * WEAPONS.length)], n = w === 'mine' ? 2 : 1;
+        pl.ammo[w] += n;
+        this.vfx('T', x, y - 10, WEAPON_NAME[w] + ' +' + n, '#BDEBFF');
+        this.emit('weapon', { pid: pl.pid, w, n: pl.ammo[w] });
+      } else if (roll < 0.3) {
         this.coins += 40;
         this.addScore(1000, x, y);
         this.vfx('T', x, y - 10, 'صندوق دراهم!', '#FFD45C');
-      } else if (roll < 0.55 && pl.furyT <= 0) {
+      } else if (roll < 0.42 && pl.furyT <= 0) {
         this.vfx('T', x, y - 10, 'وقود الحميّة!', '#FF9A3C');
         this.addFury(pl.pid, 100);
       } else {
@@ -1937,6 +2089,152 @@
         this.emit('powerup', type);
       }
       if (p) this.coins += 5;
+    }
+
+    // ---------- secondary weapons ----------
+    inCloud(t) {
+      if (!this.clouds.length) return false;
+      const cx = t.x + t.size / 2, cy = t.y + t.size / 2;
+      return this.clouds.some(c => c.t > 6 && Math.hypot(cx - c.x, cy - c.y) < c.r);
+    }
+    // A guardian inside the smoke can't be seen by the gang
+    hidden(t) { return t.team === 'p' && this.inCloud(t); }
+
+    ammoOf(pid) { const pl = this.players[pid]; return pl && pl.ammo ? pl.ammo : { smoke: 0, mine: 0, missile: 0 }; }
+
+    useWeapon(pid, w) {
+      const pl = this.players[pid], p = pl && pl.tank;
+      if (!p || this.state !== 'play' || this.duel || !WEAPONS.includes(w) || !pl.ammo || !(pl.ammo[w] > 0) || pl.wcd > 0 || p.stun > 0) return false;
+      const ok = w === 'smoke' ? this.throwSmoke(p) : w === 'mine' ? this.layTrap(p) : this.fireMissile(p);
+      if (!ok) return false;
+      pl.ammo[w]--;
+      pl.wcd = 24;
+      this.emit('weapon', { pid, w, n: pl.ammo[w] });
+      return true;
+    }
+
+    throwSmoke(p) {
+      if (this.clouds.length >= 3) this.clouds.shift();
+      const x = Math.round(p.x + 8), y = Math.round(p.y + 8);
+      this.clouds.push({ x, y, r: 26, t: 0, life: 400, pid: p.pid });
+      this.stats.smokes++;
+      this.vfx('D', x, y);
+      this.vfx('T', x, y - 12, 'ستار دخان!', '#E8E2D6');
+      this.sound('smoke');
+      return true;
+    }
+
+    updateClouds() {
+      for (const c of this.clouds) {
+        c.t++;
+        // the cloud swells, then thins out at the end
+        c.r = c.t < 30 ? 14 + 12 * c.t / 30 : c.t > c.life - 60 ? 26 * Math.max(0.2, (c.life - c.t) / 60) : 26;
+      }
+      this.clouds = this.clouds.filter(c => c.t < c.life);
+    }
+
+    layTrap(p) {
+      if (this.traps.length >= 5) { this.toast('ألغامك كثيرة في الميدان'); return false; }
+      let x = Math.round(p.x + 8 - DX[p.dir] * 13 - 4), y = Math.round(p.y + 8 - DY[p.dir] * 13 - 4);
+      if (x < 0 || y < 0 || x > FIELD - 8 || y > FIELD - 8 || this.cellsIn(x, y, 8, 8, solid)) { x = Math.round(p.x + 4); y = Math.round(p.y + 4); }
+      this.traps.push({ id: this.nextId++, x, y, t: 0, pid: p.pid });
+      this.stats.traps++;
+      this.sound('mineset');
+      return true;
+    }
+
+    updateTraps() {
+      for (const m of this.traps) {
+        if (++m.t < 50 || m.done) continue;
+        for (const e of this.tanks) {
+          if (e.team !== 'e' || e.dead || e.dig >= 2 || !hit(e.x + 2, e.y + 2, e.size - 4, e.size - 4, m.x + 1, m.y + 1, 6, 6)) continue;
+          this.explodeTrap(m);
+          break;
+        }
+        for (const w of this.wagons) {
+          if (m.done) break;
+          if (!w.dead && !w.escaped && w.delay <= 0 && hit(w.x + 2, w.y + 2, 12, 12, m.x + 1, m.y + 1, 6, 6)) this.explodeTrap(m);
+        }
+      }
+      this.traps = this.traps.filter(m => !m.done);
+    }
+
+    // A blast that hurts every raider (and loot wagon) close by
+    blast(x, y, reach, dmg, pid, direct) {
+      for (const e of this.tanks) {
+        if (e.team !== 'e' || e.dead || e.dig >= 2) continue;
+        const d = Math.hypot(e.x + e.size / 2 - x, e.y + e.size / 2 - y);
+        if (d > reach + e.size / 2) continue;
+        this.damageEnemy(e, e === direct ? dmg : Math.max(1, dmg - 1), pid);
+        if (e.dead) this.stats.weaponKills++;
+      }
+      for (const w of this.wagons) {
+        if (w.dead || w.escaped || w.delay > 0 || Math.hypot(w.x + 8 - x, w.y + 8 - y) > reach + 8) continue;
+        this.damageWagon(w, dmg, pid);
+      }
+    }
+
+    explodeTrap(m) {
+      if (m.done) return;
+      m.done = true;
+      this.addEffect({ x: m.x + 4, y: m.y + 4, kind: 'big', t: 0, scale: 0.8 });
+      this.blast(m.x + 4, m.y + 4, 10, 3, m.pid, null);
+      this.sound('boom');
+    }
+
+    // The nearest raider or loot wagon the rocket could chase
+    missileTarget(x, y) {
+      let best = null, bd = 1e9;
+      for (const e of this.tanks) {
+        if (e.team !== 'e' || e.dead || e.dig >= 2) continue;
+        const d = Math.hypot(e.x + e.size / 2 - x, e.y + e.size / 2 - y);
+        if (d < bd) { bd = d; best = e; }
+      }
+      for (const w of this.wagons) {
+        if (w.dead || w.escaped || w.delay > 0 || w.x < 0) continue;
+        const d = Math.hypot(w.x + 8 - x, w.y + 8 - y);
+        if (d < bd) { bd = d; best = w; }
+      }
+      return best;
+    }
+
+    fireMissile(p) {
+      const x = p.x + 8 + DX[p.dir] * 9, y = p.y + 8 + DY[p.dir] * 9;
+      const tgt = this.missileTarget(x, y);
+      if (!tgt) { this.toast('لا هدف للصاروخ'); return false; }
+      this.missiles.push({ id: this.nextId++, x, y, a: Math.atan2(DY[p.dir], DX[p.dir]), t: 0, tgt, pid: p.pid });
+      this.stats.missiles++;
+      this.vfx('M', Math.round(x), Math.round(y), p.dir, 1);
+      this.sound('missile');
+      return true;
+    }
+
+    updateMissiles() {
+      for (const m of this.missiles) {
+        m.t++;
+        const tg = m.tgt;
+        if (!tg || tg.dead || tg.escaped || tg.dig >= 2) m.tgt = this.missileTarget(m.x, m.y);
+        const size = m.tgt ? m.tgt.size || 16 : 0;
+        if (m.tgt && m.t > 8) {
+          const want = Math.atan2(m.tgt.y + size / 2 - m.y, m.tgt.x + size / 2 - m.x);
+          let d = want - m.a;
+          while (d > Math.PI) d -= Math.PI * 2;
+          while (d < -Math.PI) d += Math.PI * 2;
+          m.a += Math.max(-0.1, Math.min(0.1, d));
+        }
+        const sp = Math.min(2.6, 1.4 + m.t * 0.04);
+        m.x += Math.cos(m.a) * sp; m.y += Math.sin(m.a) * sp;
+        const out = m.x < -8 || m.y < -8 || m.x > FIELD + 8 || m.y > FIELD + 8;
+        const struck = m.tgt && Math.hypot(m.tgt.x + size / 2 - m.x, m.tgt.y + size / 2 - m.y) < size / 2 + 2;
+        if (struck || out || m.t > 360) {
+          m.done = true;
+          if (out) continue;
+          this.addEffect({ x: m.x, y: m.y, kind: 'big', t: 0, scale: 0.9 });
+          this.blast(m.x, m.y, 8, 3, m.pid, struck ? m.tgt : null);
+          this.sound('boom');
+        }
+      }
+      this.missiles = this.missiles.filter(m => !m.done);
     }
 
     // ---------- the falcon ----------
@@ -2056,6 +2354,9 @@
       this.updateBullets();
       this.updateShells();
       this.updateMines();
+      if (this.traps.length) this.updateTraps();
+      if (this.missiles.length) this.updateMissiles();
+      if (this.clouds.length) this.updateClouds();
       this.updateBirds();
       this.updatePowerup();
       this.updateSkins();
@@ -2223,15 +2524,19 @@
       const q = v => Math.round(v * 4) / 4;
       return {
         t: this.t, st: this.state, sc: this.score, wf: this.waterFrame, wh: this.whirl, ms: this.mason, ob: this.objective(),
-        pl: this.players.map(p => [p.lives, p.level, p.coffee > 0 ? 1 : 0, this.falconsOf(p.pid), p.away ? 1 : 0, p.kills || 0, p.caps || 0, Math.round(p.fury || 0), p.furyT > 0 ? 1 : 0, p.triple > 0 ? 1 : 0]),
+        pl: this.players.map(p => [p.lives, p.level, p.coffee > 0 ? 1 : 0, this.falconsOf(p.pid), p.away ? 1 : 0, p.kills || 0, p.caps || 0, Math.round(p.fury || 0), p.furyT > 0 ? 1 : 0, p.triple > 0 ? 1 : 0,
+          p.ammo ? p.ammo.smoke : 0, p.ammo ? p.ammo.mine : 0, p.ammo ? p.ammo.missile : 0]),
         fl: this.flags.map(f => [f.x, f.y, f.carrier, f.home ? 1 : 0]), cp: this.caps, wn: this.winner,
         tk: this.tanks.map(t => [t.id, t.team === 'p' ? 1 : 0, t.kind, t.pid == null ? -1 : t.pid, q(t.x), q(t.y), t.dir, t.hp, t.max,
-          t.anim & 255, t.shield > 0 ? 1 : 0, t.flash, t.bonus ? 1 : 0, t.stun, t.sink, t.moving ? 1 : 0, t.btype || 0, t.windup > 0 ? 1 : 0, t.phase || 0, t.recoil || 0, t.fury ? 1 : 0, t.dig || 0, t.digT || 0]),
+          t.anim & 255, t.shield > 0 ? 1 : 0, t.flash, t.bonus ? 1 : 0, t.stun, t.sink, t.moving ? 1 : 0, t.btype || 0, t.windup > 0 || t.rage > 0 ? 1 : 0, t.phase || 0, t.recoil || 0, t.fury ? 1 : 0, t.dig || 0, t.digT || 0, t.nitro > 0 ? 1 : 0]),
         bu: this.bullets.map(b => [b.id, q(b.x), q(b.y), b.dir, b.team === 'p' ? 1 : 0, b.age, b.fury ? 1 : 0]),
         ba: this.barrels.map(b => [b.x, b.y, b.fuse, b.dead ? 1 : 0]),
         dr: this.drop ? [this.drop.x, this.drop.y, this.drop.phase, this.drop.t, Math.round(this.drop.px), this.drop.pdir, this.drop.plane ? 1 : 0] : null,
         sh: this.shells.map(x => [q(x.sx), q(x.sy), q(x.tx), q(x.ty), x.t, x.dur, x.rock ? 1 : 0]),
         mi: this.mines.map(m => [m.x, m.y, m.t]),
+        cl: this.clouds.map(c => [c.x, c.y, Math.round(c.r * 4) / 4, c.t, c.life]),
+        tr: this.traps.map(m => [m.x, m.y, m.t, m.pid]),
+        mm: this.missiles.map(m => [m.id, q(m.x), q(m.y), Math.round(m.a * 100) / 100]),
         tw: this.towers.map(t => [t.hp, t.max, t.dead ? 1 : 0, t.flash]),
         ca: this.camels.map(c => [q(c.x), q(c.y), c.hp, c.max, c.left ? 1 : 0, c.anim, c.dead ? 1 : 0, c.arrived ? 1 : 0, c.flash]),
         sk: this.skins.map(k => [k.taken === 'p' ? 1 : k.taken ? 2 : 0, k.steal || 0]),
@@ -2273,6 +2578,7 @@
         if (!p) return;
         p.lives = a[0]; p.level = a[1]; p.coffee = a[2]; p.falcons = a[3]; p.away = !!a[4]; p.kills = a[5] || 0; p.caps = a[6] || 0; p.tank = null;
         p.fury = a[7] || 0; p.furyT = a[8] ? 1 : 0; p.triple = a[9] ? 1 : 0;
+        p.ammo = { smoke: a[10] || 0, mine: a[11] || 0, missile: a[12] || 0 };
       });
       const before = id => prev && prev.get(id);
       const moved = (o, x, y, id) => {
@@ -2282,7 +2588,7 @@
       };
       this.tanks = s.tk.map(a => {
         const t = moved({ id: a[0], team: a[1] ? 'p' : 'e', kind: a[2], pid: a[3] < 0 ? undefined : a[3], dir: a[6], hp: a[7], max: a[8],
-          anim: a[9], shield: a[10], flash: a[11], bonus: !!a[12], stun: a[13], sink: a[14], moving: !!a[15], btype: a[16] || undefined, windup: a[17] || 0, phase: a[18] || 0, recoil: a[19] || 0, fury: !!a[20], dig: a[21] || 0, digT: a[22] || 0 }, a[4], a[5], 't' + a[0]);
+          anim: a[9], shield: a[10], flash: a[11], bonus: !!a[12], stun: a[13], sink: a[14], moving: !!a[15], btype: a[16] || undefined, windup: a[17] || 0, phase: a[18] || 0, recoil: a[19] || 0, fury: !!a[20], dig: a[21] || 0, digT: a[22] || 0, nitro: a[23] || 0 }, a[4], a[5], 't' + a[0]);
         t.size = t.team === 'e' && t.kind < 0 ? 32 : 16;
         if (t.team === 'p' && this.players[t.pid]) this.players[t.pid].tank = t;
         return t;
@@ -2293,6 +2599,9 @@
       this.drop = Array.isArray(s.dr) ? { x: s.dr[0], y: s.dr[1], phase: s.dr[2], t: s.dr[3], px: s.dr[4], pdir: s.dr[5], plane: !!s.dr[6] } : null;
       this.shells = s.sh.map(a => ({ sx: a[0], sy: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], rock: !!a[6] }));
       this.mines = s.mi.map(a => ({ x: a[0], y: a[1], t: a[2] }));
+      this.clouds = Array.isArray(s.cl) ? s.cl.map(a => ({ x: a[0], y: a[1], r: a[2], t: a[3], life: a[4] })) : [];
+      this.traps = Array.isArray(s.tr) ? s.tr.map(a => ({ x: a[0], y: a[1], t: a[2], pid: a[3] })) : [];
+      this.missiles = Array.isArray(s.mm) ? s.mm.map(a => moved({ id: a[0], a: a[3] }, a[1], a[2], 'm' + a[0])) : [];
       s.tw.forEach((a, i) => { const t = this.towers[i]; if (t) { t.hp = a[0]; t.max = a[1]; t.dead = !!a[2]; t.flash = a[3]; } });
       s.ca.forEach((a, i) => {
         const c = this.camels[i];
@@ -2330,6 +2639,7 @@
       for (const t of this.tanks) m.set('t' + t.id, [t.nx, t.ny]);
       for (const b of this.bullets) m.set('b' + b.id, [b.nx, b.ny]);
       for (const b of this.birds) m.set('f' + b.id, [b.nx, b.ny]);
+      for (const x of this.missiles) m.set('m' + x.id, [x.nx, x.ny]);
       this.camels.forEach((c, i) => m.set('c' + i, [c.nx, c.ny]));
       this.prisoners.forEach((r, i) => m.set('r' + i, [r.nx, r.ny]));
       if (this.vip) m.set('v', [this.vip.nx, this.vip.ny]);
@@ -2339,7 +2649,7 @@
 
     glide(k) {
       const g = o => { if (o.nx == null) return; o.x = o.px + (o.nx - o.px) * k; o.y = o.py + (o.ny - o.py) * k; };
-      this.tanks.forEach(g); this.bullets.forEach(g); this.birds.forEach(g); this.camels.forEach(g); this.prisoners.forEach(g); this.wagons.forEach(g);
+      this.tanks.forEach(g); this.bullets.forEach(g); this.birds.forEach(g); this.missiles.forEach(g); this.camels.forEach(g); this.prisoners.forEach(g); this.wagons.forEach(g);
       if (this.vip) g(this.vip);
     }
 
@@ -2359,6 +2669,14 @@
         if (sk.steal) { g.fillStyle = '#D2412E'; g.fillRect(sk.x + 2, sk.y - 3, Math.round(12 * sk.steal / 50), 2); }
       }
       for (const m of this.mines) g.drawImage(fx.mine[m.t < 40 || (this.t >> 3) & 1 ? 1 : 0], m.x, m.y);
+      for (const m of this.traps) {
+        // the guardians' own mines: a flat brass disc with a light in their colour, blinking once armed
+        g.fillStyle = '#1B140C'; g.fillRect(m.x + 1, m.y + 2, 6, 4); g.fillRect(m.x + 2, m.y + 1, 4, 6);
+        g.fillStyle = '#A8823C'; g.fillRect(m.x + 2, m.y + 2, 4, 4);
+        g.fillStyle = '#D9B465'; g.fillRect(m.x + 2, m.y + 2, 2, 1);
+        g.fillStyle = m.t < 50 ? '#8A8A8A' : (this.t >> 3) & 1 ? '#7DFFB0' : '#1F7A45';
+        g.fillRect(m.x + 3, m.y + 3, 2, 2);
+      }
       BASES.forEach((b, team) => {
         if (this.duel !== 'flag') return;
         g.fillStyle = team ? 'rgba(74,155,224,0.28)' : 'rgba(63,179,106,0.28)';
@@ -2457,6 +2775,7 @@
         g.fillStyle = b.team === 'p' ? '#FFE27A' : '#FF6B4A';
         g.fillRect(x - 1, y - 1, 2, 2);
       }
+      for (const m of this.missiles) this.drawMissile(g, m);
       g.drawImage(this.trees, 0, 0);
       for (const s of this.shells) this.drawShell(g, s);
       for (const s of this.spawns) {
@@ -2514,7 +2833,7 @@
       if (t.flash > 0 && (t.flash >> 1) & 1) pal = 'hit';
       if (t.stun > 0 && (this.t >> 2) & 1) pal = 'stun';
       // a boss winding up for a charge shakes before it goes
-      const shake = t.windup > 0 ? ((this.t >> 1) & 1) * 2 - 1 : 0;
+      const shake = t.windup > 0 || t.rage > 0 ? ((this.t >> 1) & 1) * 2 - 1 : 0;
       const kick = t.recoil > 3 ? 1 : 0;
       const x = Math.round(t.x) + shake - DX[t.dir] * kick, y = Math.round(t.y) + (t.sink > 0 ? 1 : 0) - DY[t.dir] * kick;
       g.drawImage(S.vehicle(design, pal, (t.anim >> 2) & 1, t.dir), x, y);
@@ -2686,6 +3005,18 @@
       g.fillRect(Math.round(x) - 1, Math.round(y - h) - 1, 1, 1);
     }
 
+    drawMissile(g, m) {
+      g.save();
+      g.translate(Math.round(m.x), Math.round(m.y));
+      g.rotate(m.a);
+      g.fillStyle = '#1B140C'; g.fillRect(-5, -2, 9, 4);
+      g.fillStyle = '#E8E2D6'; g.fillRect(-4, -1, 6, 2);
+      g.fillStyle = '#D2412E'; g.fillRect(2, -1, 2, 2);
+      g.fillStyle = '#5E5A52'; g.fillRect(-5, -3, 2, 1); g.fillRect(-5, 2, 2, 1);
+      g.fillStyle = (this.t & 2) ? '#FFE27A' : '#FF8A2A'; g.fillRect(-7, -1, 2, 2);
+      g.restore();
+    }
+
     drawBird(g, b) {
       const img = this.fx.falcon[(b.t >> 2) & 1];
       g.save();
@@ -2793,5 +3124,5 @@
   }
 
   TB.Game = Game;
-  TB.consts = { BOSSES, BASES, CAPS_TO_WIN, FIELD, NC, EMPTY, MUD, STONE, WATER, PALM, DUNE, QUICK, WELL, P_SPAWN, TOP_SPAWNS, ENEMY, BOSS, PLAYER, DIFF, POWERUPS, FORTRESS, PALETTES };
+  TB.consts = { BOSSES, BASES, CAPS_TO_WIN, FIELD, NC, EMPTY, MUD, STONE, WATER, PALM, DUNE, QUICK, WELL, P_SPAWN, TOP_SPAWNS, ENEMY, BOSS, PLAYER, DIFF, POWERUPS, FORTRESS, PALETTES, WEAPONS, AMMO, WEAPON_NAME, PERKS };
 })();

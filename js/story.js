@@ -1,0 +1,266 @@
+// Story scenes between the regions: a drawn landscape that slowly drifts, Commander Salem (and now and then
+// the region's boss) speaking a few lines typed out letter by letter. Shown once before the first stage of each
+// region, before the final battle and after it; the journey map can replay them.
+(function () {
+  'use strict';
+  const TB = window.TB = window.TB || {};
+  const INK = '#1A1208';
+
+  // ---------- the script ----------
+  const SALEM = 'القائد سالم';
+  const SCRIPT = {
+    desert: {
+      title: 'الفصل الأول', boss: 'king', lines: [
+        [0, 'يا حارس، خرجت عصابة العقارب من الحرّة السوداء، وهي تريد آبار الصحراء كلها.'],
+        [0, 'بئرنا هنا أول أهدافهم. احمه بدبابتك، ولا تدع مركباتهم تقترب منه.'],
+        [1, 'الرمال لي، والماء لي! ومن يقف في طريقي تأكله كلّاباتي!'],
+        [0, 'ذاك ملك العقارب. اهزمه، وسنلاحق العصابة حتى وكرها.'],
+      ],
+    },
+    oasis: {
+      title: 'الفصل الثاني', boss: 'fort', lines: [
+        [0, 'أحسنت يا حارس! هربت العصابة نحو الواحة الخضراء، وأهلها يستغيثون بنا.'],
+        [0, 'أسروا الرعاة وسرقوا قِرَب الماء. سنعيد كل شيء إلى أهله.'],
+        [1, 'أسواري لا تخترقها قذيفة، وحصني يمشي حيث شاء!'],
+      ],
+    },
+    mountains: {
+      title: 'الفصل الثالث', boss: 'catapult', lines: [
+        [0, 'الطريق الآن بين الجبال، والعقارب نصبوا منجنيقاً عملاقاً فوق الممرّات.'],
+        [0, 'القافلة يجب أن تعبر. احمِ الجمال، وانتبه للصخور تسقط من السماء.'],
+        [1, 'صخوري تبلغ كل مكان. لن تعبر قافلة بعد اليوم!'],
+      ],
+    },
+    coast: {
+      title: 'الفصل الرابع', boss: 'ship', lines: [
+        [0, 'وصلنا الساحل. للعصابة سفينة قراصنة تقصف القرى من البحر.'],
+        [0, 'سأمرّ بالقرى لأطمئن على الناس بنفسي، فاحرس عربتي جيداً.'],
+        [1, 'البحر بحري، والساحل كله غنيمتي!'],
+      ],
+    },
+    oldcity: {
+      title: 'الفصل الخامس', boss: 'chief', lines: [
+        [0, 'المدينة القديمة... هنا يجتمع رؤوس العصابة.'],
+        [0, 'أبراجهم في كل زقاق. اهدمها، وحرّر الأسرى من أقفاصهم.'],
+        [1, 'أنا زعيم العقارب! لن تخرج من أزقّتي سالماً.'],
+      ],
+    },
+    wadi: {
+      title: 'الفصل السادس', boss: 'driller', lines: [
+        [0, 'سقط الزعيم، لكن العصابة سرقت ذهب الواحات وهربت عبر وادي السيول.'],
+        [0, 'إذا سمعت هدير السيل فاخرج من المجرى، وأوقف عربات الغنيمة قبل أن تفلت.'],
+        [1, 'تحت الرمل طريقي، ومن تحت قدميك أخرج!'],
+      ],
+    },
+    harra: {
+      title: 'الفصل الأخير', boss: 'sultan', lines: [
+        [0, 'هذه حرّة العقارب، أرض الحمم السوداء. هنا وكرهم الأخير.'],
+        [0, 'سلطانهم تعلّم حيل كل زعمائه. كن مستعداً لكل شيء.'],
+        [1, 'جئتَ أخيراً يا حارس! سأريك كل حيلة هزمتها... دفعة واحدة!'],
+        [0, 'الواحات كلها خلفك. توكّل على الله وانطلق!'],
+      ],
+    },
+    end: {
+      title: 'الخاتمة', art: 'end', lines: [
+        [0, 'انتهى زمن العقارب! سقط السلطان، وعاد الماء إلى كل بئر.'],
+        [0, 'أهل الواحات يوقدون الفوانيس الليلة ويغنّون باسمك يا بطل الواحة.'],
+        [0, 'لكن الصحراء واسعة... والساحات بعد الرحلة تنتظر من يحرسها. إلى اللقاء يا حارس!'],
+      ],
+    },
+  };
+  const ORDER = ['desert', 'oasis', 'mountains', 'coast', 'oldcity', 'wadi', 'harra', 'end'];
+
+  // ---------- the pictures: a 400x225 landscape per region, in layers that move a little ----------
+  const lin = (id, stops, vertical) => `<linearGradient id="${id}" x1="0" y1="0" x2="${vertical ? 0 : 1}" y2="${vertical ? 1 : 0}">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+  const glow = (id, c) => `<radialGradient id="${id}"><stop offset="0" stop-color="${c}" stop-opacity=".95"/><stop offset=".35" stop-color="${c}" stop-opacity=".45"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+  const S = `stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"`;
+  const palm = (x, y, h, c) => `<path d="M${x} ${y}Q${x + 2} ${y - h * 0.5} ${x - 1} ${y - h}" stroke="#6E4322" stroke-width="${h / 14}" fill="none" stroke-linecap="round"/>` +
+    [[-1, -0.3], [1, -0.2], [-0.8, 0.2], [0.9, 0.3], [0, -0.6]].map(([dx, dy]) => `<path d="M${x - 1} ${y - h}Q${x - 1 + dx * h * 0.35} ${y - h - h * 0.25 + dy * h * 0.1} ${x - 1 + dx * h * 0.55} ${y - h + h * 0.12 + dy * h * 0.2}" stroke="${c}" stroke-width="${h / 9}" fill="none" stroke-linecap="round"/>`).join('');
+  const birds = (x, y) => `<g class="drift" fill="none" stroke="${INK}" stroke-width="1.4" stroke-linecap="round">` +
+    [[0, 0], [14, 6], [28, -2]].map(([dx, dy]) => `<path d="M${x + dx - 5} ${y + dy}Q${x + dx - 2} ${y + dy - 3} ${x + dx} ${y + dy}Q${x + dx + 2} ${y + dy - 3} ${x + dx + 5} ${y + dy}"/>`).join('') + '</g>';
+  const cloud = (x, y, s, c) => `<g class="drift slow" fill="${c}" opacity=".85"><ellipse cx="${x}" cy="${y}" rx="${22 * s}" ry="${7 * s}"/><ellipse cx="${x - 10 * s}" cy="${y - 4 * s}" rx="${11 * s}" ry="${7 * s}"/><ellipse cx="${x + 8 * s}" cy="${y - 6 * s}" rx="${13 * s}" ry="${9 * s}"/></g>`;
+  const sun = (x, y, r, c) => `<circle class="sun" cx="${x}" cy="${y}" r="${r * 3.2}" fill="url(#sunglow)"/><circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+  const tank = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-14" y="-4" width="28" height="9" rx="4" fill="#1C1712"/><path d="M-12 -4L-8 -11H8L12 -4Z" fill="#1F7A45" ${S}/>` +
+    `<circle cx="0" cy="-11" r="5.5" fill="#3FB36A" ${S}/><rect x="3" y="-13" width="16" height="3" rx="1.2" fill="#1F7A45" ${S}/><circle cx="-8" cy="1" r="2.2" fill="#625F6B"/><circle cx="0" cy="1" r="2.2" fill="#625F6B"/><circle cx="8" cy="1" r="2.2" fill="#625F6B"/></g>`;
+
+  const ART = {
+    desert: () => ({
+      defs: lin('sky', [[0, '#F6A55E'], [0.55, '#FBD49A'], [1, '#FCEBC8']], true) + glow('sunglow', '#FFE9A8'),
+      body: sun(300, 96, 20, '#FFF3C8') + birds(110, 92) + cloud(90, 40, 1, '#FFE6C2') +
+        `<g class="far"><path d="M-20 140Q60 100 140 128T300 118T420 132V225H-20Z" fill="#E7B977"/></g>` +
+        `<g class="mid"><path d="M-20 165Q80 128 180 158T420 150V225H-20Z" fill="#DDA45F"/>` +
+        `<g transform="translate(250 150)"><ellipse cx="0" cy="8" rx="16" ry="5" fill="#8C8272"/><rect x="-14" y="-6" width="28" height="14" rx="3" fill="#B4AA98" ${S}/><path d="M-12 -6V-24M12 -6V-24M-15 -24H15" stroke="#6E4322" stroke-width="3" stroke-linecap="round"/><path d="M0 -24V-10" stroke="${INK}" stroke-width="1"/><rect x="-3" y="-12" width="6" height="5" fill="#6E4322"/></g>` +
+        palm(205, 158, 34, '#2F7A3A') + palm(290, 156, 28, '#3A8A44') + `</g>` +
+        `<g class="near"><path d="M-20 200Q100 172 220 196T420 188V225H-20Z" fill="#C88B47"/>` + tank(120, 196, 1.3) + `</g>`,
+    }),
+    oasis: () => ({
+      defs: lin('sky', [[0, '#6FC3E0'], [0.6, '#BFE6EE'], [1, '#FDF4DC']], true) + glow('sunglow', '#FFFFFF') + lin('pool', [[0, '#7FE0E6'], [1, '#1E9AA8']], true),
+      body: sun(80, 92, 16, '#FFF8E0') + cloud(260, 70, 1.2, '#FFFFFF') + cloud(150, 50, 0.8, '#F4FBFF') + birds(300, 96) +
+        `<g class="far"><path d="M-20 138Q90 116 200 132T420 126V225H-20Z" fill="#CDB57E"/>` + [30, 70, 330, 370].map((x, i) => palm(x, 140, 26 + (i % 2) * 6, '#4E8A3A')).join('') + `</g>` +
+        `<g class="mid"><path d="M-20 160Q100 146 200 156T420 150V225H-20Z" fill="#B9A06A"/><ellipse cx="200" cy="168" rx="92" ry="14" fill="url(#pool)" ${S}/>` +
+        `<path class="shimmer" d="M140 166H170M200 170H240M180 163H196" stroke="#E6FBFF" stroke-width="2" stroke-linecap="round"/>` +
+        [118, 150, 250, 284].map((x, i) => palm(x, 164, 40 + (i % 2) * 8, i % 2 ? '#2F7A3A' : '#3E9A4A')).join('') + `</g>` +
+        `<g class="near"><path d="M-20 205Q120 186 230 200T420 196V225H-20Z" fill="#9C8452"/>` + tank(320, 200, 1.3) + `</g>`,
+    }),
+    mountains: () => ({
+      defs: lin('sky', [[0, '#9C94CF'], [0.55, '#D9B7C4'], [1, '#F6CDA2']], true) + glow('sunglow', '#FFE2B8'),
+      body: sun(310, 90, 18, '#FFE8C6') + birds(80, 60) +
+        `<g class="far"><path d="M-20 150L40 80L80 120L130 60L190 130L240 70L300 125L350 85L420 140V225H-20Z" fill="#6E6A86"/><path d="M130 60L118 78L140 74ZM240 70L230 86L252 82Z" fill="#EDE8F4"/></g>` +
+        `<g class="mid"><path d="M-20 175L60 120L110 160L170 110L240 165L300 125L420 170V225H-20Z" fill="#8C7280"/>` +
+        `<path d="M170 225Q190 180 230 165" stroke="#C9A98A" stroke-width="10" fill="none"/>` +
+        `<g transform="translate(95 118)"><rect x="-4" y="-18" width="8" height="22" fill="#6E4322" ${S}/><path d="M0 -18L26 -34" stroke="#9C6431" stroke-width="4" stroke-linecap="round"/><circle cx="28" cy="-36" r="6" fill="#8C8272" ${S}/></g></g>` +
+        `<g class="near"><path d="M-20 205L50 182L120 200L200 184L280 204L420 186V225H-20Z" fill="#6B5560"/>` +
+        [[60, 200], [84, 198], [108, 201]].map(([x, y]) => `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="-6" rx="9" ry="6" fill="#C9A26B" ${S}/><path d="M-6 -11Q-2 -17 2 -11" fill="#C9A26B" ${S}/><path d="M7 -9Q12 -14 12 -18" stroke="#C9A26B" stroke-width="3" stroke-linecap="round"/><path d="M-6 0V4M5 0V4" stroke="${INK}" stroke-width="1.6"/></g>`).join('') + `</g>`,
+    }),
+    coast: () => ({
+      defs: lin('sky', [[0, '#7EC4F0'], [0.6, '#CDEBF7'], [1, '#FFF1D6']], true) + glow('sunglow', '#FFFFFF') + lin('sea', [[0, '#3CA7C8'], [1, '#1B6F92']], true),
+      body: sun(90, 94, 16, '#FFFBEA') + cloud(280, 66, 1.1, '#FFFFFF') + birds(220, 90) +
+        `<g class="far"><rect x="-20" y="120" width="440" height="60" fill="url(#sea)"/><path class="waves" d="M-20 132Q0 128 20 132T60 132T100 132T140 132T180 132T220 132T260 132T300 132T340 132T380 132T420 132" stroke="#B8ECF7" stroke-width="1.6" fill="none"/>` +
+        `<g class="sail" transform="translate(300 122)"><path d="M-26 0H26L18 9H-18Z" fill="#7A4A24" ${S}/><path d="M0 0V-40" stroke="${INK}" stroke-width="2"/><path d="M0 -38Q24 -22 0 -4Z" fill="#E8DCC0" ${S}/><path d="M2 -40L14 -36L2 -32Z" fill="#D2412E"/></g></g>` +
+        `<g class="mid"><path d="M-20 172Q100 150 220 166T420 160V225H-20Z" fill="#EAD3A0"/><path class="waves" d="M-20 160Q60 150 140 158T300 156T420 152" stroke="#FFFFFF" stroke-width="2" fill="none" opacity=".8"/>` +
+        `<g transform="translate(70 160)"><rect x="-16" y="-14" width="32" height="16" fill="#E9DCC0" ${S}/><path d="M-18 -14H18L0 -26Z" fill="#B0763E" ${S}/><rect x="-4" y="-8" width="8" height="10" fill="#6E4322"/></g>` + palm(110, 166, 30, '#2F7A3A') + `</g>` +
+        `<g class="near"><path d="M-20 205Q110 190 240 202T420 198V225H-20Z" fill="#D8B77A"/>` +
+        `<g transform="translate(200 198) scale(1.3)"><rect x="-14" y="-4" width="28" height="9" rx="4" fill="#4A4038"/><rect x="-11" y="-12" width="22" height="10" rx="3" fill="#F6F2E8" ${S}/><rect x="-7" y="-10" width="14" height="4" fill="#9CC7DB"/><path d="M12 -12V-24" stroke="${INK}" stroke-width="1.2"/><path d="M12 -24L20 -21L12 -18Z" fill="#1F8A55"/></g></g>`,
+    }),
+    oldcity: () => ({
+      defs: lin('sky', [[0, '#2E2A66'], [0.55, '#8A5A8C'], [1, '#E8996A']], true) + glow('sunglow', '#FFD9A0'),
+      body: `<circle cx="320" cy="82" r="12" fill="#FFF4D6"/><circle cx="325" cy="78" r="11" fill="#4A3A78"/>` +
+        [[40, 30], [90, 20], [150, 44], [220, 26], [370, 30], [270, 60]].map(([x, y]) => `<circle class="twinkle" cx="${x}" cy="${y}" r="1.3" fill="#FFF4D6"/>`).join('') +
+        `<g class="far" fill="#3A2F62"><rect x="-20" y="120" width="440" height="105"/>` +
+        [[20, 100, 30], [70, 90, 26], [130, 104, 34], [200, 84, 40], [270, 98, 30], [330, 88, 28], [380, 102, 30]].map(([x, y, w]) => `<rect x="${x}" y="${y}" width="${w}" height="${140 - y}"/>`).join('') +
+        `<path d="M200 84Q220 50 240 84Z"/><rect x="250" y="40" width="8" height="60"/><path d="M248 40L254 28L260 40Z"/><rect x="90" y="56" width="7" height="40"/><path d="M88 56L93.5 46L99 56Z"/></g>` +
+        `<g class="mid"><path d="M-20 150H420V225H-20Z" fill="#2A2550"/>` +
+        [[30, 112], [80, 104], [140, 116], [212, 100], [226, 100], [280, 112], [340, 104], [392, 116]].map(([x, y]) => `<rect class="window" x="${x}" y="${y}" width="5" height="7" rx="2.5" fill="#FFD36B"/>`).join('') +
+        `<g transform="translate(160 160)"><rect x="-12" y="-40" width="24" height="40" fill="#4A3A6E" ${S}/><path d="M-14 -40H14L0 -54Z" fill="#D2412E" ${S}/><path d="M-6 -22H6" stroke="#FFD36B" stroke-width="2"/></g></g>` +
+        `<g class="near"><path d="M-20 200H420V225H-20Z" fill="#1E1A3C"/>` + tank(300, 198, 1.3) +
+        [[60, 186], [100, 190]].map(([x, y]) => `<g class="lantern" transform="translate(${x} ${y})"><path d="M0 -24V-14" stroke="${INK}"/><rect x="-4" y="-14" width="8" height="10" rx="2" fill="#FFB04A" ${S}/></g>`).join('') + `</g>`,
+    }),
+    wadi: () => ({
+      defs: lin('sky', [[0, '#5E6A7E'], [0.6, '#A9A59A'], [1, '#D8C9AE']], true) + glow('sunglow', '#FFF2D0') + lin('river', [[0, '#C8EEFF'], [1, '#6FB6D8']], true) + lin('gold', [[0, '#FFE08A'], [1, '#A8761A']], true),
+      body: cloud(120, 40, 1.4, '#7E8798') + cloud(300, 30, 1.6, '#6F7889') +
+        `<g class="rain" stroke="#C9D4E2" stroke-width="1" opacity=".6">` + Array.from({ length: 14 }, (_, i) => `<path d="M${40 + i * 26} ${50 + (i % 3) * 6}L${34 + i * 26} ${80 + (i % 3) * 6}"/>`).join('') + `</g>` +
+        `<g class="far"><path d="M-20 120L40 104L100 118L170 100L240 116L320 98L420 114V225H-20Z" fill="#8A6440"/></g>` +
+        `<g class="mid"><path d="M-20 150L60 136L130 148L200 132L270 146L340 134L420 148V225H-20Z" fill="#A87A4C"/>` +
+        `<path d="M-20 176Q100 160 200 172T420 164V196Q300 190 200 198T-20 200Z" fill="#B59A78"/>` +
+        `<path class="flow" d="M-20 182Q100 170 200 180T420 172" stroke="url(#river)" stroke-width="7" fill="none" stroke-linecap="round"/>` +
+        `<g transform="translate(300 170)"><rect x="-14" y="-12" width="28" height="12" rx="2" fill="#141317" ${S}/><rect x="-8" y="-10" width="12" height="7" fill="url(#gold)"/><circle cx="-9" cy="2" r="3" fill="#38363F"/><circle cx="9" cy="2" r="3" fill="#38363F"/></g></g>` +
+        `<g class="near"><path d="M-20 208Q120 196 240 206T420 202V225H-20Z" fill="#7A5A3A"/>` + tank(90, 206, 1.3) + `</g>`,
+    }),
+    harra: () => ({
+      defs: lin('sky', [[0, '#1E1024'], [0.55, '#5A1E2A'], [1, '#C2502A']], true) + glow('sunglow', '#FF8A2A') + glow('lava', '#FF8A2A'),
+      body: `<circle class="sun" cx="200" cy="120" r="120" fill="url(#sunglow)" opacity=".5"/>` +
+        `<g class="ash" fill="#FFB04A">` + Array.from({ length: 12 }, (_, i) => `<circle cx="${20 + i * 33}" cy="${40 + (i * 37) % 80}" r="1.2"/>`).join('') + `</g>` +
+        `<g class="far"><path d="M-20 140L50 96L90 120L150 70L200 104L250 66L310 118L360 92L420 130V225H-20Z" fill="#2A2422"/>` +
+        `<path class="flick" d="M150 70L146 90L156 86ZM250 66L246 84L256 80Z" fill="#FF8A2A"/></g>` +
+        `<g class="mid"><path d="M-20 170L80 150L160 166L240 146L320 164L420 152V225H-20Z" fill="#3A322E"/>` +
+        `<g transform="translate(200 150)" fill="#1A1414" ${S}><rect x="-40" y="-40" width="80" height="40"/><rect x="-52" y="-56" width="18" height="56"/><rect x="34" y="-56" width="18" height="56"/>` +
+        `<path d="M-52 -56H-34V-62H-52ZM34 -56H52V-62H34Z"/><path d="M-10 0V-18Q0 -28 10 -18V0Z" fill="#FF8A2A" stroke="none" class="flick"/></g>` +
+        `<path d="M200 98V80" stroke="${INK}" stroke-width="2"/><path d="M200 80L220 86L200 92Z" fill="#D2412E"/>` +
+        `<path class="flick" d="M20 190Q70 176 120 188M260 192Q320 180 380 190" stroke="#FF8A2A" stroke-width="3" fill="none" stroke-linecap="round"/></g>` +
+        `<g class="near"><path d="M-20 208Q120 196 240 206T420 202V225H-20Z" fill="#241E1C"/>` + tank(90, 206, 1.3) + `</g>`,
+    }),
+    end: () => ({
+      defs: lin('sky', [[0, '#141E46'], [0.6, '#3E3A78'], [1, '#C77A5A']], true) + glow('sunglow', '#FFE9A8'),
+      body: [[40, 30], [90, 20], [150, 44], [220, 26], [370, 30], [270, 60], [320, 20], [190, 60]].map(([x, y]) => `<circle class="twinkle" cx="${x}" cy="${y}" r="1.4" fill="#FFF4D6"/>`).join('') +
+        [[90, 60, '#FFD36B'], [300, 50, '#7DFFB0'], [200, 36, '#FF9A6A']].map(([x, y, c]) => `<g transform="translate(${x} ${y})"><g class="burst" stroke="${c}" stroke-width="2" stroke-linecap="round">` +
+          Array.from({ length: 10 }, (_, i) => { const a = i / 10 * Math.PI * 2; return `<path d="M${Math.cos(a) * 6} ${Math.sin(a) * 6}L${Math.cos(a) * 16} ${Math.sin(a) * 16}"/>`; }).join('') + `</g></g>`).join('') +
+        `<g class="far"><path d="M-20 140Q90 120 200 134T420 128V225H-20Z" fill="#2E2A50"/>` + [30, 70, 330, 370].map((x, i) => palm(x, 142, 26 + (i % 2) * 6, '#1F4A30')).join('') + `</g>` +
+        `<g class="mid"><path d="M-20 165Q100 150 200 160T420 154V225H-20Z" fill="#3A3050"/>` +
+        `<g transform="translate(200 160)"><ellipse cx="0" cy="8" rx="20" ry="6" fill="#2A2430"/><rect x="-16" y="-6" width="32" height="14" rx="3" fill="#B4AA98" ${S}/><path d="M-14 -6V-26M14 -6V-26M-17 -26H17" stroke="#6E4322" stroke-width="3" stroke-linecap="round"/><path d="M-12 -2Q0 2 12 -2" stroke="#7FE0E6" stroke-width="2.4" fill="none"/></g>` +
+        [[110, 150], [150, 144], [250, 144], [290, 150]].map(([x, y]) => `<g class="lantern" transform="translate(${x} ${y})"><path d="M0 -28V-14" stroke="#6E4322" stroke-width="1.4"/><rect x="-4" y="-14" width="8" height="11" rx="2" fill="#FFD36B" ${S}/></g>`).join('') + `</g>` +
+        `<g class="near"><path d="M-20 205Q120 190 240 200T420 196V225H-20Z" fill="#2A2238"/>` + tank(200, 202, 1.4) + `</g>`,
+    }),
+  };
+  // the colour at the very top of each sky, for screens taller than the picture
+  const SKY0 = { desert: '#F6A55E', oasis: '#6FC3E0', mountains: '#9C94CF', coast: '#7EC4F0', oldcity: '#2E2A66', wadi: '#5E6A7E', harra: '#1E1024', end: '#141E46' };
+  function art(key) {
+    const a = (ART[key] || ART.desert)();
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" preserveAspectRatio="xMidYMax slice"><defs>${a.defs}</defs><rect width="400" height="225" fill="url(#sky)"/>${a.body}</svg>`;
+  }
+
+  // ---------- the player ----------
+  let state = null;
+  const $ = id => document.getElementById(id);
+
+  // Which scene opens a stage of the journey: the first stage of each region, and the final battle
+  function keyFor(stage, L) {
+    if (!stage || !stage.n || stage.n > L.count) return null;
+    if (stage.n !== 1 && L.get(stage.n - 1).region === stage.region) return null;
+    return SCRIPT[stage.region] ? stage.region : null;
+  }
+
+  function play(key, done, opts) {
+    const sc = SCRIPT[key];
+    if (!sc) { if (done) done(); return; }
+    opts = opts || {};
+    const root = $('scene'), icons = TB.icons;
+    $('scene-art').innerHTML = art(sc.art || key);
+    $('scene-stage').style.setProperty('--sky0', SKY0[sc.art || key] || '#1A2B48');
+    const L = TB.levels, region = L.REGIONS[key];
+    $('scene-title').textContent = sc.title + (region ? ' · ' + region.name : '');
+    const boss = sc.boss && TB.consts.BOSSES[sc.boss];
+    $('scene-boss').src = boss ? icons.url(boss.design === 'boss' ? 'boss' : sc.boss) : '';
+    $('scene-boss').hidden = !boss;
+    root.classList.remove('boss-on', 'out');
+    root.hidden = false;
+    // restart the drift animations from the beginning
+    void root.offsetWidth;
+    root.classList.add('in');
+    state = { key, sc, i: -1, done, typing: null, fmt: opts.fmt || (t => t) };
+    next();
+  }
+
+  function show(i) {
+    const st = state, [who, text] = st.sc.lines[i], boss = who === 1 && st.sc.boss;
+    const root = $('scene'), B = TB.consts.BOSSES[st.sc.boss];
+    root.classList.toggle('boss-on', !!boss);
+    $('scene-face').src = boss ? TB.icons.url(B.design === 'boss' ? 'boss' : st.sc.boss) : TB.icons.url('commander');
+    $('scene-who').textContent = boss ? B.name : SALEM;
+    $('scene-box').classList.toggle('foe', !!boss);
+    const line = $('scene-line');
+    line.textContent = '';
+    clearInterval(st.typing);
+    let k = 0;
+    st.full = text;
+    st.typing = setInterval(() => {
+      k += 1;
+      line.textContent = text.slice(0, k);
+      if (k % 3 === 0 && TB.audio) TB.audio.play('tick');
+      if (k >= text.length) { clearInterval(st.typing); st.typing = null; }
+    }, 30);
+    $('scene-more').textContent = i + 1 < st.sc.lines.length ? '◀' : '✓';
+  }
+
+  function next() {
+    const st = state;
+    if (!st) return;
+    if (st.typing) { clearInterval(st.typing); st.typing = null; $('scene-line').textContent = st.full; return; }
+    st.i++;
+    if (st.i >= st.sc.lines.length) { end(); return; }
+    show(st.i);
+  }
+
+  function end() {
+    const st = state;
+    if (!st) return;
+    clearInterval(st.typing);
+    state = null;
+    const root = $('scene');
+    root.classList.add('out');
+    setTimeout(() => { root.hidden = true; root.classList.remove('in', 'out', 'boss-on'); $('scene-art').innerHTML = ''; if (st.done) st.done(); }, 380);
+  }
+
+  function init() {
+    const root = $('scene');
+    if (!root) return;
+    root.addEventListener('click', e => { if (!e.target.closest('#scene-skip')) next(); });
+    $('scene-skip').addEventListener('click', e => { e.stopPropagation(); end(); });
+    window.addEventListener('keydown', e => {
+      if (!state) return;
+      if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(); }
+      else if (['Space', 'Enter', 'NumpadEnter', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); next(); }
+    }, true);
+  }
+
+  TB.story = { SCRIPT, ORDER, art, keyFor, play, end, init, active: () => !!state };
+})();

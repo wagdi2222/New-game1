@@ -102,6 +102,7 @@
     rast: [0, 2, 3.5, 5, 7, 9, 10.5],
     nahawand: [0, 2, 3, 5, 7, 8, 11],
     sikah: [0, 1.5, 3.5, 5, 6.5, 8.5, 10.5],
+    hijazkar: [0, 1, 4, 5, 7, 8, 11],
   };
   const TONIC = 146.83; // D3
   const freqOf = (maqam, degree, octave) => {
@@ -229,6 +230,10 @@
     drill: t => { tone(180, t, 0.9, { type: 'sawtooth', to: 70, vol: 0.07 }); tone(186, t, 0.9, { type: 'square', to: 74, vol: 0.04 }); noise(t, 0.9, { freq: 900, to: 200, filter: 'bandpass', q: 3, vol: 0.18 }); },
     escape: t => [784, 659, 523, 392].forEach((f, i) => tone(f, t + i * 0.08, 0.12, { type: 'sawtooth', vol: 0.035 })),
     slowmo: t => { tone(220, t, 1.1, { type: 'sine', to: 55, vol: 0.12 }); noise(t, 0.9, { freq: 1200, to: 150, vol: 0.12 }); },
+    // secondary weapons: the hiss of a smoke pot, the click of a mine set down, a rocket's rising whoosh
+    smoke: t => { noise(t, 1.1, { freq: 3200, to: 700, filter: 'bandpass', q: 0.9, vol: 0.2 }); tone(160, t, 0.2, { type: 'triangle', to: 90, vol: 0.05 }); },
+    mineset: t => { tone(1200, t, 0.04, { type: 'square', vol: 0.04 }); tone(800, t + 0.07, 0.06, { type: 'square', vol: 0.04 }); },
+    missile: t => { noise(t, 0.8, { freq: 600, to: 3000, filter: 'bandpass', q: 1.4, vol: 0.22 }); tone(220, t, 0.6, { type: 'sawtooth', to: 660, vol: 0.04 }); },
   };
   // the chain of hits climbs in pitch with every link
   SFX.tick = t => tone(2400 + Math.random() * 300, t, 0.025, { vol: 0.018, type: 'square' });

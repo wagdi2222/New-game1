@@ -25,6 +25,12 @@
     if (!Array.isArray(s.skins)) s.skins = [];
     if (s.skin && !s.skins.includes(s.skin)) s.skin = '';
     s.upg = Object.assign({ armor: 0, cannon: 0, engine: 0 }, s.upg);
+    // skills bought in the souq, and the one chosen on each line
+    s.perks = Object.assign({ owned: [], armor: '', cannon: '', engine: '' }, s.perks);
+    if (!Array.isArray(s.perks.owned)) s.perks.owned = [];
+    s.kit = s.kit ? 1 : 0;
+    // story scenes already seen, by key
+    if (!Array.isArray(s.scenes)) s.scenes = [];
     s.stats = Object.assign({ kills: 0, towers: 0, falcon: 0, buys: 0, bosses: 0, daily: [], bossTypes: [] }, s.stats);
     if (!s.v) {
       // Saves from before the wadi joined the journey: its four stages came in after stage 20, so the
@@ -34,11 +40,40 @@
       if (s.unlocked > 21) s.unlocked += 4;
       s.v = 2;
     }
+    if (s.v < 3) {
+      // the final battle became stage 25: the arenas move up one more, and whoever finished the wadi faces the sultan next
+      const shift = o => { const out = {}; for (const k in o) out[+k > 24 ? +k + 1 : k] = o[k]; return out; };
+      s.stars = shift(s.stars); s.best = shift(s.best);
+      if (s.unlocked > 25) s.unlocked += 1;
+      s.v = 3;
+    }
     return s;
   }
   const save = fillSave(store.get('save', {}));
   const persist = () => store.set('save', save);
-  if (!store.get('save', {}).v) persist();
+  // What this player brings into a battle: upgrade levels, chosen skills and the souq's kit of extra weapons
+  const myGear = () => Object.assign({}, save.upg, {
+    perks: { armor: save.perks.armor, cannon: save.perks.cannon, engine: save.perks.engine },
+    ammo: save.kit ? { smoke: 1, missile: 1 } : {},
+  });
+  TB.gear = myGear;
+
+  // ---------- story scenes ----------
+  TB.story.init();
+  function playScene(key, then) {
+    TB.audio.init();
+    TB.story.play(key, () => {
+      if (!save.scenes.includes(key)) { save.scenes.push(key); persist(); }
+      if (then) then();
+    });
+  }
+  // A small "the tale" button for a region whose scene can be watched again
+  function taleButton(key) {
+    const b = el('button', 'tale', 'الحكاية ▸');
+    b.onclick = e => { e.stopPropagation(); playScene(key); };
+    return b;
+  }
+  if ((store.get('save', {}).v || 0) < 3) persist();
   const P = TB.progress;
   const myRank = () => P.rankOf(save.xp);
   const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
@@ -78,9 +113,10 @@
   };
   ICON.p1 = ICON.players[0]; ICON.p2 = ICON.players[1];
   for (const k of ['shield', 'whirl', 'mason', 'hammer', 'falcon', 'dates', 'coffee', 'qirba', 'najda', 'triple']) ICON.pu[k] = V(k);
+  ICON.wpn = { smoke: V('smoke'), mine: V('trap'), missile: V('missile') };
   ICON.barrel = V('barrel'); ICON.crate = V('crate'); ICON.fury = V('fury');
-  for (const r of L.REGION_ORDER) ICON.region[r] = V('region:' + r);
-  ICON.bosses = { fort: ICON.boss, king: V('king'), catapult: V('catapult'), ship: V('ship'), chief: V('chief'), driller: V('driller') };
+  for (const r of L.REGION_ORDER.concat(L.FINALE)) ICON.region[r] = V('region:' + r);
+  ICON.bosses = { fort: ICON.boss, king: V('king'), catapult: V('catapult'), ship: V('ship'), chief: V('chief'), driller: V('driller'), sultan: V('sultan') };
   const BOSS_ORDER = ['king', 'fort', 'catapult', 'ship', 'chief', 'driller'];
   const bossOf = st => (st.params && st.params.boss) || 'fort';
   const missionIcon = st => (st.mission === 'boss' ? ICON.bosses[bossOf(st)] : MISSION_ICON[st.mission]);
@@ -89,8 +125,8 @@
   const OBJ_ICON = { foe: ICON.foe, skin: ICON.skin, tower: ICON.tower, camel: ICON.camel, moon: ICON.lantern, boss: ICON.boss, cage: ICON.cage, vip: ICON.vip, loot: ICON.loot, duel: V('duel'), flag: V('flag') };
   const TEAM_NAMES = ['فريق النخلة', 'فريق الموج'], TEAM_COLORS = ['#57C072', '#5AA8EA'];
   const TIME_NAME = { day: 'نهار', dawn: 'فجر', dusk: 'غروب', night: 'ليل' };
-  const MAQAM_NAME = { hijaz: 'مقام الحجاز', bayati: 'مقام البيات', kurd: 'مقام الكرد', saba: 'مقام الصبا', rast: 'مقام الرست', nahawand: 'مقام النهاوند', sikah: 'مقام السيكاه' };
-  const RHYTHM = { desert: 'maqsum', oasis: 'baladi', mountains: 'saidi', coast: 'maqsum', oldcity: 'baladi', wadi: 'ayyub' };
+  const MAQAM_NAME = { hijaz: 'مقام الحجاز', bayati: 'مقام البيات', kurd: 'مقام الكرد', saba: 'مقام الصبا', rast: 'مقام الرست', nahawand: 'مقام النهاوند', sikah: 'مقام السيكاه', hijazkar: 'مقام الحجاز كار' };
+  const RHYTHM = { desert: 'maqsum', oasis: 'baladi', mountains: 'saidi', coast: 'maqsum', oldcity: 'baladi', wadi: 'ayyub', harra: 'saidi' };
   document.documentElement.style.setProperty('--zellige', 'url("' + V('zellige') + '")');
 
   const PU_INFO = {
@@ -142,6 +178,7 @@
   }
 
   TB.onBack = () => {
+    if (TB.story.active()) { TB.story.end(); return true; }
     if (open('settings')) { closeSettings(); return true; }
     if (open('codebox')) { $('codebox').hidden = true; return true; }
     if (open('briefing')) { $('briefing').hidden = true; return true; }
@@ -174,7 +211,7 @@
     else if (where === 'play' && game.stage) {
       const st = game.stage, night = st.time === 'night', boss = st.mission === 'boss';
       key = 'play' + st.region + st.time + st.mission;
-      opts = { maqam: L.REGIONS[st.region].maqam, rhythm: night ? 'malfuf' : boss ? 'saidi' : RHYTHM[st.region], tempo: night ? 92 : boss ? 122 : 108, sparse: night, drums: night ? 0.6 : 0.8 };
+      opts = { maqam: L.REGIONS[st.region].maqam, rhythm: night ? 'malfuf' : boss ? 'saidi' : RHYTHM[st.region], tempo: night ? 92 : st.final ? 132 : boss ? 122 : 108, sparse: night, drums: night ? 0.6 : st.final ? 0.95 : 0.8 };
     }
     if (key === musicKey && opts) return;
     musicKey = opts ? key : '';
@@ -350,6 +387,7 @@
       name.append(el('b', null, info.name), document.createTextNode(' '), el('small', null, MAQAM_NAME[info.maqam]));
       const got = [1, 2, 3, 4].reduce((a, i) => a + (save.stars[r * 4 + i] || 0), 0);
       const pill = el('span', 'pill'); pill.append(el('i', 'star'), document.createTextNode(fmt(got) + ' / ' + fmt(12)));
+      if (save.scenes.includes(region)) name.append(taleButton(region));
       head.append(name, pill);
       const nodes = el('div', 'nodes');
       for (let i = 1; i <= 4; i++) {
@@ -365,6 +403,26 @@
       card.append(head, nodes);
       box.append(card);
     });
+    // The final battle: one stage of its own after the six regions
+    const fn = L.REGION_ORDER.length * 4 + 1, fst = L.get(fn), finfo = L.REGIONS[fst.region];
+    const fin = el('div', 'region finale');
+    fin.append(img(mapURL(fst), 'bgmap'));
+    const fhead = el('header'), fname = el('div');
+    fname.append(el('b', null, finfo.name), document.createTextNode(' '), el('small', null, MAQAM_NAME[finfo.maqam]));
+    const fpill = el('span', 'pill'); fpill.append(el('i', 'star'), document.createTextNode(fmt(save.stars[fn] || 0) + ' / ' + fmt(3)));
+    if (save.scenes.includes(fst.region)) fname.append(taleButton(fst.region));
+    if (save.scenes.includes('end')) fname.append(taleButton('end'));
+    fhead.append(fname, fpill);
+    const fnodes = el('div', 'nodes one');
+    const fb = el('button', 'node boss' + (fn === save.unlocked && !save.stars[fn] ? ' next' : ''));
+    fb.disabled = fn > save.unlocked;
+    const fdisc = el('div', 'disc');
+    fdisc.append(img(missionIcon(fst)), el('span', 'num', fmt(fn)));
+    fb.append(fdisc, el('div', 'name', fst.name), starRow(save.stars[fn] || 0));
+    fb.onclick = () => openBrief(fst, 'campaign');
+    fnodes.append(fb);
+    fin.append(fhead, fnodes);
+    box.append(fin);
     const endless = $('b-endless');
     endless.hidden = save.unlocked <= L.count;
     if (!endless.hidden) {
@@ -393,6 +451,9 @@
     return '';
   }
   function openBrief(stage, mode) {
+    // The first stage of a region (and the final battle) opens with a scene, the first time only
+    const tale = mode === 'campaign' && !NET.active ? TB.story.keyFor(stage, L) : null;
+    if (tale && !save.scenes.includes(tale)) { playScene(tale, () => openBrief(stage, mode)); return; }
     pending = { stage, mode };
     $('portrait').src = ICON.commander;
     const info = L.REGIONS[stage.region];
@@ -540,6 +601,7 @@
       driller: 'زعيم الوادي: يغوص في الرمل فلا تصيبه قذيفة، ثم يخرج من تحتك. حين ترى الدائرة الحمراء والشقوق، ابتعد!',
     };
     for (const b of BOSS_ORDER) $('help-foes').append(item(ICON.bosses[b], C.BOSSES[b].name, BOSS_HELP[b]));
+    $('help-foes').append(item(ICON.bosses.sultan, C.BOSSES.sultan.name, 'المعركة الأخيرة: كلما فقد ربع صحته تعلّم حيلة زعيم آخر؛ يندفع ويقصف، ثم يرمي الصخور ويطلق من جانبيه، ثم يستدعي رجاله، وأخيراً يغوص تحت الرمل'));
     for (const k of Object.keys(PU_INFO)) $('help-items').append(item(ICON.pu[k], PU_INFO[k][0], PU_INFO[k][1]));
     const EXTRAS = [
       [ICON.fury, 'سلسلة الضربات', 'دمّر الأعداء واحداً تلو الآخر خلال ثلاث ثوانٍ، فتتضاعف النقاط حتى أربعة أضعاف'],
@@ -549,6 +611,11 @@
       [ICON.flood, 'السيل', 'في وادي السيول يجري الماء فجأة في المجرى. إذا رأيت الأسهم الحمراء على الضفتين فاخرج منه؛ والسيل يجرف الأعداء أيضاً'],
     ];
     for (const [ic, t, d] of EXTRAS) $('help-extras').append(item(ic, t, d));
+    for (const [w, t, d] of [
+      ['smoke', 'ستار الدخان', 'سحابة تغطيك سبع ثوانٍ: لا يراك العدو ما دمت فيها، ومن يدخلها منهم يتخبّط ويخطئ'],
+      ['mine', 'اللغم', 'يُزرع خلف دبابتك ويستعد بعد لحظة، فإذا مرّ عليه عدو أو عربة غنيمة انفجر بقوة ثلاث قذائف'],
+      ['missile', 'الصاروخ الموجَّه', 'يطير فوق الجدران ويلاحق أقرب عدو حتى يصيبه بقوة ثلاث قذائف'],
+    ]) $('help-weapons').append(item(ICON.wpn[w], t, d));
   }
 
   // ---------- souq ----------
@@ -557,7 +624,9 @@
     { id: 'cannon', name: 'المدفع', desc: 'تبدأ كل معركة بمدفع أقوى درجة.', icon: ICON.pu.hammer, max: 2, price: l => [400, 900][l] },
     { id: 'engine', name: 'المحرك', desc: 'دبابتك أسرع بعشرة في المئة لكل درجة.', icon: ICON.engine, max: 3, price: l => [200, 450, 800][l] },
     { id: 'falcon', name: 'الصقر', desc: 'استدعِه بزر الصقر في أي معركة لينقضّ على ثلاثة أعداء.', icon: ICON.falcon, max: 3, price: () => 150 },
+    { id: 'kit', name: 'حقيبة العتاد', desc: 'دخان إضافي وصاروخ إضافي في كل معركة.', icon: V('kit'), max: 1, price: () => 1200 },
   ];
+  const LINE_NAME = { armor: 'الدرع', cannon: 'المدفع', engine: 'المحرك' };
   const THANKS = ['بارك الله لك يا حارس!', 'صفقة رابحة!', 'هذه من أجود ما عندي.', 'الواحة أقوى بك!'];
   $('merchant-img').src = ICON.pu.coffee;
   function buildSouq() {
@@ -565,7 +634,7 @@
     const box = $('shop');
     box.textContent = '';
     for (const w of WARES) {
-      const level = w.id === 'falcon' ? save.falcons : save.upg[w.id];
+      const level = w.id === 'falcon' ? save.falcons : w.id === 'kit' ? save.kit : save.upg[w.id];
       const card = el('div', 'ware'), head = el('header'), t = el('div');
       t.append(el('b', null, w.name), el('p', null, w.desc));
       head.append(img(w.icon), t);
@@ -573,12 +642,12 @@
       for (let i = 0; i < w.max; i++) pips.append(el('i', i < level ? 'on' : ''));
       const done = level >= w.max, price = done ? 0 : w.price(level);
       const btn = el('button', 'btn' + (done || save.dirhams < price ? ' ghost' : ''));
-      btn.textContent = done ? (w.id === 'falcon' ? 'معك ثلاثة صقور' : 'اكتملت الدرجات') : 'اشترِ · ' + fmt(price) + ' درهم';
+      btn.textContent = done ? (w.id === 'falcon' ? 'معك ثلاثة صقور' : w.id === 'kit' ? 'الحقيبة معك' : 'اكتملت الدرجات') : 'اشترِ · ' + fmt(price) + ' درهم';
       btn.disabled = done || save.dirhams < price;
       btn.onclick = () => {
         if (save.dirhams < price) return;
         save.dirhams -= price;
-        if (w.id === 'falcon') save.falcons++; else save.upg[w.id]++;
+        if (w.id === 'falcon') save.falcons++; else if (w.id === 'kit') save.kit = 1; else save.upg[w.id]++;
         save.stats.buys++;
         persist();
         TB.audio.init(); TB.audio.play('coin');
@@ -589,7 +658,51 @@
       card.append(head, pips, btn);
       box.append(card);
     }
+    buildPerks();
     buildSkins();
+  }
+  // Skills: two for each line, unlocked by its first upgrade; buy once, then pick one per line
+  function buildPerks() {
+    const box = $('perks');
+    box.textContent = '';
+    for (const line of ['armor', 'cannon', 'engine']) {
+      const col = el('div', 'perkline');
+      col.append(el('b', 'perkline-h', LINE_NAME[line]));
+      for (const [id, pk] of Object.entries(TB.consts.PERKS)) {
+        if (pk.line !== line) continue;
+        const owned = save.perks.owned.includes(id), chosen = save.perks[line] === id, open = save.upg[line] >= 1;
+        const card = el('div', 'perk' + (chosen ? ' on' : '')), t = el('div');
+        t.append(el('b', null, pk.name), el('p', null, pk.desc));
+        const head = el('header');
+        head.append(img(V(id)), t);
+        const btn = el('button', 'btn' + (owned && !chosen ? ' ghost' : ''));
+        if (!open) { btn.textContent = 'يحتاج درجة من ' + LINE_NAME[line]; btn.disabled = true; btn.className = 'btn ghost'; }
+        else if (chosen) btn.textContent = 'مفعّلة · إلغاء';
+        else if (owned) btn.textContent = 'فعّلها';
+        else { btn.textContent = 'تعلّمها · ' + fmt(pk.price) + ' درهم'; btn.disabled = save.dirhams < pk.price; if (btn.disabled) btn.className = 'btn ghost'; }
+        btn.onclick = () => {
+          TB.audio.init();
+          if (!owned) {
+            if (save.dirhams < pk.price) return;
+            save.dirhams -= pk.price;
+            save.perks.owned.push(id);
+            save.stats.buys++;
+            save.perks[line] = id;
+            $('merchant-say').textContent = 'مهارة لا يعرفها إلا القليل من الحرّاس!';
+            TB.audio.play('coin');
+          } else {
+            save.perks[line] = chosen ? '' : id;
+            TB.audio.play('pause');
+          }
+          persist();
+          checkMedals(null);
+          buildSouq();
+        };
+        card.append(head, btn);
+        col.append(card);
+      }
+      box.append(col);
+    }
   }
   // Paint for the car: buy once, then pick any you own
   function buildSkins() {
@@ -646,7 +759,10 @@
     { id: 'water', name: 'جامع القِرَب', desc: 'اجمع كل القِرَب في مهمة', icon: ICON.skin, test: c => c.r && c.r.won && c.r.mission === 'collect' && c.r.stats.skinsStolen === 0 && c.r.stats.skinsCollected >= c.r.stage.rows.join('').split('Q').length - 1 },
     { id: 'traveler', name: 'الرحّالة', desc: 'اوصل إلى المدينة القديمة', icon: ICON.lantern, test: () => save.unlocked >= 17 },
     { id: 'hero', name: 'بطل الواحة', desc: 'أكمل الرحلة كلها', icon: ICON.star, test: () => save.unlocked > L.count },
+    { id: 'sultan', name: 'قاهر السلطان', desc: 'اهزم سلطان العقارب في المعركة الأخيرة', icon: ICON.bosses.sultan, test: () => save.stats.bossTypes.includes('sultan') },
     { id: 'nostolen', name: 'لا شيء يهرب', desc: 'أوقف كل عربات الغنيمة في مهمة', icon: ICON.loot, test: c => c.r && c.r.won && c.r.mission === 'intercept' && c.r.stats.wagonsEscaped === 0 },
+    { id: 'skills', name: 'معلّم الصنعة', desc: 'تعلّم ثلاث مهارات من السوق', icon: V('reflect'), test: () => save.perks.owned.length >= 3 },
+    { id: 'arsenal', name: 'صاحب العتاد', desc: 'استعمل الدخان واللغم والصاروخ في معركة واحدة وانتصر', icon: ICON.wpn.missile, test: c => c.r && c.r.won && c.r.stats.smokes > 0 && c.r.stats.traps > 0 && c.r.stats.missiles > 0 },
     { id: 'flood', name: 'ابن الوادي', desc: 'دع السيل يجرف ثلاثة أعداء في مرحلة واحدة', icon: ICON.flood, test: c => c.r && c.r.stats.drowned >= 3 },
     { id: 'friends', name: 'أصدقاء الواحة', desc: 'افوزوا معاً عبر الإنترنت', icon: ICON.players[2], test: c => c.r && c.r.won && c.r.online && !c.r.duel },
     { id: 'stars', name: 'نجوم الصحراء', desc: 'اجمع ثلاثين نجمة', icon: ICON.star, test: () => totalStars() >= 30 },
@@ -731,7 +847,7 @@
     names = extra.names || null;
     game.start({
       stage: p.stage, difficulty: extra.difficulty || settings.difficulty, players: extra.players || playersWanted,
-      upgrades: save.upg, playerUpgrades: extra.playerUpgrades, falcons: extra.falcons || save.falcons,
+      upgrades: myGear(), playerUpgrades: extra.playerUpgrades, falcons: extra.falcons || save.falcons,
       paints: extra.skins || [save.skin || ''],
     });
     game.remote = !!extra.remote;
@@ -1024,9 +1140,14 @@
     else if (run.mode === 'daily' || run.mode === 'tutorial') goMenu();
     else goJourney();
   };
-  $('r-next').onclick = () => { const n = run.stage.n + 1; $('result').hidden = true; if (run.mode === 'tutorial') buildJourney(); openBrief(L.get(n), n > L.count ? 'endless' : 'campaign'); };
+  // After the final battle is won, the epilogue plays once before anything else
+  const afterFinal = then => {
+    const won = run && run.mode === 'campaign' && run.stage.final && lastResult && lastResult.stage === run.stage && !guest();
+    if (won && !save.scenes.includes('end')) { $('result').hidden = true; playScene('end', then); } else then();
+  };
+  $('r-next').onclick = () => afterFinal(() => { const n = run.stage.n + 1; $('result').hidden = true; if (run.mode === 'tutorial') buildJourney(); openBrief(L.get(n), n > L.count ? 'endless' : 'campaign'); });
   $('r-retry').onclick = () => (run.stage.duel ? NET.hostStart(NET.arenaRun(run.stage.duel)) : hosting() ? NET.hostStart(run) : startStage(run));
-  $('r-map').onclick = backFromBattle;
+  $('r-map').onclick = () => afterFinal(backFromBattle);
 
   function showOver(r) {
     if (screen !== 'play') return;
@@ -1200,6 +1321,44 @@
       $('b-falcon').hidden = local2 || !!game.duel || (falcons === 0 && save.falcons === 0);
       $('h-falcon2').hidden = !local2 || falcons === 0;
     });
+    // the secondary weapons: one row per player on this phone
+    const armed = !game.duel && game.mission !== 'tutorial';
+    for (const row of WPN_ROWS) {
+      const pid = row === wpnsL ? 0 : local2 ? 1 : myPid, a = game.ammoOf(pid), show = armed && (row === wpnsR || local2);
+      set('wpn' + row.id, show + ',' + pid + ',' + a.smoke + a.mine + a.missile + (game.state === 'play'), () => {
+        row.hidden = !show;
+        row.dataset.pid = pid;
+        for (const b of row.children) {
+          const n = a[b.dataset.w] || 0;
+          b.lastChild.textContent = fmt(n);
+          b.disabled = n <= 0 || game.state !== 'play';
+        }
+      });
+    }
+  }
+  // Small buttons beside the fire button: smoke, mine, rocket
+  const wpnsL = $('wpnsL'), wpnsR = $('wpnsR'), WPN_ROWS = [wpnsL, wpnsR];
+  const WPN_LABEL = { smoke: 'ستار دخان', mine: 'لغم خلفك', missile: 'صاروخ موجَّه' };
+  for (const row of WPN_ROWS) {
+    for (const w of ['smoke', 'mine', 'missile']) {
+      const b = el('button', 'wpn');
+      b.dataset.w = w;
+      b.setAttribute('aria-label', WPN_LABEL[w]);
+      b.append(img(ICON.wpn[w]), el('b', null, fmt(0)));
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault(); e.stopPropagation();
+        b.classList.add('go'); setTimeout(() => b.classList.remove('go'), 120);
+        useWeapon(+row.dataset.pid, w);
+      });
+      row.append(b);
+    }
+  }
+  function useWeapon(pid, w) {
+    TB.audio.init();
+    if (screen !== 'play' || paused) return;
+    if (guest()) { if (game.ammoOf(myPid)[w] > 0) NET.clientWeapon(w); else TB.audio.play('wall'); return; }
+    if (!localDuo()) pid = myPid;
+    if (game.useWeapon(pid, w)) vibrate(20); else TB.audio.play('wall');
   }
   const callFalcon = () => {
     TB.audio.init();
@@ -1542,7 +1701,7 @@
   const inside = (elm, e, slack) => { const r = elm.getBoundingClientRect(); return e.clientX >= r.left - slack && e.clientX <= r.right + slack && e.clientY >= r.top - slack && e.clientY <= r.bottom + slack; };
 
   function zoneDown(zone, e) {
-    if (e.target.closest('#b-falcon')) return;
+    if (e.target.closest('#b-falcon') || e.target.closest('.wpns')) return;
     e.preventDefault();
     TB.audio.init();
     if (zone === zoneL && !tiltView.hidden) {
@@ -1625,6 +1784,11 @@
   document.addEventListener('contextmenu', e => { if (screen === 'play' || screen === 'editor') e.preventDefault(); });
 
   const KEYS = [{ KeyW: 0, KeyD: 1, KeyS: 2, KeyA: 3 }, { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 }];
+  // smoke, mine, rocket: 1 2 3 (or Q E R) for the first player, 8 9 0 (or the numpad) for the second
+  const WPN_KEYS = [
+    { Digit1: 'smoke', Digit2: 'mine', Digit3: 'missile', KeyQ: 'smoke', KeyE: 'mine', KeyR: 'missile' },
+    { Digit8: 'smoke', Digit9: 'mine', Digit0: 'missile', Numpad1: 'smoke', Numpad2: 'mine', Numpad3: 'missile' },
+  ];
   const FIRE = [['Space', 'KeyJ', 'KeyK'], ['Enter', 'NumpadEnter', 'Numpad0', 'Slash', 'ShiftRight']];
   function keyOwner(code) {
     for (let i = 0; i < 2; i++) {
@@ -1644,6 +1808,8 @@
     }
     if (paused || open('result') || open('over')) return;
     if (e.code === 'KeyF') { e.preventDefault(); callFalcon(); return; }
+    const wk = WPN_KEYS.findIndex(m => m[e.code]);
+    if (wk >= 0) { e.preventDefault(); if (!e.repeat) useWeapon(wk, WPN_KEYS[wk][e.code]); return; }
     const k = keyOwner(e.code);
     if (!k) return;
     e.preventDefault();
@@ -1689,7 +1855,9 @@
       const prev = gpPrev[i];
       if (b(9) && !prev.start && screen === 'play') pause(!paused);
       if (b(3) && !prev.falcon && screen === 'play' && !paused) callFalcon();
-      prev.start = b(9); prev.falcon = b(3);
+      // X: smoke, LB: mine, LT: rocket
+      for (const [btn, w] of [[2, 'smoke'], [4, 'mine'], [6, 'missile']]) if (b(btn) && !prev[w] && screen === 'play' && !paused) useWeapon(pid, w);
+      prev.start = b(9); prev.falcon = b(3); prev.smoke = b(2); prev.mine = b(4); prev.missile = b(6);
       if (!duoPads) break;
     }
   }

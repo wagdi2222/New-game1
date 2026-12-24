@@ -169,6 +169,16 @@
       quick: C('#B88B5E'), quickDark: C('#8E6640'),
       bed: [C('#B59A78'), C('#C4AB8A'), C('#7A6656'), C('#E6DACA')],
     },
+    // the gang's lair: black basalt, grey ash and pools of glowing lava where other lands have water
+    harra: {
+      g: ['#5A4E45', '#52473F', '#62564C', '#4B4039'].map(C), speck: C('#3A312B'),
+      road: [C('#6A5D52'), C('#625548')], rut: C('#4A3F37'),
+      mud: C('#7A3E2C'), mudHi: C('#9A5440'), mudLo: C('#5E2E20'), mudJoint: C('#3A1A12'), mudSpeck: C('#B06A50'),
+      stone: C('#34302F'), stoneHi: C('#5E5856'), stoneLo: C('#1F1C1C'), stoneJoint: C('#121010'),
+      water: C('#D9461A'), waterHi: C('#FFE07A'), waterMid: C('#FF8A2A'),
+      dune: C('#7A6E64'), duneLight: C('#8E8278'), duneLine: C('#5C5149'),
+      quick: C('#6A5244'), quickDark: C('#4A372D'),
+    },
   };
 
   // 16px palm crown seen from above; dates hang near the trunk
@@ -255,7 +265,7 @@
 
   // ---------- vehicles (16px, or 32px for the boss), all facing up ----------
   function vehicleGrid(design, frame) {
-    const n = ['boss', 'king', 'catapult', 'ship', 'chief', 'driller'].includes(design) ? 32 : 16, g = blank(n, n);
+    const n = ['boss', 'king', 'catapult', 'ship', 'chief', 'driller', 'sultan'].includes(design) ? 32 : 16, g = blank(n, n);
     const px = (x, y, c) => { if (x >= 0 && y >= 0 && x < n && y < n) g[y][x] = c; };
     const rect = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) px(i, j, c); };
     const tread = (x0, w, y0, y1, outerLeft) => {
@@ -503,6 +513,40 @@
         }
         px(15, 0, '#F2F4F7'); px(16, 0, '#C4C9D1');
         for (let x = 6; x <= 25; x++) { px(x, 10, 1); px(x, 11, x & 1 ? 2 : 3); }
+        break;
+      }
+      // The Scorpion Sultan: a heavy war machine with gold trim, pincers in front, a twin cannon,
+      // a crowned dome and a scorpion's tail curled over its back
+      case 'sultan': {
+        const G = '#F2B134';
+        tread(0, 6, 7, 31, true); tread(26, 6, 7, 31, false);
+        hull(6, 10, 25, 31);
+        for (let x = 6; x <= 25; x++) { px(x, 10, x & 1 ? G : 1); px(x, 31, 1); }
+        for (let y = 11; y <= 30; y++) { px(6, y, y & 1 ? G : 3); px(25, y, y & 1 ? G : 1); }
+        for (const right of [false, true]) {
+          const X = x => (right ? 31 - x : x);
+          for (const [x, y] of [[9, 11], [8, 11], [8, 10], [7, 10], [7, 9], [6, 9]]) px(X(x), y, 2);
+          for (let y = 1; y <= 9; y++) for (let x = 1; x <= 10; x++) {
+            const d = Math.hypot((x + 0.5 - 5.5) / 4.3, (y + 0.5 - 5.5) / 3.7);
+            if (d <= 1) px(X(x), y, d > 0.78 ? (x < 5 ? 3 : 1) : x < 4 ? 4 : 3);
+          }
+          for (const [x, y, c] of [[1, 2, 3], [2, 1, 3], [2, 0, 5], [9, 2, 3], [8, 1, 3], [8, 0, 5], [4, 4, 1], [5, 4, 1], [6, 4, 1], [3, 7, G], [7, 7, G]]) px(X(x), y, c);
+        }
+        for (const bx of [13, 17]) { for (let y = 2; y <= 13; y++) { px(bx, y, 3); px(bx + 1, y, 2); } px(bx, 2, 1); px(bx + 1, 2, 1); px(bx, 5, G); px(bx + 1, 5, G); }
+        for (let y = 11; y <= 24; y++) for (let x = 8; x <= 23; x++) {
+          const d = Math.hypot(x + 0.5 - 16, y + 0.5 - 17.5);
+          if (d <= 6.8) px(x, y, d > 5.9 ? 1 : x < 14 && y < 16 ? 4 : 3);
+        }
+        for (const [x, y] of [[12, 16], [12, 15], [13, 14], [14, 15], [15, 14], [15, 13], [16, 12], [16, 13], [17, 14], [17, 13], [18, 15], [19, 14], [20, 15], [20, 16], [13, 16], [14, 16], [15, 16], [16, 16], [17, 16], [18, 16], [19, 16], [13, 15], [16, 14], [19, 15]]) px(x, y, G);
+        px(16, 15, 5); px(13, 13, '#FFE27A'); px(16, 11, '#FFE27A'); px(19, 13, '#FFE27A');
+        for (const [cy, r] of [[29.5, 2.7], [27, 2.5], [24.6, 2.3]]) {
+          for (let y = Math.floor(cy - 3); y <= Math.ceil(cy + 3); y++) for (let x = 12; x <= 19; x++) {
+            const d = Math.hypot(x + 0.5 - 16, y + 0.5 - cy);
+            if (d <= r) px(x, y, d > r - 0.9 ? 1 : x < 16 && y < cy ? 4 : 3);
+          }
+        }
+        for (const [x, y] of [[16, 22], [15, 22], [15, 21], [16, 21], [16, 20], [17, 20], [17, 19]]) px(x, y, 5);
+        px(10, 12, 5); px(21, 12, 5);
         break;
       }
       case 'boss': case 'chief': {

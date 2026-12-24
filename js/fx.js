@@ -294,12 +294,24 @@
           this.add({ k: 'dot', x: cx + R(-3, 3), y: cy + R(-3, 3), vx: R(-0.15, 0.15), vy: -0.1, drag: 0.98, life: R(40, 70), s0: 3, s1: 9 * s / 16, a0: 0.4, c: SMOKE, rise: 0.12 });
           if (t.kind < 0 && t.hp <= t.max * 0.3) this.add({ k: 'dot', x: cx + R(-8, 8), y: cy + R(-8, 8), vx: 0, vy: 0, life: R(14, 24), s0: R(4, 7), s1: 1, a0: 0.85, c: pick([FIRE, RED]), add: true, rise: 0.3 });
         }
+        // the nitro burst: blue flame out of the back of the car
+        if (t.team === 'p' && t.nitro > 0 && this.every(id + 'n', k, 1)) {
+          const bx = cx - DX[t.dir] * 8 + R(-2, 2), by = cy - DY[t.dir] * 8 + R(-2, 2);
+          this.add({ k: 'dot', x: bx, y: by, vx: -DX[t.dir] * R(0.4, 0.9), vy: -DY[t.dir] * R(0.4, 0.9), drag: 0.9, life: R(8, 14), s0: R(3, 5), s1: 1, a0: 0.9, c: pick(['120,200,255', '200,240,255', TEAL]), add: true });
+        }
         if (t.team === 'p' && t.fury && this.every(id + 'f', k, 2)) {
           const a = R(0, Math.PI * 2);
           this.add({ k: 'dot', x: cx + Math.cos(a) * 7, y: cy + Math.sin(a) * 7, vx: 0, vy: 0, life: R(12, 20), s0: R(3, 5), s1: 1, a0: 0.9, c: pick([FIRE, GOLD, RED]), add: true, rise: R(0.3, 0.6) });
         }
       }
       for (const id of this.tracks.keys()) if (!seen.has(id)) this.tracks.delete(id);
+      // guided rockets leave fire and a twisting smoke trail
+      for (const m of game.missiles || []) {
+        if (!this.every('m' + m.id, k, this.lite ? 3 : 1)) continue;
+        const bx = m.x - Math.cos(m.a) * 5, by = m.y - Math.sin(m.a) * 5;
+        this.add({ k: 'dot', x: bx, y: by, vx: R(-0.15, 0.15), vy: R(-0.15, 0.15), drag: 0.95, life: R(26, 40), s0: 2.5, s1: R(6, 9), a0: 0.42, c: '206,200,190', rise: 0.04 });
+        this.add({ k: 'dot', x: bx, y: by, vx: 0, vy: 0, life: 6, s0: 5, s1: 1, a0: 0.9, c: FIRE, add: true });
+      }
       // the powerup glitters; water catches the sun
       const pu = game.powerup;
       if (pu && !this.lite && this.every('pu', k, 9)) this.add({ k: 'dot', x: pu.x + R(1, 15), y: pu.y + R(1, 15), vx: 0, vy: 0, life: 18, s0: 2.6, s1: 0.4, a0: 1, c: WHITE, add: true, rise: 0.15 });
@@ -370,6 +382,18 @@
         const r = (13 + Math.sin(now / 160) * 2) * s;
         g.globalAlpha = 0.32;
         g.drawImage(dot(GOLD), ox + (pu.x + 8) * s - r, oy + (pu.y + 8) * s - r, r * 2, r * 2);
+      }
+      g.globalAlpha = 1;
+      // smoke screens: big soft puffs, slowly turning, thick enough to hide a car
+      g.globalCompositeOperation = 'source-over';
+      for (const c of game.clouds || []) {
+        const fade = Math.min(1, c.t / 12) * Math.min(1, (c.life - c.t) / 50);
+        for (let i = 0; i < 12; i++) {
+          const a = i * 0.9 + c.t * 0.005 * (i & 1 ? 1 : -1), rr = i === 0 ? 0 : c.r * (i < 6 ? 0.32 : 0.62);
+          const x = c.x + Math.cos(a) * rr, y = c.y + Math.sin(a) * rr * 0.85 - (i >= 6 ? 2 : 0), r = c.r * (i === 0 ? 1.1 : i < 6 ? 0.78 : 0.55) * s;
+          g.globalAlpha = (i === 0 ? 0.75 : 0.85) * fade;
+          g.drawImage(dot(i === 0 ? '170,166,158' : i & 1 ? '236,233,226' : '205,201,193'), ox + x * s - r, oy + y * s - r, r * 2, r * 2);
+        }
       }
       g.globalAlpha = 1;
       // particles: soft and solid ones first, then everything that glows

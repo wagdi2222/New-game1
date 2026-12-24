@@ -120,6 +120,17 @@
       `<rect x="15" y="19" width="34" height="6" rx="2" fill="${p[1]}" ${O}/>` +
       `<path d="M32 1L47 20H17Z" fill="url(#drill)" ${O}/>` +
       `<path d="M27 8L39 12M23 13L43 17M30 4.5L36 6.5" stroke="${p[0]}" stroke-width="1.8" stroke-linecap="round"/>`,
+    sultan: p => treads(1, 18, 12, 46, p) + treads(51, 18, 12, 46, p) +
+      leg('M20 24L13 17', p) + leg('M44 24L51 17', p) +
+      `<path d="M14 19C4 19 2 7 9 2C9 8 12 11 16 11C14 7 16 3 19 2C24 9 21 18 14 19Z" fill="${p[2]}" ${O}/>` +
+      `<path d="M50 19C60 19 62 7 55 2C55 8 52 11 48 11C50 7 48 3 45 2C40 9 43 18 50 19Z" fill="${p[2]}" ${O}/>` +
+      `<rect x="11" y="21" width="42" height="42" rx="6" fill="url(#hull)" ${O}/>` +
+      `<path d="M14 24H50M14 60H50" stroke="#F2B134" stroke-width="2.2" stroke-dasharray="3 3"/>` +
+      barrel(24.5, 4, 5, 26, p) + barrel(34.5, 4, 5, 26, p) +
+      `<circle cx="32" cy="38" r="13" fill="url(#tur)" ${O}/>` +
+      [[32, 58, 4.2], [32, 52, 3.9], [32, 46.5, 3.5]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${p[2]}" ${O}/>`).join('') +
+      `<path d="M31 45Q31 40 37 38Q35 42 35 45Z" fill="${p[4]}" ${O}/>` + crown(22.5, 36.5, 19) +
+      `<circle cx="18" cy="27" r="1.8" fill="${p[4]}"/><circle cx="46" cy="27" r="1.8" fill="${p[4]}"/>`,
     wagon: p => wheel(4, 10, 9, 14, p) + wheel(51, 10, 9, 14, p) + wheel(4, 40, 9, 14, p) + wheel(51, 40, 9, 14, p) +
       `<rect x="16" y="4" width="32" height="20" rx="5" fill="url(#hull)" ${O}/><rect x="20" y="8" width="24" height="6" rx="2" fill="#9CC7DB" ${O}/>` +
       `<rect x="11" y="25" width="42" height="35" rx="3" fill="${p[0]}" ${O}/><rect x="11" y="25" width="42" height="4" fill="${p[4]}"/>` +
@@ -237,6 +248,7 @@
     ship: () => vehicle('ship', 'ship'),
     chief: () => vehicle('chief', 'enemy'),
     driller: () => vehicle('driller', 'enemy'),
+    sultan: () => vehicle('sultan', 'enemy'),
     loot: () => vehicle('wagon', 'enemy'),
     vip: () => vehicle('vip', 'vip'),
 
@@ -333,6 +345,46 @@
     `<path d="M4 30Q14 20 24 30T44 30T64 30" stroke="#EFE4D0" stroke-width="3" fill="none" stroke-linecap="round"/>` +
     `<path d="M10 14H30M22 8L30 14L22 20" stroke="#D2412E" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` +
     `<circle cx="47" cy="49" r="3" fill="#EFE4D0"/><circle cx="18" cy="52" r="2.2" fill="#EFE4D0"/>`);
+  // secondary weapons: the smoke pot, the guardians' brass mine and the guided rocket
+  ICONS.smoke = () => svg(
+    [[22, 24, 13], [40, 20, 12], [48, 34, 11], [16, 38, 10]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#sm)" ${O}/>`).join('') +
+    `<rect x="22" y="36" width="20" height="22" rx="4" fill="#5E6B52" ${O}/><rect x="22" y="40" width="20" height="4" fill="#F2B134"/>` +
+    `<rect x="27" y="31" width="10" height="6" rx="2" fill="#3A4232" ${O}/><path d="M37 33Q44 30 46 26" stroke="${INK}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,
+    rad('sm', [[0, '#FFFFFF'], [0.6, '#DAD6CE'], [1, '#A8A39A']], 0.4, 0.35, 0.8));
+  ICONS.trap = () => svg(
+    `<ellipse cx="32" cy="40" rx="25" ry="14" fill="#5A4018" ${O}/><ellipse cx="32" cy="35" rx="25" ry="14" fill="url(#gold)" ${O}/>` +
+    `<ellipse cx="32" cy="33" rx="14" ry="7" fill="#8A6420" ${O}/>` + [[14, 34], [50, 34], [24, 44], [40, 44]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="${INK}"/>`).join('') +
+    `<rect x="28" y="22" width="8" height="10" rx="2" fill="#3A3A3A" ${O}/><circle cx="32" cy="21" r="4.5" fill="#5BD17A" ${O}/><circle cx="30.8" cy="19.8" r="1.4" fill="#D9FFE6"/>`,
+    lin('gold', [[0, '#FFE08A'], [0.5, '#E2AE3C'], [1, '#A8761A']], 0.3, 1));
+  ICONS.missile = () => svg(
+    `<path d="M8 56Q14 48 22 44" stroke="#C9C2B4" stroke-width="7" fill="none" stroke-linecap="round" opacity=".8"/><circle cx="10" cy="56" r="5" fill="#DAD6CE"/>` +
+    `<g transform="rotate(-45 34 30)"><path d="M14 26H44Q54 26 58 30Q54 34 44 34H14Z" fill="url(#ms)" ${O}/>` +
+    `<path d="M44 26Q54 26 58 30Q54 34 44 34Z" fill="#D2412E" ${O}/><path d="M16 26L10 18H20L24 26ZM16 34L10 42H20L24 34Z" fill="#5E5A52" ${O}/>` +
+    `<path d="M14 28L6 30L14 32Z" fill="#FFB04A" stroke="#FF6A1A" stroke-width="1.4"/><rect x="30" y="26" width="3.4" height="8" fill="#F2B134"/></g>`,
+    lin('ms', [[0, '#FFFFFF'], [0.5, '#D8D2C6'], [1, '#8E887C']], 0, 1));
+  // skills from the souq
+  const SHIELD = 'M32 4L54 12V30Q54 48 32 60Q10 48 10 30V12Z';
+  const pdefs = lin('pk', [[0, '#8FD0FF'], [1, '#1C5DA6']], 0, 1) + lin('pg', [[0, '#FFE08A'], [0.5, '#E2AE3C'], [1, '#A8761A']], 0.3, 1);
+  ICONS.reflect = () => svg(`<path d="${SHIELD}" fill="url(#pk)" ${O}/><path d="M18 14Q32 9 46 14" stroke="#D6EDFF" stroke-width="2.4" fill="none" stroke-linecap="round"/>` +
+    `<path d="M20 44L34 26" stroke="#FF6B4A" stroke-width="4" stroke-linecap="round"/><path d="M34 26L46 40" stroke="#FFE27A" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 3"/>` +
+    `<path d="M40 40H47V33" stroke="#FFE27A" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="34" cy="26" r="4" fill="#FFF4C8" stroke="${INK}" stroke-width="1.6"/>`, pdefs);
+  ICONS.mend = () => svg(`<path d="${SHIELD}" fill="url(#pk)" ${O}/><path d="M18 14Q32 9 46 14" stroke="#D6EDFF" stroke-width="2.4" fill="none" stroke-linecap="round"/>` +
+    `<rect x="27" y="18" width="10" height="30" rx="2.5" fill="#5BD17A" ${O}/><rect x="17" y="28" width="30" height="10" rx="2.5" fill="#5BD17A" ${O}/><rect x="28.5" y="29.5" width="7" height="7" fill="#5BD17A"/>`, pdefs);
+  ICONS.bounce = () => svg(`<rect x="46" y="4" width="14" height="56" rx="2" fill="#B4AA98" ${O}/><path d="M46 18H60M46 32H60M46 46H60M53 4V18M53 32V46" stroke="#5D564B" stroke-width="2"/>` +
+    `<path d="M6 50L40 22L10 10" stroke="#FFE27A" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4"/>` +
+    `<path d="M10 4L4 11L13 15" fill="none" stroke="#FFE27A" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="40" cy="22" r="5" fill="#FFF4C8" stroke="${INK}" stroke-width="1.8"/>`);
+  ICONS.shrapnel = () => svg([0, 45, 90, 135, 180, 225, 270, 315].map(a => `<path d="M32 32L${32 + Math.cos(a * Math.PI / 180) * 27} ${32 + Math.sin(a * Math.PI / 180) * 27}" stroke="#FF8A2A" stroke-width="3" stroke-linecap="round"/>` +
+    `<rect x="${30 + Math.cos(a * Math.PI / 180) * 24}" y="${30 + Math.sin(a * Math.PI / 180) * 24}" width="5" height="5" rx="1" fill="#5E5A52" stroke="${INK}" stroke-width="1.4" transform="rotate(${a} ${32 + Math.cos(a * Math.PI / 180) * 24} ${32 + Math.sin(a * Math.PI / 180) * 24})"/>`).join('') +
+    `<circle cx="32" cy="32" r="12" fill="url(#pg)" ${O}/><circle cx="29" cy="29" r="3.4" fill="#FFF4C8"/>`, pdefs);
+  ICONS.tracks = () => svg(`<path d="M2 50Q18 34 34 46T64 40V64H2Z" fill="#ECCF96" ${O}/><path d="M10 52Q22 44 30 50" stroke="#C9A367" stroke-width="2" fill="none"/>` +
+    `<g transform="rotate(-14 32 30)"><rect x="10" y="20" width="44" height="18" rx="9" fill="#2A2420" ${O}/>` + [16, 26, 36, 46].map(x => `<circle cx="${x + 1}" cy="29" r="4" fill="#8E887C" stroke="${INK}" stroke-width="1.6"/>`).join('') +
+    `<path d="M14 21V18M22 21V18M30 21V18M38 21V18M46 21V18" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/></g>`);
+  ICONS.nitro = () => svg(`<path d="M6 34Q18 26 22 18Q24 30 34 30Q28 36 30 46Q20 40 6 34Z" fill="#8FD0FF" ${O}/>` +
+    `<rect x="26" y="16" width="32" height="20" rx="6" fill="url(#pk)" ${O}/><rect x="30" y="20" width="10" height="12" rx="2" fill="#D6EDFF"/><path d="M44 21H54M44 26H54M44 31H54" stroke="#0E2A4D" stroke-width="2" stroke-linecap="round"/>` +
+    `<path d="M2 50H22M8 58H30M14 42H20" stroke="#4A9BE0" stroke-width="3" stroke-linecap="round"/><path d="M36 40L30 52H38L33 62L48 46H40L45 40Z" fill="#FFE27A" ${O}/>`, pdefs);
+  ICONS.kit = () => svg(`<rect x="6" y="20" width="52" height="38" rx="6" fill="#6E4322" ${O}/><path d="M22 20V12Q22 8 26 8H38Q42 8 42 12V20" stroke="${INK}" stroke-width="3.4" fill="none"/>` +
+    `<rect x="6" y="30" width="52" height="6" fill="#4A2C14"/><rect x="27" y="27" width="10" height="12" rx="2" fill="url(#pg)" ${O}/>` +
+    `<circle cx="18" cy="48" r="5" fill="#DAD6CE" ${O}/><path d="M42 52L52 42" stroke="#E8E2D6" stroke-width="4.4" stroke-linecap="round"/><path d="M50 42L52 42L52 44" stroke="#D2412E" stroke-width="3" stroke-linecap="round"/>`, pdefs);
   ICONS.qirba = ICONS.skin;
 
   // ---------- regions: small round windows onto each landscape ----------
@@ -362,6 +414,11 @@
       `<path d="M32 46V33M32 37L26 32M32 36L38 31" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/><ellipse cx="32" cy="30" rx="12" ry="4.2" fill="#5E9E48" stroke="${INK}" stroke-width="2"/>` +
       `<path d="M-4 48Q14 42 32 48T68 46V70H-4Z" fill="#8A6440" stroke="${INK}" stroke-width="2.2"/>` +
       `<path d="M4 52Q10 50 16 52M26 56Q32 54 38 56M44 51Q50 49 56 51" stroke="#EFE4D0" stroke-width="1.8" fill="none" stroke-linecap="round"/>`),
+    harra: () => vignette([[0, '#2A1630'], [1, '#C2502A']],
+      `<path d="M-4 40L10 24L18 32L30 14L42 30L50 22L68 40V70H-4Z" fill="#2A2422" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>` +
+      `<path d="M30 14L27 22L33 20Z" fill="#FF8A2A"/><path d="M26 40Q32 34 38 40Q44 46 50 42" stroke="#FF8A2A" stroke-width="3" fill="none" stroke-linecap="round"/>` +
+      `<path d="M-4 52Q14 46 32 52T68 50V70H-4Z" fill="#3A322E" stroke="${INK}" stroke-width="2.2"/>` +
+      `<path d="M8 56Q16 52 24 56M36 58Q44 54 52 58" stroke="#FFB04A" stroke-width="2.2" fill="none" stroke-linecap="round"/>` + crown(25, 12, 14)),
     oldcity: () => vignette([[0, '#3E3A78'], [1, '#E8996A']],
       `<circle cx="47" cy="17" r="4.5" fill="#FFF0C0"/><g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round">` +
       `<path d="M6 60V34H14V30H20V34H24V60Z" fill="#C99A62"/><path d="M38 60V24H44V20H48V24H50V60Z" fill="#B3854F"/>` +

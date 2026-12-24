@@ -1,4 +1,5 @@
-// The journey: six regions, twenty-four stages with different missions, endless stages after that,
+// The journey: six regions, twenty-four stages with different missions and a final battle in the gang's lair,
+// endless stages after that,
 // a daily challenge everyone shares, and codes for sharing maps made in the editor.
 // Maps are 13x13 tiles of 16px:
 //   .  sand        #  mud wall     @  fort stone   ~  water       %  palm        -  dune       *  quicksand
@@ -18,7 +19,11 @@
     coast: { name: 'الساحل', maqam: 'saba', mix: [4, 4, 3, 3, 3], icon: 'dhow' },
     oldcity: { name: 'المدينة القديمة', maqam: 'rast', mix: [3, 4, 3, 3, 4], icon: 'lantern' },
     wadi: { name: 'وادي السيول', maqam: 'sikah', mix: [4, 4, 3, 3, 4], icon: 'wadi' },
+    // the last battle only: a black lava field where the gang's sultan waits (never in arenas or the daily)
+    harra: { name: 'حرّة العقارب', maqam: 'hijazkar', mix: [3, 4, 4, 3, 4], icon: 'harra', finale: true },
   };
+  const FINALE = 'harra';
+  const regionIndex = r => (r === FINALE ? REGION_ORDER.length : REGION_ORDER.indexOf(r));
 
   const MISSIONS = {
     defend: { name: 'دافع عن البئر', well: true },
@@ -59,7 +64,8 @@
     { region: 'wadi', mission: 'defend', time: 'day', seed: 211, name: 'مدخل الوادي', brief: 'فرّ من بقي من العقارب إلى وادي السيول. احذر: حين تسمع هدير الماء ابتعد عن مجرى الوادي، فالسيل يجرف كل ما فيه… وقد يجرف العقارب أيضاً!' },
     { region: 'wadi', mission: 'intercept', time: 'dawn', seed: 223, name: 'الغنيمة المسروقة', brief: 'عربات العقارب تهرب بما نهبوه من المدينة. دمّرها قبل أن تخرج من الوادي، وقف في طريقها لتوقفها.' },
     { region: 'wadi', mission: 'survive', time: 'night', seed: 227, name: 'ليلة السيل', brief: 'ليلة ممطرة في أعالي الجبال، والسيول تنحدر إلى الوادي. اصمد حتى الفجر، وراقب المجرى.' },
-    { region: 'wadi', mission: 'boss', time: 'dusk', seed: 239, name: 'الحفّار العملاق', brief: 'آخر أسلحة العقارب: حفّار عملاق يغوص تحت الرمل ثم يخرج من تحتك! إذا تشقّقت الأرض حولك فابتعد فوراً، واضربه حين يظهر. انتصر عليه لتكتمل الرحلة!' },
+    { region: 'wadi', mission: 'boss', time: 'dusk', seed: 239, name: 'الحفّار العملاق', brief: 'آخر أسلحة العقارب: حفّار عملاق يغوص تحت الرمل ثم يخرج من تحتك! إذا تشقّقت الأرض حولك فابتعد فوراً، واضربه حين يظهر. بعده لا يبقى إلا سلطان العقارب نفسه!' },
+    { region: 'harra', mission: 'boss', time: 'dusk', seed: 251, final: true, name: 'الملحمة الأخيرة', brief: 'هنا في حرّة العقارب السوداء ينتظر سلطانهم. تعلّم حيل كل زعمائه: يندفع كالملك، ويقصف كالقلعة، ويرمي الصخور كالمنجنيق، ويطلق من جانبيه كالسفينة، ويستدعي رجاله كالزعيم، ثم يغوص كالحفّار. انتصر عليه لتكتمل الرحلة!' },
   ];
 
   function rng(seed) {
@@ -167,6 +173,16 @@
     return { wadi: 6 };
   };
 
+  // Black basalt outcrops, pools of glowing lava (water to the engine), ash drifts and the ruined walls of the lair
+  PAINT.harra = function (grid, rand, k) {
+    const { blob, line, put, ri } = painter(grid, rand, true);
+    for (let i = 0; i < 2 + k; i++) blob(ri(0, 4), ri(3, 9), 2, 2, '@', 0.7);
+    for (let i = 0; i < 2 + k; i++) { const x = ri(1, 4), y = ri(4, 9); put(x, y, '~'); if (rand() < 0.5) put(x + 1, y, '~'); }
+    for (let i = 0; i < 2 + k * 2; i++) line(ri(0, 5), ri(1, 10), ri(2, 3), rand() < 0.5, '#');
+    for (let i = 0; i < 1 + k; i++) blob(ri(0, 5), ri(1, 10), 2, 1, '-', 0.8);
+    if (rand() < 0.6) put(ri(1, 5), ri(4, 9), '*');
+  };
+
   // ---------- reachability: steel, water and boats block, everything else can be crossed or shot ----------
   const blocked = ch => ch === '@' || ch === '~' || ch === 'B' || ch === 'w' || ch === '{' || ch === '}' || ch === '/' || ch === '\\';
   function flood(grid, sx, sy) {
@@ -207,7 +223,7 @@
   // ---------- building a stage ----------
   function build(def) {
     const rand = rng(def.seed);
-    const regionIdx = REGION_ORDER.indexOf(def.region);
+    const regionIdx = regionIndex(def.region);
     const k = Math.min(2, regionIdx * 0.5 + (def.level || 0) * 0.15);
     const grid = Array.from({ length: 13 }, () => Array(13).fill('.'));
     const boss = def.mission === 'boss';
@@ -299,7 +315,7 @@
     return { rows: grid.map(r => r.join('')), waypoints, stops, wadi: wadiRow };
   }
 
-  function params(mission, regionIdx, level) {
+  function params(mission, regionIdx, level, region) {
     switch (mission) {
       case 'defend': return { enemies: Math.min(24, 12 + level) };
       case 'collect': return { skins: 6 };
@@ -309,24 +325,24 @@
       case 'vip': return { vipHp: 8 };
       case 'intercept': return { wagons: 4 + (regionIdx >= 3 ? 1 : 0), wagonHp: 4 + Math.floor(regionIdx / 2) };
       case 'survive': return { seconds: 60 + regionIdx * 15 };
-      case 'boss': return { bossHp: Math.min(110, 50 + regionIdx * 15), boss: BOSS_OF[REGION_ORDER[regionIdx]] };
+      case 'boss': return { bossHp: region === FINALE ? 150 : Math.min(110, 50 + regionIdx * 15), boss: BOSS_OF[region] };
     }
     return {};
   }
 
   function stageFrom(def, n, level) {
-    const regionIdx = REGION_ORDER.indexOf(def.region);
+    const regionIdx = regionIndex(def.region);
     const towers = def.mission === 'towers' ? (level < 8 ? 2 : 3) : 0;
     const map = build(Object.assign({}, def, { level, towers }));
     return {
       n, name: def.name, region: def.region, mission: def.mission, time: def.time, brief: def.brief,
       rows: map.rows, waypoints: map.waypoints, stops: map.stops, wadi: map.wadi, level, regionIdx,
       well: MISSIONS[def.mission].well, mix: REGIONS[def.region].mix,
-      params: params(def.mission, regionIdx, level),
+      params: params(def.mission, regionIdx, level, def.region), final: !!def.final,
     };
   }
 
-  const BOSS_OF = { desert: 'king', oasis: 'fort', mountains: 'catapult', coast: 'ship', oldcity: 'chief', wadi: 'driller' };
+  const BOSS_OF = { desert: 'king', oasis: 'fort', mountains: 'catapult', coast: 'ship', oldcity: 'chief', wadi: 'driller', harra: 'sultan' };
   const MISSION_CYCLE = ['defend', 'collect', 'towers', 'escort', 'rescue', 'survive', 'intercept', 'vip', 'boss'];
   const DEFAULT_BRIEF = {
     defend: 'موجة جديدة من العقارب تقترب. احمِ البئر.',
@@ -388,7 +404,7 @@
   }
 
   TB.levels = {
-    REGION_ORDER, REGIONS, MISSIONS, BOSS_OF,
+    REGION_ORDER, REGIONS, MISSIONS, BOSS_OF, FINALE,
     count: CAMPAIGN.length,
     regionOf: n => CAMPAIGN[Math.min(n, CAMPAIGN.length) - 1].region,
     get(n) {
