@@ -1,5 +1,5 @@
 // The journey: six regions, twenty-four stages with different missions and a final battle in the gang's lair,
-// endless stages after that,
+// then a second chapter on the salt flats ending with the armoured train, endless stages after that,
 // a daily challenge everyone shares, and codes for sharing maps made in the editor.
 // Maps are 13x13 tiles of 16px:
 //   .  sand        #  mud wall     @  fort stone   ~  water       %  palm        -  dune       *  quicksand
@@ -7,6 +7,7 @@
 //   T  enemy tower   Q  water skin   L  lantern   B  dhow on the water (two tiles wide)
 //   w  open sea for the pirate ship (water that is never filled in)      C  a cage with a prisoner
 //   =  the dry bed of a wadi, where the flash floods run
+//   :  salt crust, smooth and slippery      r  railway sleepers and rails (ground the armoured train runs on)
 (function () {
   'use strict';
   const TB = window.TB = window.TB || {};
@@ -21,9 +22,13 @@
     wadi: { name: 'وادي السيول', maqam: 'sikah', mix: [4, 4, 3, 3, 4], icon: 'wadi' },
     // the last battle only: a black lava field where the gang's sultan waits (never in arenas or the daily)
     harra: { name: 'حرّة العقارب', maqam: 'hijazkar', mix: [3, 4, 4, 3, 4], icon: 'harra', finale: true },
+    // the second chapter: white salt flats and pink brine lakes on the road to the sea
+    salt: { name: 'سبخة الملح', maqam: 'ajam', mix: [3, 4, 4, 4, 4], icon: 'salt', chapter: 2 },
   };
-  const FINALE = 'harra';
-  const regionIndex = r => (r === FINALE ? REGION_ORDER.length : REGION_ORDER.indexOf(r));
+  const FINALE = 'harra', CHAPTER2 = 'salt';
+  const regionIndex = r => (r === FINALE ? REGION_ORDER.length : r === CHAPTER2 ? REGION_ORDER.length + 1 : REGION_ORDER.indexOf(r));
+  // the endless arenas after the journey visit the salt flats too
+  const ROTATION = REGION_ORDER.concat(CHAPTER2);
 
   const MISSIONS = {
     defend: { name: 'دافع عن البئر', well: true },
@@ -67,7 +72,14 @@
     { region: 'wadi', mission: 'intercept', time: 'dawn', seed: 223, name: 'الغنيمة المسروقة', brief: 'عربات العقارب تهرب بما نهبوه من المدينة. دمّرها قبل أن تخرج من الوادي، وقف في طريقها لتوقفها.' },
     { region: 'wadi', mission: 'survive', time: 'night', seed: 227, name: 'ليلة السيل', brief: 'ليلة ممطرة في أعالي الجبال، والسيول تنحدر إلى الوادي. اصمد حتى الفجر، وراقب المجرى.' },
     { region: 'wadi', mission: 'boss', time: 'dusk', seed: 239, name: 'الحفّار العملاق', brief: 'آخر أسلحة العقارب: حفّار عملاق يغوص تحت الرمل ثم يخرج من تحتك! إذا تشقّقت الأرض حولك فابتعد فوراً، واضربه حين يظهر. بعده لا يبقى إلا سلطان العقارب نفسه!' },
-    { region: 'harra', mission: 'boss', time: 'dusk', seed: 251, final: true, name: 'الملحمة الأخيرة', brief: 'هنا في حرّة العقارب السوداء ينتظر سلطانهم. تعلّم حيل كل زعمائه: يندفع كالملك، ويقصف كالقلعة، ويرمي الصخور كالمنجنيق، ويطلق من جانبيه كالسفينة، ويستدعي رجاله كالزعيم، ثم يغوص كالحفّار. انتصر عليه لتكتمل الرحلة!' },
+    { region: 'harra', mission: 'boss', time: 'dusk', seed: 251, final: true, epilogue: 'end', name: 'الملحمة الأخيرة', brief: 'هنا في حرّة العقارب السوداء ينتظر سلطانهم. تعلّم حيل كل زعمائه: يندفع كالملك، ويقصف كالقلعة، ويرمي الصخور كالمنجنيق، ويطلق من جانبيه كالسفينة، ويستدعي رجاله كالزعيم، ثم يغوص كالحفّار. انتصر عليه لتكتمل الرحلة!' },
+    // ---------- the second chapter: the sultan's vizier flees across the salt flats with the treasure ----------
+    { region: 'salt', mission: 'defend', time: 'day', seed: 263, name: 'حافة السبخة', brief: 'هرب وزير السلطان بكنز الواحات نحو البحر عبر سبخة الملح. القشرة البيضاء اللامعة زلقة: إذا تركت الأزرار انزلقت عربتك قليلاً. احمِ البئر من بقايا العصابة.' },
+    { region: 'salt', mission: 'intercept', time: 'dawn', seed: 271, name: 'عربات الكنز', brief: 'عربات الوزير تحمل الكنز على طريق الملح. أوقفها قبل أن تفلت، واحذر الانزلاق عند المنعطفات.' },
+    { region: 'salt', mission: 'rescue', time: 'day', seed: 277, name: 'أسرى الملّاحات', brief: 'سخّر الوزير الأسرى في جمع الملح. حطّم الأقفاص وقُدهم إلى البئر. وفي حرّ الظهيرة قد يخدعك السراب بمركبات لا وجود لها!' },
+    { region: 'salt', mission: 'survive', time: 'night', seed: 283, name: 'ليلة البحيرة الوردية', brief: 'ليلة على شاطئ البحيرة الوردية، والعصابة تهاجم من كل جهة. اصمد حتى الفجر.' },
+    { region: 'salt', mission: 'escort', time: 'day', seed: 293, name: 'قافلة الملح', brief: 'قافلة الملح تعود إلى الواحات بعد أن طردنا العصابة من الملّاحات. رافقها حتى الطرف الآخر.' },
+    { region: 'salt', mission: 'boss', time: 'dusk', seed: 307, final: true, epilogue: 'end2', name: 'القطار المدرّع', brief: 'آخر ما بقي للوزير: قطار مدرّع يعبر السبخة على سكّته ويقصف كل ما حوله. لا تقف على السكة حين تسمع صفّارته! دمّر عرباته المسلّحة ثم القاطرة.' },
   ];
 
   function rng(seed) {
@@ -185,6 +197,17 @@
     if (rand() < 0.6) put(ri(1, 5), ri(4, 9), '*');
   };
 
+  // White salt crust in wide polygons, pink brine pools, walls of cut salt blocks and basalt boulders
+  PAINT.salt = function (grid, rand, k) {
+    const { blob, line, put, ri } = painter(grid, rand, true);
+    for (let i = 0; i < 4 + k; i++) blob(ri(0, 4), ri(1, 10), ri(2, 3), ri(2, 3), ':', 0.9);
+    for (let i = 0; i < 1 + k; i++) { const x = ri(1, 4), y = ri(3, 9); blob(x, y, 2, 1, '~'); if (rand() < 0.5) put(x, y + 1, '~'); }
+    for (let i = 0; i < 2 + k * 2; i++) line(ri(0, 5), ri(1, 10), ri(2, 3), rand() < 0.5, '#');
+    for (let i = 0; i < 1 + k; i++) put(ri(1, 5), ri(2, 9), '@');
+    for (let i = 0; i < 1 + k; i++) blob(ri(0, 5), ri(1, 10), 2, 1, '-', 0.8);
+    if (rand() < 0.4) put(ri(1, 5), ri(4, 9), '*');
+  };
+
   // ---------- reachability: steel, water and boats block, everything else can be crossed or shot ----------
   const blocked = ch => ch === '@' || ch === '~' || ch === 'B' || ch === 'w' || ch === '{' || ch === '}' || ch === '/' || ch === '\\';
   function flood(grid, sx, sy) {
@@ -233,6 +256,8 @@
     const wadiRow = painted.wadi == null ? null : painted.wadi;
     // The boss is 32px wide: thin the arena out so it has room to move
     if (boss) for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (grid[y][x] !== '.' && grid[y][x] !== 'B' && grid[y][x] !== '=' && rand() < 0.2) grid[y][x] = '.';
+    // The armoured train's line crosses the salt flats two tiles below the gates
+    const rails = boss && def.region === CHAPTER2 ? 2 : null;
     // The pirate ship sails the two water tiles down the left edge; the top row stays a way past it
     if (boss && def.region === 'coast') {
       for (let y = 1; y <= 12; y++) { grid[y][0] = 'w'; grid[y][1] = 'w'; }
@@ -266,6 +291,7 @@
     }
     const opts = { well: MISSIONS[def.mission].well, boss, road };
     for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (reserved(x, y, opts)) grid[y][x] = '.';
+    if (rails != null) for (const y of [rails, rails + 1]) for (let x = 0; x < 13; x++) grid[y][x] = 'r';
 
     const free = (x, y) => grid[y][x] === '.' && !reserved(x, y, opts);
     const targets = [[0, 0], [6, 0], [12, 0]];
@@ -314,7 +340,7 @@
       }
     }
     connect(grid, targets, rand);
-    return { rows: grid.map(r => r.join('')), waypoints, stops, wadi: wadiRow };
+    return { rows: grid.map(r => r.join('')), waypoints, stops, wadi: wadiRow, rails };
   }
 
   function params(mission, regionIdx, level, region) {
@@ -327,7 +353,7 @@
       case 'vip': return { vipHp: 8 };
       case 'intercept': return { wagons: 4 + (regionIdx >= 3 ? 1 : 0), wagonHp: 4 + Math.floor(regionIdx / 2) };
       case 'survive': return { seconds: 60 + regionIdx * 15 };
-      case 'boss': return { bossHp: region === FINALE ? 150 : Math.min(110, 50 + regionIdx * 15), boss: BOSS_OF[region] };
+      case 'boss': return { bossHp: region === FINALE ? 150 : region === CHAPTER2 ? 100 : Math.min(110, 50 + regionIdx * 15), boss: BOSS_OF[region] };
     }
     return {};
   }
@@ -338,13 +364,13 @@
     const map = build(Object.assign({}, def, { level, towers }));
     return {
       n, name: def.name, region: def.region, mission: def.mission, time: def.time, brief: def.brief,
-      rows: map.rows, waypoints: map.waypoints, stops: map.stops, wadi: map.wadi, level, regionIdx,
+      rows: map.rows, waypoints: map.waypoints, stops: map.stops, wadi: map.wadi, rails: map.rails, level, regionIdx,
       well: MISSIONS[def.mission].well, mix: REGIONS[def.region].mix,
-      params: params(def.mission, regionIdx, level, def.region), final: !!def.final,
+      params: params(def.mission, regionIdx, level, def.region), final: !!def.final, epilogue: def.epilogue || null,
     };
   }
 
-  const BOSS_OF = { desert: 'king', oasis: 'fort', mountains: 'catapult', coast: 'ship', oldcity: 'chief', wadi: 'driller', harra: 'sultan' };
+  const BOSS_OF = { desert: 'king', oasis: 'fort', mountains: 'catapult', coast: 'ship', oldcity: 'chief', wadi: 'driller', harra: 'sultan', salt: 'train' };
   const MISSION_CYCLE = ['defend', 'collect', 'towers', 'escort', 'rescue', 'survive', 'intercept', 'vip', 'boss'];
   const DEFAULT_BRIEF = {
     defend: 'موجة جديدة من العقارب تقترب. احمِ البئر.',
@@ -406,17 +432,19 @@
   }
 
   TB.levels = {
-    REGION_ORDER, REGIONS, MISSIONS, BOSS_OF, FINALE,
+    REGION_ORDER, REGIONS, MISSIONS, BOSS_OF, FINALE, CHAPTER2, ROTATION,
     count: CAMPAIGN.length,
+    // the stages of the second chapter, on the journey map after the final battle
+    chapter2: CAMPAIGN.map((d, i) => (d.region === CHAPTER2 ? i + 1 : 0)).filter(Boolean),
     regionOf: n => CAMPAIGN[Math.min(n, CAMPAIGN.length) - 1].region,
     get(n) {
       if (n <= CAMPAIGN.length) return stageFrom(CAMPAIGN[n - 1], n, n - 1);
-      const i = n - CAMPAIGN.length - 1, region = REGION_ORDER[i % REGION_ORDER.length], mission = MISSION_CYCLE[i % MISSION_CYCLE.length];
+      const i = n - CAMPAIGN.length - 1, region = ROTATION[i % ROTATION.length], mission = MISSION_CYCLE[i % MISSION_CYCLE.length];
       return generated(n, n * 7919 + 13, region, mission, Math.min(30, n - 1), REGIONS[region].name + ' · ' + (n - CAMPAIGN.length));
     },
     daily(key) {
       const k = key || dayKey(), seed = seedOf('waha' + k);
-      const region = REGION_ORDER[seed % REGION_ORDER.length], mission = MISSION_CYCLE[(seed >>> 3) % MISSION_CYCLE.length];
+      const region = ROTATION[seed % ROTATION.length], mission = MISSION_CYCLE[(seed >>> 3) % MISSION_CYCLE.length];
       const st = generated(0, seed % 100000 + 1, region, mission, 10, 'تحدي اليوم');
       st.daily = k;
       return st;
@@ -465,7 +493,7 @@
     },
     // The survival arena: a well in an open field, raiders from every side, wave after wave
     survival(seed) {
-      const sd = seed || 1, region = REGION_ORDER[sd % REGION_ORDER.length];
+      const sd = seed || 1, region = ROTATION[sd % ROTATION.length];
       const st = generated(0, sd % 100000 + 7, region, 'defend', 8, 'ساحة الصمود');
       st.mission = 'arena';
       st.arena = true;

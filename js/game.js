@@ -7,7 +7,7 @@
   const S = TB.sprites;
 
   const FIELD = 208, NC = 52;
-  const EMPTY = 0, MUD = 1, STONE = 2, WATER = 3, PALM = 4, DUNE = 5, QUICK = 6;
+  const EMPTY = 0, MUD = 1, STONE = 2, WATER = 3, PALM = 4, DUNE = 5, QUICK = 6, SALT = 7;
   const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
   const WELL = { x: 96, y: 192 };
   const P_SPAWN = [{ x: 64, y: 192 }, { x: 128, y: 192 }, { x: 32, y: 192 }, { x: 160, y: 192 }];
@@ -42,7 +42,11 @@
     driller: { id: 'driller', tag: 'يغوص في الرمل ويخرج من تحتك', name: 'الحفّار العملاق', short: 'الحفّار', arrives: 'وصل', design: 'driller', pal: 'enemy', speed: 0.42, bullet: 2.6, score: 5500, coins: 280, fire: 1 },
     // the final battle: the gang's sultan, who learns another boss's trick each time he is hurt
     sultan: { id: 'sultan', tag: 'سيّد العصابة وصاحب كل الحيل', name: 'سلطان العقارب', short: 'السلطان', arrives: 'وصل', design: 'sultan', pal: 'enemy', speed: 0.44, bullet: 2.8, score: 9000, coins: 500, fire: 1 },
+    // the second chapter: the vizier's armoured train runs back and forth on its line across the salt flats
+    train: { id: 'train', tag: 'قلعة تجري على سكّة حديد', name: 'القطار المدرّع', short: 'القطار', arrives: 'وصل', design: 'train', pal: 'enemy', speed: 0.5, bullet: 2.8, score: 7000, coins: 350, fire: 1 },
   };
+  // the armoured train's cars, behind the locomotive
+  const TRAIN_CARS = ['gun', 'mortar', 'troop', 'gun'], CAR_NAME = { gun: 'عربة المدفع', mortar: 'عربة الهاون', troop: 'عربة الجنود' };
   // What the sultan learns at each quarter of his health, and how the announcer calls it
   const SULTAN_PHASES = [null,
     ['يندفع كالملك ويقصف كالقلعة', 'السلطان'],
@@ -190,6 +194,7 @@
       this.wagons = []; this.flood = null; this.floodBand = null; this.floodNext = -1;
       this.clouds = []; this.traps = []; this.missiles = [];
       this.rain = 0; this.bolts = []; this.flashT = 0; this.quake = 0; this.carpet = null; this.evNext = -1;
+      this.mirages = []; this.train = null;
       this.vq.length = 0; this.vqNet.length = 0;
       this.decalctx.clearRect(0, 0, FIELD, FIELD);
     }
@@ -268,11 +273,14 @@
       // Now and then something happens: a thunderstorm after dark, an earthquake, a merchant's flying carpet
       this.evDone = {};
       this.evNext = !st.duel && this.mission !== 'tutorial' && (st.level || 0) >= 3 ? Math.round(60 * (28 + Math.random() * 30)) : -1;
+      if (this.evNext > 0 && this.region === 'salt' && st.time === 'day') this.evNext = Math.round(60 * (12 + Math.random() * 10));
       if (this.mission === 'boss') {
         this.bossHp = Math.round((p.bossHp || 24) * this.diff.bossMul * coop);
         this.bossType = BOSSES[p.boss] ? p.boss : 'fort';
         // The ship needs open water down the left edge; any other map gets the fort instead
         if (this.bossType === 'ship' && !this.shipLane()) this.bossType = 'fort';
+        // The train needs its railway; a map without one gets the fort instead
+        if (this.bossType === 'train' && st.rails == null) this.bossType = 'fort';
         this.rocks = 0;
       }
       this.spawnTimer = 40;
@@ -318,7 +326,7 @@
       this.state = 'play';
       for (const pl of this.players) this.spawnPlayer(pl);
       if (this.mission === 'boss') {
-        const at = this.bossType === 'ship' ? { x: 0, y: 64 } : { x: 88, y: 0 };
+        const at = this.bossType === 'ship' ? { x: 0, y: 64 } : this.bossType === 'train' ? { x: FIELD + 8, y: this.stage.rails * 16 } : { x: 88, y: 0 };
         this.spawns.push({ team: 'e', kind: -1, x: at.x, y: at.y, t: 90, big: true, btype: this.bossType });
       }
       this.sound('start');
@@ -342,7 +350,7 @@
     parse(rows, waypoints, well) {
       this.map.fill(EMPTY);
       this.road.fill(0);
-      const TYPES = { '#': MUD, '@': STONE, '~': WATER, '%': PALM, '-': DUNE, '*': QUICK, B: WATER, w: WATER };
+      const TYPES = { '#': MUD, '@': STONE, '~': WATER, '%': PALM, '-': DUNE, '*': QUICK, ':': SALT, B: WATER, w: WATER };
       const HALF = {
         '[': [MUD, 0, 0, 2, 4], ']': [MUD, 2, 0, 2, 4], '^': [MUD, 0, 0, 4, 2], '_': [MUD, 0, 2, 4, 2],
         '{': [STONE, 0, 0, 2, 4], '}': [STONE, 2, 0, 2, 4], '/': [STONE, 0, 0, 4, 2], '\\': [STONE, 0, 2, 4, 2],
@@ -356,8 +364,8 @@
           else if (ch === 'L') this.lanterns.push({ x: px + 3, y: py + 2 });
           else if (ch === 'B') this.dhows.push({ x: px, y: py });
           else if (ch === 'C') this.cages.push({ x: px, y: py, hp: 3, max: 3, open: false, flash: 0 });
-          if (ch === '=') {
-            for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) this.road[(ty * k + y) * NC + tx * k + x] = 2;
+          if (ch === '=' || ch === 'r') {
+            for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) this.road[(ty * k + y) * NC + tx * k + x] = ch === 'r' ? 3 : 2;
             continue;
           }
           let type = TYPES[ch], x0 = 0, y0 = 0, w = k, h = k;
@@ -393,7 +401,7 @@
     // ---------- terrain drawing ----------
     paintCell(cx, cy) {
       const i0 = cy * NC + cx, type = this.map[i0], road = this.road[i0], d = this.bgImg.data;
-      const drawn = type === MUD || type === STONE || type === WATER || type === DUNE || type === QUICK ? type : EMPTY;
+      const drawn = type === MUD || type === STONE || type === WATER || type === DUNE || type === QUICK || type === SALT ? type : EMPTY;
       const low = drawn !== MUD && drawn !== STONE;
       for (let y = cy * 4; y < cy * 4 + 4; y++) {
         for (let x = cx * 4; x < cx * 4 + 4; x++) {
@@ -516,6 +524,7 @@
         // A tank a camel walked past can always drive away from it
         if (!hit(t.x, t.y, s, s, c.x, c.y, 16, 16)) return true;
       }
+      if (this.train) for (const c of this.train.cars) if (hit(x, y, s, s, c.x + 1, c.y + 1, 30, 30) && !hit(t.x, t.y, s, s, c.x + 1, c.y + 1, 30, 30)) return true;
       for (const o of this.tanks) {
         if (o === t || o.dead || o.dig >= 2) continue;
         // Vehicles that already overlap (fresh spawns) may drive apart
@@ -639,13 +648,16 @@
     lobTarget(t) {
       const cx = t.x + 8, cy = t.y + 8, d = t.dir;
       let best = null, bd = 1e9;
-      const consider = (x, y, o) => {
+      // a big target (a boss, a train car) is easier to find: a wider cone, a little further, and a little preferred
+      const consider = (x, y, o, big) => {
+        if (x < 0 || y < 0 || x > FIELD || y > FIELD) return;
         const fwd = (x - cx) * DX[d] + (y - cy) * DY[d], side = Math.abs((x - cx) * DY[d] - (y - cy) * DX[d]);
-        if (fwd < 14 || fwd > 110 || side > 18 + fwd * 0.3) return;
-        const score = fwd + side * 1.5;
+        if (fwd < 14 || fwd > 110 + (big ? 24 : 0) || side > 18 + fwd * 0.3 + (big ? 14 : 0)) return;
+        const score = fwd + side * (big ? 1 : 1.5) - (big ? 10 : 0);
         if (score < bd) { bd = score; best = { x, y, o }; }
       };
-      for (const o of this.tanks) if (!o.dead && !(o.dig >= 2) && this.isFoe(t, o)) consider(o.x + o.size / 2, o.y + o.size / 2, o);
+      for (const o of this.tanks) if (!o.dead && !(o.dig >= 2) && this.isFoe(t, o)) consider(o.x + o.size / 2, o.y + o.size / 2, o, o.size > 16);
+      if (this.train) for (const c of this.train.cars) if (!c.dead) consider(c.x + 16, c.y + 16, null, true);
       for (const tw of this.towers) if (!tw.dead) consider(tw.x + 8, tw.y + 8);
       for (const c of this.cages) if (!c.open) consider(c.x + 8, c.y + 8);
       for (const w of this.wagons) if (!w.dead && !w.escaped && w.delay <= 0 && w.x >= 0) consider(w.x + 8, w.y + 8);
@@ -692,6 +704,8 @@
       }
       for (const w of this.wagons) if (!w.dead && !w.escaped && w.delay <= 0 && Math.hypot(w.x + 8 - s.tx, w.y + 8 - s.ty) < r + 6) this.damageWagon(w, s.dmg, by);
       for (const tw of this.towers) if (!tw.dead && Math.hypot(tw.x + 8 - s.tx, tw.y + 8 - s.ty) < r + 6) this.damageTower(tw, s.dmg);
+      if (this.train) for (const c of this.train.cars) if (!c.dead && Math.hypot(c.x + 16 - s.tx, c.y + 16 - s.ty) < r + 14) this.damageCar(c, s.dmg, by);
+      for (const m of this.mirages) if (!m.gone && Math.hypot(m.x + 8 - s.tx, m.y + 8 - s.ty) < r + 6) this.vanishMirage(m);
       for (const c of this.cages) if (!c.open && Math.hypot(c.x + 8 - s.tx, c.y + 8 - s.ty) < r + 4) this.damageCage(c, s.dmg);
       for (const ba of this.barrels) if (!ba.dead && Math.hypot(ba.x + 4 - s.tx, ba.y + 4 - s.ty) < r + 4) this.igniteBarrel(ba, by, 6);
       for (const m of this.mines) if (!m.done && Math.hypot(m.x + 4 - s.tx, m.y + 4 - s.ty) < r) { this.explodeMine(m); this.addScore(25, m.x + 4, m.y + 4); }
@@ -728,11 +742,19 @@
       let dir = inp.dir;
       // Stick pushed between two directions: while the main way is blocked, slide along the other one
       if (dir >= 0 && inp.alt >= 0 && (inp.alt & 1) !== (dir & 1) && !this.canGo(p, dir) && this.canGo(p, inp.alt)) dir = inp.alt;
+      // On the salt crust a car keeps sliding for a moment after the stick is let go
+      const icy = this.cellAt(p.x + 8, p.y + 8) === SALT && this.perkOf(pl.pid, 'engine') !== 'tracks';
       if (dir >= 0) {
-        if (dir !== p.dir) this.turn(p, dir);
-        p.moving = this.moveTank(p, speed);
+        if (dir !== p.dir) { this.turn(p, dir); if (icy && p.slide > 12) this.vfx('d', Math.round(p.x + 8), Math.round(p.y + 8)); }
+        p.moving = this.moveTank(p, speed * (icy ? 1.08 : 1));
         if (veh.ram && p.blocked) this.ram(p);
-      } else p.moving = false;
+        p.slide = icy && p.moving ? 26 : 0;
+      } else if (icy && p.slide > 0) {
+        p.slide--;
+        p.moving = this.moveTank(p, speed * (0.25 + p.slide / 34));
+        if (!p.moving) p.slide = 0;
+        else if (p.slide === 24) { this.sound('slide'); if (!this.stats.slid) { this.stats.slid = 1; this.vfx('T', Math.round(p.x + 8), Math.round(p.y - 2), 'زلق!', '#DDF2FF'); } }
+      } else { p.moving = false; p.slide = 0; }
       if (p.moving) p.anim++;
       if (this.mission === 'rescue') this.markTrail(pl, p);
       if (inp.fire) this.fire(p);
@@ -951,6 +973,7 @@
           if (s.kind < 0) {
             e.btype = s.btype || 'fort'; e.phase = 1;
             this.boss = e;
+            if (e.btype === 'train') this.setupTrain(e);
             const spec = BOSSES[e.btype];
             this.toast(spec.name + ' ' + spec.arrives + '!');
             this.vfx('O', e.btype);
@@ -1078,6 +1101,7 @@
     // Returns true when the boss's own move took this tick (a charge, sailing, a wind-up)
     bossAct(e, spec, confused) {
       if (e.btype === 'ship') { this.sail(e, spec, confused); return true; }
+      if (e.btype === 'train') { this.rail(e, spec, confused); return true; }
       if (e.btype === 'driller') return this.drill(e, spec, confused);
       if (e.btype === 'sultan' && this.sultanAct(e, spec, confused)) return true;
       if (e.btype !== 'king' && e.btype !== 'sultan' && !(e.btype === 'chief' && e.phase >= 3)) return false;
@@ -1621,6 +1645,18 @@
         return;
       }
       if (b.team === 'p') {
+        for (const m of this.mirages) {
+          if (m.gone || !hit(bx, by, 4, 4, m.x + 2, m.y + 2, 12, 12)) continue;
+          this.killBullet(b, false);
+          this.vanishMirage(m);
+          return;
+        }
+        if (this.train) for (const c of this.train.cars) {
+          if (!hit(bx, by, 4, 4, c.x + 2, c.y + 2, 28, 28)) continue;
+          this.killBullet(b, true);
+          this.damageCar(c, b.dmg, b.owner && b.owner.pid != null ? b.owner.pid : null);
+          return;
+        }
         for (const w of this.wagons) {
           if (w.dead || w.escaped || w.delay > 0 || w.x < -12 || !hit(bx, by, 4, 4, w.x + 1, w.y + 1, 14, 14)) continue;
           this.killBullet(b, true);
@@ -1863,6 +1899,7 @@
         }
         this.vfx('T', Math.round(e.x + 8), Math.round(e.y - 2), 'انقسم!', ELITES.split.color);
       }
+      if (e.btype === 'train' && this.train) { this.train.over = true; for (const c of this.train.cars) if (!c.dead) { c.dead = true; this.addEffect({ x: c.x + 16, y: c.y + 16, kind: 'big', t: 0, light: true, scale: 1.6 }); } }
       if (e.kind < 0) { this.boss = null; this.stats.bossType = e.btype; this.vfx('K', Math.round(e.x + 16), Math.round(e.y + 16)); this.sound('slowmo'); }
       else if (!silent) this.lastKill = { x: Math.round(e.x + 8), y: Math.round(e.y + 8), t: this.t };
     }
@@ -2516,7 +2553,7 @@
     missileTarget(x, y) {
       let best = null, bd = 1e9;
       for (const e of this.tanks) {
-        if (e.team !== 'e' || e.dead || e.dig >= 2) continue;
+        if (e.team !== 'e' || e.dead || e.dig >= 2 || !this.onField(e)) continue;
         const d = Math.hypot(e.x + e.size / 2 - x, e.y + e.size / 2 - y);
         if (d < bd) { bd = d; best = e; }
       }
@@ -2569,7 +2606,7 @@
 
     // ---------- the falcon ----------
     launchFalcon(from) {
-      const enemies = this.tanks.filter(t => t.team === 'e' && !t.dead && !(t.dig >= 2));
+      const enemies = this.tanks.filter(t => t.team === 'e' && !t.dead && !(t.dig >= 2) && this.onField(t));
       if (!enemies.length || !from) return false;
       enemies.sort((a, b) => dist(a, from) - dist(b, from));
       this.birds.push({ id: this.nextId++, x: from.x + 8, y: from.y + 8, targets: enemies.slice(0, 3), i: 0, t: 0, angle: -Math.PI / 2, leaving: false, pid: from.pid });
@@ -2682,6 +2719,7 @@
       if (this.rain > 0 || this.bolts.length) this.updateRain();
       if (this.quake > 0) this.updateQuake();
       if (this.carpet && this.state === 'play') this.updateCarpet();
+      if (this.mirages.length) this.updateMirages();
       if (this.flashT > 0) this.flashT--;
       if (this.barrels.length) this.updateBarrels();
       if (this.state === 'play' && (this.drop || this.dropNext > 0)) this.updateDrop();
@@ -2717,11 +2755,16 @@
       if ((this.time === 'night' || this.time === 'dusk') && !this.evDone.thunder) can.push('thunder');
       if (!this.evDone.quake) can.push('quake');
       if (!this.evDone.carpet && this.time !== 'night') can.push('carpet');
+      // on the salt flats by day, the heat makes mirages: first of all, and once more later
+      if (this.region === 'salt' && this.time === 'day' && (this.evDone.mirage || 0) < 2) {
+        if (!this.evDone.mirage) { can.length = 0; can.push('mirage'); } else can.push('mirage');
+      }
       this.evNext = can.length > 1 ? Math.round(60 * (40 + Math.random() * 35)) : -1;
       if (!can.length) return;
       const k = can[Math.floor(Math.random() * can.length)];
-      this.evDone[k] = true;
-      if (k === 'thunder') this.startThunder(); else if (k === 'quake') this.startQuake(); else this.startCarpet();
+      this.evDone[k] = k === 'mirage' ? (this.evDone.mirage || 0) + 1 : true;
+      if (this.region === 'salt' && this.time === 'day' && this.evDone.mirage < 2) this.evNext = Math.round(60 * (35 + Math.random() * 20));
+      if (k === 'thunder') this.startThunder(); else if (k === 'quake') this.startQuake(); else if (k === 'mirage') this.startMirage(); else this.startCarpet();
     }
 
     // A thunderstorm: rain, and lightning that lights the whole field and strikes the ground (and whatever stands there)
@@ -2860,6 +2903,181 @@
         if (b.t < 20 || (b.t >> 2) & 1) continue;
         g.strokeStyle = '#9FE8FF'; g.lineWidth = 1;
         g.beginPath(); g.arc(Math.round(b.x) + 0.5, Math.round(b.y) + 0.5, 3 + (55 - b.t) / 8, 0, Math.PI * 2); g.stroke();
+      }
+    }
+
+    // ---------- the mirage: shimmering raiders that are not there, which swallow a shell and vanish ----------
+    startMirage() {
+      const n = 3 + Math.min(2, this.nPlayers - 1);
+      for (let i = 0, tries = 0; i < n && tries < 60; tries++) {
+        const x = 8 + Math.floor(Math.random() * 176), y = 56 + Math.floor(Math.random() * 110);
+        if (this.cellsIn(x, y, 16, 16, solid) || this.tanks.some(t => !t.dead && hit(x, y, 16, 16, t.x - 8, t.y - 8, t.size + 16, t.size + 16))) continue;
+        this.mirages.push({ x, y, dir: Math.floor(Math.random() * 4), t: 0, life: 60 * (13 + Math.random() * 5), kind: Math.floor(Math.random() * 5), anim: 0, gone: false });
+        i++;
+      }
+      this.stats.mirages = (this.stats.mirages || 0) + 1;
+      this.toast('سراب! بعض هذه المركبات لا وجود لها');
+      this.sound('mirage');
+    }
+    updateMirages() {
+      for (const m of this.mirages) {
+        m.t++; m.anim++;
+        const nx = m.x + DX[m.dir] * 0.4, ny = m.y + DY[m.dir] * 0.4;
+        if (m.t % 100 === 0 || nx < 0 || ny < 0 || nx > FIELD - 16 || ny > FIELD - 16 || this.cellsIn(nx, ny, 16, 16, solid)) m.dir = Math.floor(Math.random() * 4);
+        else { m.x = nx; m.y = ny; }
+      }
+      this.mirages = this.mirages.filter(m => !m.gone && m.t < m.life);
+    }
+    vanishMirage(m) {
+      m.gone = true;
+      this.stats.fooled = (this.stats.fooled || 0) + 1;
+      this.vfx('T', Math.round(m.x + 8), Math.round(m.y), 'سراب!', '#FFE0EA');
+      this.vfx('d', Math.round(m.x + 8), Math.round(m.y + 8));
+      this.sound('mirage');
+    }
+    drawMirage(g, m) {
+      const k = Math.min(1, m.t / 50, (m.life - m.t) / 50), wob = Math.sin(m.t / 6) * 1.2;
+      g.globalAlpha = Math.max(0, k) * (0.7 + 0.14 * Math.sin(m.t / 4));
+      const spr = S.vehicle(ENEMY[m.kind].design, 'enemy', (m.anim >> 2) & 1, m.dir);
+      // the picture wavers in thin bands, like heat over the salt
+      for (let y = 0; y < 16; y += 4) g.drawImage(spr, 0, y, 16, 4, Math.round(m.x + wob * Math.sin(m.t / 5 + y)), Math.round(m.y) + y, 16, 4);
+      g.globalAlpha = 1;
+    }
+
+    // ---------- the armoured train ----------
+    setupTrain(e) {
+      const coop = 1 + 0.3 * (this.nPlayers - 1), hp = Math.max(4, Math.round(9 * this.diff.bossMul * coop));
+      e.dir = 3;
+      this.train = { dir: 3, wait: 170, pass: 0, over: false, cars: TRAIN_CARS.map((kind, i) => ({ kind, i, x: e.x + 34 * (i + 1), y: e.y, hp, max: hp, flash: 0, cd: 80 + i * 30, dead: false, aim: 2, team: 'e', bullets: 0, kindN: -1, size: 32 })) };
+    }
+    rail(e, spec, confused) {
+      const tr = this.train;
+      if (!tr) return;
+      e.dir = tr.dir;
+      const place = () => tr.cars.forEach((c, i) => { c.x = e.x - DX[tr.dir] * 34 * (i + 1); c.y = e.y; });
+      if (tr.wait > 0) {
+        e.moving = false;
+        if (--tr.wait === 90) {
+          this.sound('trainhorn');
+          this.toast(tr.pass === 0 ? 'القطار قادم! ابتعد عن السكّة' : 'القطار يعود!');
+        }
+        place();
+        return;
+      }
+      if (e.phase === 1 && e.hp <= e.max / 2) {
+        e.phase = 2;
+        this.vfx('C', 'القطار يسرّع!', 'ونيرانه أكثف', '255,122,74');
+        this.sound('bossin');
+      }
+      const speed = spec.speed * this.diff.eSpeed * (confused ? 0.6 : 1) * (e.phase >= 2 ? 1.3 : 1);
+      const nx = e.x + DX[tr.dir] * speed;
+      const blocker = this.tanks.find(o => o !== e && !o.dead && o.dig !== 2 && hit(nx, e.y, 32, 32, o.x, o.y, o.size, o.size));
+      if (!blocker) { e.x = nx; e.moving = true; e.anim++; if (e.anim % 26 === 0 && this.onRails(e.x)) this.sound('chug'); }
+      else if (blocker.team === 'e' && blocker.kind >= 0 && (e.honk = (e.honk || 0) + 1) > 40) {
+        // the vizier's own raiders get out of the way, or get run over
+        e.honk = 0;
+        this.killEnemy(blocker, true);
+        this.vfx('T', Math.round(blocker.x + 8), Math.round(blocker.y - 2), 'دهسه القطار!', '#FFB36B');
+      } else {
+        e.moving = false;
+        // someone stands on the line: the whistle, then a shell straight at them
+        if (blocker.team === 'p' && (e.honk = (e.honk || 0) + 1) % 70 === 1) this.sound('trainhorn');
+        if (e.cooldown <= 0 && e.bullets === 0 && this.onRails(e.x)) this.fire(e);
+      }
+      place();
+      // the whole train has left the field: it waits, then runs back the other way
+      const tail = tr.cars.length ? tr.cars[tr.cars.length - 1].x : e.x;
+      if ((tr.dir === 3 && tail < -40) || (tr.dir === 1 && tail > FIELD + 8)) {
+        tr.dir = tr.dir === 3 ? 1 : 3;
+        e.x = tr.dir === 3 ? FIELD + 8 : -40;
+        e.dir = tr.dir;
+        tr.wait = e.phase >= 2 ? 120 : 170;
+        tr.pass++;
+        place();
+        return;
+      }
+      if (!confused) for (const c of tr.cars) this.carAct(c, e);
+      if (!confused && this.onRails(e.x) && e.cooldown <= 0 && e.bullets === 0 && Math.random() < 0.012) this.fire(e);
+    }
+    onRails(x) { return x > -26 && x < FIELD - 6; }
+    // the armoured train waits off the edge of the field between its runs
+    onField(t) { const c = t.x + t.size / 2; return c >= 0 && c <= FIELD; }
+    carAct(c, e) {
+      if (c.flash > 0) c.flash--;
+      if (c.dead || !this.onRails(c.x)) return;
+      if (c.cd > 0) { c.cd--; return; }
+      const fast = e.phase >= 2 ? 0.7 : 1;
+      if (c.kind === 'gun') {
+        // a guardian roughly in line below (or above) the car: fire straight at them
+        let tgt = null;
+        for (const pl of this.players) { const p = pl.tank; if (p && !this.hidden(p) && Math.abs(p.x + 8 - (c.x + 16)) < 13) tgt = p; }
+        if (!tgt && this.well && !this.well.dead && Math.abs(this.well.x + 8 - (c.x + 16)) < 10 && Math.random() < 0.3) tgt = this.well;
+        if (!tgt && Math.random() > 0.004) return;
+        const d = tgt && tgt.y < c.y ? 0 : 2;
+        c.aim = d;
+        const speed = BOSSES.train.bullet * this.diff.eBullet;
+        this.bullets.push({ id: this.nextId++, x: c.x + 16, y: d === 2 ? c.y + 34 : c.y - 2, dir: d, speed, dmg: 1, power: false, owner: c, team: 'e', dead: false, age: 0 });
+        c.bullets++;
+        this.vfx('M', Math.round(c.x + 16), Math.round(d === 2 ? c.y + 32 : c.y), d, 0);
+        this.sound('eshoot');
+        c.cd = Math.round((tgt ? 70 : 110) * fast + Math.random() * 40);
+      } else if (c.kind === 'mortar') {
+        if (Math.random() < 0.02 && this.launchShell({ x: c.x, y: c.y, size: 32, kind: -1 })) c.cd = Math.round(210 * fast + Math.random() * 80);
+      } else if (c.kind === 'troop' && c.x > 24 && c.x < FIELD - 56 && Math.random() < 0.02) {
+        // the troop car drops a raider down beside the line
+        const x = Math.round(c.x + 8), y = c.y + 34;
+        if (!this.cellsIn(x, y, 16, 16, solid) && !this.tanks.some(t => !t.dead && hit(x, y, 16, 16, t.x, t.y, t.size, t.size)) && this.tanks.filter(t => t.team === 'e').length < 7) {
+          this.spawns.push({ team: 'e', x, y, t: 40, kind: Math.random() < 0.5 ? 0 : 1 });
+          c.cd = Math.round(420 * fast);
+        }
+      }
+    }
+    damageCar(c, dmg, by) {
+      if (c.dead || this.train.over) return;
+      c.hp -= dmg; c.flash = 10;
+      if (c.hp > 0) { this.sound('armor'); return; }
+      c.dead = true;
+      this.addEffect({ x: c.x + 16, y: c.y + 16, kind: 'big', t: 0, light: true, scale: 1.6 });
+      this.vfx('S', 3);
+      this.addScore(600, c.x + 16, c.y + 16);
+      this.coins += 15;
+      this.stats.cars = (this.stats.cars || 0) + 1;
+      this.toast(CAR_NAME[c.kind] + ' تحطّمت!');
+      this.sound('boom');
+      if (by != null) this.addFury(by, 25);
+      // the blast runs down the couplings and shakes the locomotive too
+      const loco = this.boss;
+      if (loco && loco.btype === 'train' && !loco.dead) this.damageEnemy(loco, Math.max(1, Math.round(loco.max * 0.12)), by);
+    }
+    drawTrain(g) {
+      const tr = this.train, frame = (this.t >> 3) & 1;
+      for (const c of tr.cars) {
+        if (c.x < -34 || c.x > FIELD + 2) continue;
+        const x = Math.round(c.x), y = Math.round(c.y), hitPal = c.flash > 0 && (c.flash >> 1) & 1;
+        g.drawImage(S.vehicle('traincar', hitPal ? 'hit' : 'enemy', c.dead || !this.boss || !this.boss.moving ? 0 : frame, tr.dir), x, y);
+        if (c.dead) {
+          g.fillStyle = 'rgba(24,16,10,0.55)'; g.fillRect(x + 2, y + 2, 28, 28);
+          if ((this.t >> 2) & 1) { g.fillStyle = '#FF8A2A'; g.fillRect(x + 14, y + 13, 3, 3); g.fillStyle = '#FFE07A'; g.fillRect(x + 15, y + 14, 1, 1); }
+          continue;
+        }
+        // the turret's barrel, or the mortar tube, or the troop car's hatch
+        g.fillStyle = '#1C1712';
+        if (c.kind === 'gun') { g.fillRect(x + 15, c.aim === 2 ? y + 18 : y + 5, 3, 9); g.fillStyle = '#5A4A40'; g.fillRect(x + 16, c.aim === 2 ? y + 19 : y + 6, 1, 7); }
+        else if (c.kind === 'mortar') { g.fillRect(x + 13, y + 13, 6, 6); g.fillStyle = '#5A4A40'; g.fillRect(x + 14, y + 14, 4, 4); g.fillStyle = '#000'; g.fillRect(x + 15, y + 15, 2, 2); }
+        else { g.fillStyle = '#F2B134'; g.fillRect(x + 12, y + 15, 8, 2); g.fillRect(x + 15, y + 12, 2, 8); }
+        if (c.hp < c.max) {
+          g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x + 6, y - 4, 20, 2);
+          g.fillStyle = '#FF6A3C'; g.fillRect(x + 6, y - 4, Math.max(1, Math.round(20 * c.hp / c.max)), 2);
+        }
+      }
+      // red chevrons flash on the line where the train is about to come in
+      if (tr.wait > 0 && tr.wait <= 90 && (this.t >> 3) & 1 && !tr.over) {
+        const y = Math.round(this.train.cars.length ? this.train.cars[0].y : 0) + 10, right = tr.dir === 3;
+        g.fillStyle = '#FF4A3C';
+        for (let k = 0; k < 2; k++) {
+          const x0 = right ? FIELD - 12 - k * 8 : 4 + k * 8;
+          for (let j = 0; j < 6; j++) { const w = right ? j : 5 - j; g.fillRect(x0 + (right ? -w : w), y + j, 2, 1); g.fillRect(x0 + (right ? -w : w), y + 11 - j, 2, 1); }
+        }
       }
     }
 
@@ -3045,6 +3263,8 @@
           p.ammo ? p.ammo.smoke : 0, p.ammo ? p.ammo.mine : 0, p.ammo ? p.ammo.missile : 0, p.hold || 0, p.veh]),
         hl: this.hill ? [this.hill.holder, this.hill.contested ? 1 : 0] : null,
         rn: [this.rain, this.flashT, this.quake], lb: this.bolts.map(b => [Math.round(b.x), Math.round(b.y), b.t]),
+        mg: this.mirages.map(m => [q(m.x), q(m.y), m.dir, m.kind, m.t, Math.round(m.life)]),
+        rw: this.train ? [this.train.dir, this.train.wait, this.train.over ? 1 : 0, this.train.cars.map(c => [q(c.x), q(c.y), c.hp, c.max, TRAIN_CARS.indexOf(c.kind), c.flash, c.dead ? 1 : 0, c.aim])] : null,
         mc: this.carpet ? [q(this.carpet.x), q(this.carpet.y), this.carpet.hp, this.carpet.max, this.carpet.dir, this.carpet.flash, this.carpet.t] : null,
         fl: this.flags.map(f => [f.x, f.y, f.carrier, f.home ? 1 : 0]), cp: this.caps, wn: this.winner,
         tk: this.tanks.map(t => [t.id, t.team === 'p' ? 1 : 0, t.kind, t.pid == null ? -1 : t.pid, q(t.x), q(t.y), t.dir, t.hp, t.max,
@@ -3106,6 +3326,8 @@
       if (s.hl) this.hill = { holder: s.hl[0], contested: !!s.hl[1] };
       if (s.rn) { this.rain = s.rn[0]; this.flashT = s.rn[1]; this.quake = s.rn[2]; }
       this.bolts = (s.lb || []).map(a => ({ x: a[0], y: a[1], t: a[2] }));
+      this.mirages = (s.mg || []).map(a => ({ x: a[0], y: a[1], dir: a[2], kind: a[3], t: a[4], life: a[5], anim: a[4], gone: false }));
+      this.train = s.rw ? { dir: s.rw[0], wait: s.rw[1], over: !!s.rw[2], cars: s.rw[3].map(a => ({ x: a[0], y: a[1], hp: a[2], max: a[3], kind: TRAIN_CARS[a[4]] || 'gun', flash: a[5], dead: !!a[6], aim: a[7] })) } : null;
       this.carpet = s.mc ? { x: s.mc[0], y: s.mc[1], hp: s.mc[2], max: s.mc[3], dir: s.mc[4], flash: s.mc[5], t: s.mc[6] } : null;
       const before = id => prev && prev.get(id);
       const moved = (o, x, y, id) => {
@@ -3292,6 +3514,8 @@
         }
       }
       if (this.hill) this.drawHill(g);
+      for (const m of this.mirages) this.drawMirage(g, m);
+      if (this.train) this.drawTrain(g);
       for (const t of this.tanks) this.drawTank(g, t);
       if (this.carpet) this.drawCarpet(g, this.carpet);
       if (this.bolts.length) this.drawBolts(g);

@@ -103,6 +103,7 @@
     nahawand: [0, 2, 3, 5, 7, 8, 11],
     sikah: [0, 1.5, 3.5, 5, 6.5, 8.5, 10.5],
     hijazkar: [0, 1, 4, 5, 7, 8, 11],
+    ajam: [0, 2, 4, 5, 7, 9, 11],
   };
   const TONIC = 146.83; // D3
   const freqOf = (maqam, degree, octave) => {
@@ -184,6 +185,12 @@
     mud: t => noise(t, 0.1, { freq: 1300, to: 300, vol: 0.16 }),
     stone: t => { tone(1400, t, 0.06, { vol: 0.05, type: 'triangle' }); tone(2100, t, 0.05, { vol: 0.03 }); },
     wall: t => noise(t, 0.05, { freq: 900, vol: 0.07 }),
+    // a long two-note steam whistle, then the chuff of the locomotive
+    trainhorn: t => { for (const [f, d] of [[392, 0], [494, 0]]) { tone(f, t + d, 0.9, { vol: 0.05, type: 'sawtooth', to: f * 0.97 }); } tone(330, t + 0.95, 0.5, { vol: 0.04, type: 'sawtooth', to: 320 }); },
+    chug: t => { noise(t, 0.08, { freq: 900, vol: 0.05 }); noise(t + 0.12, 0.06, { freq: 700, vol: 0.035 }); },
+    // the shimmer of the mirage: a soft rising glassy chord
+    mirage: t => { for (const [f, d] of [[880, 0], [1108, 0.06], [1320, 0.12]]) tone(f, t + d, 0.5, { vol: 0.025, type: 'sine', to: f * 1.06 }); },
+    slide: t => noise(t, 0.22, { freq: 5200, to: 2600, vol: 0.05, filter: 'highpass' }),
     armor: t => { tone(260, t, 0.05, { vol: 0.07, to: 190 }); noise(t, 0.04, { freq: 4000, vol: 0.05, filter: 'highpass' }); },
     hurt: t => { tone(180, t, 0.12, { vol: 0.1, to: 90, type: 'sawtooth' }); noise(t, 0.08, { freq: 1800, vol: 0.1 }); },
     boom: t => { noise(t, 0.45, { freq: 1400, to: 120, vol: 0.32 }); tone(120, t, 0.35, { to: 40, vol: 0.14, type: 'sine' }); },

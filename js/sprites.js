@@ -180,6 +180,18 @@
       dune: C('#7A6E64'), duneLight: C('#8E8278'), duneLine: C('#5C5149'),
       quick: C('#6A5244'), quickDark: C('#4A372D'),
     },
+    // the salt flats: pale grey mud, white crust in polygons, walls of cut salt blocks and pink brine lakes
+    salt: {
+      g: ['#D9D2C4', '#D1C9BA', '#E0DACD', '#C8BFAE'].map(C), speck: C('#B3A893'),
+      road: [C('#C9BFAD'), C('#BFB4A1')], rut: C('#A79B86'),
+      mud: C('#ECE6E2'), mudHi: C('#FFFFFF'), mudLo: C('#D2C6C4'), mudJoint: C('#9C8E8E'), mudSpeck: C('#F6CFD8'),
+      stone: C('#6E6A70'), stoneHi: C('#98949A'), stoneLo: C('#4E4A50'), stoneJoint: C('#2E2B30'),
+      water: C('#E07A9C'), waterHi: C('#FFE0EA'), waterMid: C('#F2A6BE'),
+      dune: C('#F3F0EA'), duneLight: C('#FFFFFF'), duneLine: C('#D8D2C8'),
+      quick: C('#B3A48F'), quickDark: C('#8C7E6A'),
+      crust: [C('#F4F7F8'), C('#E8EEF1'), C('#FFFFFF'), C('#C3CED6'), C('#DDE6EC')],
+      rail: [C('#6B4A2E'), C('#8A6440'), C('#5A5E66'), C('#C8CED6')],
+    },
   };
 
   // 16px palm crown seen from above; dates hang near the trunk
@@ -206,6 +218,14 @@
 
   function groundPixel(x, y, R, road) {
     const n = hash(x, y);
+    if (road === 3) {
+      // the railway: wooden sleepers every 6px and two steel rails along it
+      const rl = R.rail || [C('#6B4A2E'), C('#8A6440'), C('#5A5E66'), C('#C8CED6')], ly = y % 32, sx = x % 6;
+      if (ly === 8 || ly === 23) return rl[3];
+      if (ly === 9 || ly === 24) return rl[2];
+      if (sx < 3 && ly >= 4 && ly <= 27) return sx === 0 || ly === 4 ? rl[1] : rl[0];
+      return n < 0.6 ? R.road[0] : R.road[1];
+    }
     if (road === 2) {
       // a wadi's dry bed: rounded pebbles in silt, with faint ripples where the water last ran
       const bed = R.bed || [R.road[0], R.road[1], R.rut, R.speck];
@@ -226,9 +246,28 @@
     return n < 0.55 ? R.g[0] : n < 0.8 ? R.g[1] : n < 0.94 ? R.g[2] : R.g[3];
   }
 
-  // type codes match the engine: 1 mud, 2 stone, 3 water, 4 palm, 5 dune, 6 quicksand
+  // Salt crust: raised white rims around wide polygons, a cool sheen inside and a few glints
+  function crustPixel(x, y, R) {
+    const K = R.crust || [C('#F4F7F8'), C('#E8EEF1'), C('#FFFFFF'), C('#C3CED6'), C('#DDE6EC')];
+    const cx = Math.floor(x / 9), cy = Math.floor(y / 9);
+    let d1 = 99, d2 = 99;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const gx = cx + i, gy = cy + j, px = (gx + 0.15 + hash(gx, gy) * 0.7) * 9, py = (gy + 0.15 + hash(gy + 7, gx + 3) * 0.7) * 9;
+      const d = Math.hypot(px - x, py - y);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+    }
+    const edge = d2 - d1;
+    if (edge < 0.9) return K[2];
+    if (edge < 1.8) return K[3];
+    const n = hash(x * 3 + 1, y * 5 + 2);
+    if (n > 0.985) return K[2];
+    return n < 0.5 ? K[0] : n < 0.85 ? K[1] : K[4];
+  }
+
+  // type codes match the engine: 1 mud, 2 stone, 3 water, 4 palm, 5 dune, 6 quicksand, 7 salt crust
   function terrainPixel(type, x, y, frame, region, road) {
     const R = REGIONS[region] || REGIONS.desert;
+    if (type === 7) return crustPixel(x, y, R);
     if (type === 1) {
       const row = y >> 2, off = row & 1 ? 4 : 0, lx = (x + off) & 7, ly = y & 3;
       if (ly === 3 || lx === 7) return R.mudJoint;
@@ -266,7 +305,7 @@
 
   // ---------- vehicles (16px, or 32px for the boss), all facing up ----------
   function vehicleGrid(design, frame) {
-    const n = ['boss', 'king', 'catapult', 'ship', 'chief', 'driller', 'sultan'].includes(design) ? 32 : 16, g = blank(n, n);
+    const n = ['boss', 'king', 'catapult', 'ship', 'chief', 'driller', 'sultan', 'train', 'traincar'].includes(design) ? 32 : 16, g = blank(n, n);
     const px = (x, y, c) => { if (x >= 0 && y >= 0 && x < n && y < n) g[y][x] = c; };
     const rect = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) px(i, j, c); };
     const tread = (x0, w, y0, y1, outerLeft) => {
@@ -538,6 +577,45 @@
           px(15, sy + 4, 1); px(16, sy + 4, 1);
         }
         for (const [x, y] of [[16, 1], [16, 2], [17, 2], [18, 2], [17, 3], [18, 3], [19, 3]]) px(x, y, 5);
+        break;
+      }
+      // The vizier's armoured locomotive, nose up: a plough at the front, a riveted boiler with its
+      // smokestack, driving wheels down both sides and the cab with a gun turret at the back
+      case 'train': {
+        for (const wy of [5, 12, 19, 25]) for (const wx of [3, 26]) {
+          for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) px(wx + i, wy + j, j === 0 || j === 4 ? '#1C1712' : (j + frame + i) % 2 ? 1 : 3);
+        }
+        for (let y = 0; y <= 4; y++) for (let x = 16 - (y + 3); x <= 15 + (y + 3); x++) px(x, y, y === 0 || (x + y) % 3 === 0 ? 1 : 5);
+        rect(7, 4, 18, 27, 2);
+        for (let y = 4; y <= 30; y++) { px(7, y, 3); px(24, y, 1); }
+        for (let x = 7; x <= 24; x++) { px(x, 4, 3); px(x, 30, 1); }
+        for (let y = 6; y <= 19; y++) for (let x = 10; x <= 21; x++) px(x, y, x === 10 ? 4 : x === 21 ? 1 : x <= 13 ? 3 : 2);
+        for (const y of [9, 14, 19]) for (let x = 10; x <= 21; x++) px(x, y, 1);
+        for (const [x, y] of [[9, 7], [22, 7], [9, 12], [22, 12], [9, 17], [22, 17]]) px(x, y, 4);
+        for (let y = 7; y <= 11; y++) for (let x = 14; x <= 17; x++) px(x, y, (x === 14 || x === 17 || y === 7 || y === 11) ? '#1C1712' : '#3A3330');
+        rect(8, 21, 16, 9, 1);
+        rect(9, 22, 14, 7, 2);
+        for (let x = 10; x <= 21; x += 3) { px(x, 22, '#9CC7DB'); px(x + 1, 22, '#9CC7DB'); }
+        for (let y = 23; y <= 28; y++) for (let x = 13; x <= 18; x++) if (Math.hypot(x - 15.5, y - 25.5) < 3.2) px(x, y, Math.hypot(x - 14.5, y - 24.5) < 1.6 ? 3 : 2);
+        for (let y = 15; y <= 23; y++) { px(15, y, 3); px(16, y, 1); }
+        for (let x = 9; x <= 22; x++) px(x, 20, 5);
+        break;
+      }
+      // An armoured flatcar on two bogies, couplings at both ends, with a gun turret in the middle
+      case 'traincar': {
+        for (const wy of [3, 23]) for (const wx of [4, 25]) {
+          for (let j = 0; j < 6; j++) for (let i = 0; i < 3; i++) px(wx + i, wy + j, j === 0 || j === 5 ? '#1C1712' : (j + frame + i) % 2 ? 1 : 3);
+        }
+        for (const y of [0, 1, 30, 31]) { px(15, y, '#1C1712'); px(16, y, '#1C1712'); }
+        rect(7, 2, 18, 28, 2);
+        for (let y = 2; y <= 29; y++) { px(7, y, 3); px(24, y, 1); }
+        for (let x = 7; x <= 24; x++) { px(x, 2, 3); px(x, 29, 1); }
+        for (const y of [5, 26]) for (let x = 8; x <= 23; x++) px(x, y, (x & 1) ? 1 : 5);
+        for (const [x, y] of [[9, 4], [22, 4], [9, 27], [22, 27], [9, 15], [22, 15]]) px(x, y, 4);
+        for (let y = 9; y <= 22; y++) for (let x = 9; x <= 22; x++) {
+          const d = Math.hypot(x - 15.5, y - 15.5);
+          if (d < 6.6) px(x, y, d > 5.6 ? 1 : d < 2 ? 4 : x + y < 30 ? 3 : 2);
+        }
         break;
       }
       // the gang's loot wagon: a cab up front and an open bed heaped with stolen gold

@@ -55,6 +55,14 @@
       if (s.unlocked > 25) s.unlocked += 1;
       s.v = 3;
     }
+    if (s.v < 4) {
+      // the salt flats became stages 26 to 31: the arenas move up six, and whoever beat the sultan plays the new chapter next
+      const shift = o => { const out = {}; for (const k in o) out[+k > 25 ? +k + 6 : k] = o[k]; return out; };
+      s.stars = shift(s.stars); s.best = shift(s.best);
+      if (s.fails) s.fails = shift(s.fails);
+      if (s.unlocked > 26) s.unlocked += 6;
+      s.v = 4;
+    }
     return s;
   }
   const save = fillSave(store.get('save', {}));
@@ -123,8 +131,8 @@
   for (const k of ['shield', 'whirl', 'mason', 'hammer', 'falcon', 'dates', 'coffee', 'qirba', 'najda', 'triple']) ICON.pu[k] = V(k);
   ICON.wpn = { smoke: V('smoke'), mine: V('trap'), missile: V('missile') };
   ICON.barrel = V('barrel'); ICON.crate = V('crate'); ICON.fury = V('fury');
-  for (const r of L.REGION_ORDER.concat(L.FINALE)) ICON.region[r] = V('region:' + r);
-  ICON.bosses = { fort: ICON.boss, king: V('king'), catapult: V('catapult'), ship: V('ship'), chief: V('chief'), driller: V('driller'), sultan: V('sultan') };
+  for (const r of L.REGION_ORDER.concat(L.FINALE, L.CHAPTER2)) ICON.region[r] = V('region:' + r);
+  ICON.bosses = { fort: ICON.boss, king: V('king'), catapult: V('catapult'), ship: V('ship'), chief: V('chief'), driller: V('driller'), sultan: V('sultan'), train: V('train') };
   const BOSS_ORDER = ['king', 'fort', 'catapult', 'ship', 'chief', 'driller'];
   // ---------- the four vehicles ----------
   const VEH = TB.consts.VEHICLES, VEH_ORDER = TB.consts.VEHICLE_ORDER;
@@ -151,8 +159,8 @@
   const OBJ_ICON = { foe: ICON.foe, skin: ICON.skin, tower: ICON.tower, camel: ICON.camel, moon: ICON.lantern, boss: ICON.boss, cage: ICON.cage, vip: ICON.vip, loot: ICON.loot, duel: V('duel'), flag: V('flag'), hill: ICON.well };
   const TEAM_NAMES = ['فريق النخلة', 'فريق الموج'], TEAM_COLORS = ['#57C072', '#5AA8EA'];
   const TIME_NAME = { day: 'نهار', dawn: 'فجر', dusk: 'غروب', night: 'ليل' };
-  const MAQAM_NAME = { hijaz: 'مقام الحجاز', bayati: 'مقام البيات', kurd: 'مقام الكرد', saba: 'مقام الصبا', rast: 'مقام الرست', nahawand: 'مقام النهاوند', sikah: 'مقام السيكاه', hijazkar: 'مقام الحجاز كار' };
-  const RHYTHM = { desert: 'maqsum', oasis: 'baladi', mountains: 'saidi', coast: 'maqsum', oldcity: 'baladi', wadi: 'ayyub', harra: 'saidi' };
+  const MAQAM_NAME = { hijaz: 'مقام الحجاز', bayati: 'مقام البيات', kurd: 'مقام الكرد', saba: 'مقام الصبا', rast: 'مقام الرست', nahawand: 'مقام النهاوند', sikah: 'مقام السيكاه', hijazkar: 'مقام الحجاز كار', ajam: 'مقام العجم' };
+  const RHYTHM = { desert: 'maqsum', oasis: 'baladi', mountains: 'saidi', coast: 'maqsum', oldcity: 'baladi', wadi: 'ayyub', harra: 'saidi', salt: 'malfuf' };
   document.documentElement.style.setProperty('--zellige', 'url("' + V('zellige') + '")');
 
   const PU_INFO = {
@@ -252,6 +260,11 @@
     $('m-coins').textContent = fmt(save.dirhams);
     $('m-stars').textContent = fmt(totalStars());
     $('b-journey-label').textContent = save.unlocked > 1 ? 'أكمل الرحلة' : 'ابدأ الرحلة';
+    // a little ribbon tells a guardian who has beaten the sultan that part two is waiting
+    const fresh = save.unlocked >= L.chapter2[0] && !save.scenes.includes(L.CHAPTER2);
+    let rib = $('b-journey').querySelector('.ribbon');
+    if (fresh && !rib) { rib = el('em', 'ribbon', 'جديد: الجزء الثاني'); $('b-journey').append(rib); }
+    if (!fresh && rib) rib.remove();
     const rank = myRank();
     $('m-rank-ico').src = V('rank:' + rank.index);
     $('m-rank-name').textContent = rank.name;
@@ -450,6 +463,31 @@
     fnodes.append(fb);
     fin.append(fhead, fnodes);
     box.append(fin);
+    // The second chapter: the salt flats, six stages after the final battle
+    const c2 = L.chapter2, cst = L.get(c2[0]), cinfo = L.REGIONS[cst.region];
+    const ch = el('div', 'region chapter2' + (save.unlocked < c2[0] ? ' sealed' : ''));
+    ch.append(img(mapURL(cst), 'bgmap'));
+    const chead = el('header'), cname = el('div');
+    cname.append(el('em', 'chap', 'الجزء الثاني'), el('b', null, cinfo.name), document.createTextNode(' '), el('small', null, MAQAM_NAME[cinfo.maqam]));
+    const cgot = c2.reduce((a, n) => a + (save.stars[n] || 0), 0);
+    const cpill = el('span', 'pill'); cpill.append(el('i', 'star'), document.createTextNode(fmt(cgot) + ' / ' + fmt(c2.length * 3)));
+    if (save.scenes.includes(cst.region)) cname.append(taleButton(cst.region));
+    if (save.scenes.includes('end2')) cname.append(taleButton('end2'));
+    chead.append(cname, cpill);
+    const cnodes = el('div', 'nodes six');
+    for (const n of c2) {
+      const st = L.get(n);
+      const b = el('button', 'node' + (st.mission === 'boss' ? ' boss' : '') + (n === save.unlocked && !save.stars[n] ? ' next' : ''));
+      b.disabled = n > save.unlocked;
+      const disc = el('div', 'disc');
+      disc.append(img(missionIcon(st)), el('span', 'num', fmt(n)));
+      b.append(disc, el('div', 'name', st.name), starRow(save.stars[n] || 0));
+      b.onclick = () => openBrief(st, 'campaign');
+      cnodes.append(b);
+    }
+    if (save.unlocked < c2[0]) chead.append(el('span', 'seal', 'يُفتح بعد الملحمة الأخيرة'));
+    ch.append(chead, cnodes);
+    box.append(ch);
     const endless = $('b-endless');
     endless.hidden = save.unlocked <= L.count;
     if (!endless.hidden) {
@@ -640,7 +678,8 @@
     };
     for (const m in MISSION_HELP) $('help-missions').append(item(MISSION_ICON[m], L.MISSIONS[m].name, MISSION_HELP[m]));
     const TERRAIN = [[1, 'جدار طين', 'يتهدّم بالقذائف'], [2, 'حجر القلاع', 'لا يُكسر إلا بمدفع من ثلاث نجوم'], [3, 'ماء الواحة', 'يمنع الدبابات وتعبره القذائف'],
-      [4, 'نخيل', 'يخفي ما تحته'], [5, 'كثبان', 'تُبطئ الدبابات'], [6, 'رمال متحركة', 'تعلق فيها الدبابة لحظات']];
+      [4, 'نخيل', 'يخفي ما تحته'], [5, 'كثبان', 'تُبطئ الدبابات'], [6, 'رمال متحركة', 'تعلق فيها الدبابة لحظات'],
+      [7, 'قشرة الملح', 'ملساء: أسرع قليلاً، لكن العربة تنزلق إذا تركت المقود (الجنازير لا تنزلق)']];
     for (const [type, name, text] of TERRAIN) $('help-terrain').append(item(V('terrain:' + type), name, text));
     const C = TB.consts;
     const FOE_HELP = ['سريع لكنه ضعيف', 'يطلق رشقتين متتاليتين', 'تقذف من فوق الجدران؛ ابتعد عن الدائرة الحمراء', 'يزرع ألغاماً خلفه؛ دمّرها بقذيفة', 'مدرّع ثقيل يحتاج ٤ إصابات'];
@@ -655,6 +694,8 @@
     };
     for (const b of BOSS_ORDER) $('help-foes').append(item(ICON.bosses[b], C.BOSSES[b].name, BOSS_HELP[b]));
     $('help-foes').append(item(ICON.bosses.sultan, C.BOSSES.sultan.name, 'المعركة الأخيرة: كلما فقد ربع صحته تعلّم حيلة زعيم آخر؛ يندفع ويقصف، ثم يرمي الصخور ويطلق من جانبيه، ثم يستدعي رجاله، وأخيراً يغوص تحت الرمل'));
+    $('help-foes').append(item(ICON.bosses.train, C.BOSSES.train.name, 'زعيم الجزء الثاني: يعبر السكّة ذهاباً وإياباً بأربع عربات؛ عربتا مدفع، وعربة هاون، وعربة تُنزل الجنود. لا تقف على السكّة حين تسمع الصفّارة، وحطّم عرباته ثم القاطرة'));
+    $('help-foes').append(item(V('mirage'), 'السراب', 'في نهار السبخة تظهر مركبات تتموّج كالحرّ ولا تطلق النار. قذيفة واحدة تبدّدها'));
     for (const k of Object.keys(PU_INFO)) $('help-items').append(item(ICON.pu[k], PU_INFO[k][0], PU_INFO[k][1]));
     const EXTRAS = [
       [ICON.fury, 'سلسلة الضربات', 'دمّر الأعداء واحداً تلو الآخر خلال ثلاث ثوانٍ، فتتضاعف النقاط حتى أربعة أضعاف'],
@@ -811,7 +852,7 @@
     { id: 'sniper', name: 'القنّاص', desc: 'دمّر خمس مركبات في عشر ثوانٍ', icon: ICON.pu.hammer, test: c => c.r && c.r.stats.combo },
     { id: 'water', name: 'جامع القِرَب', desc: 'اجمع كل القِرَب في مهمة', icon: ICON.skin, test: c => c.r && c.r.won && c.r.mission === 'collect' && c.r.stats.skinsStolen === 0 && c.r.stats.skinsCollected >= c.r.stage.rows.join('').split('Q').length - 1 },
     { id: 'traveler', name: 'الرحّالة', desc: 'اوصل إلى المدينة القديمة', icon: ICON.lantern, test: () => save.unlocked >= 17 },
-    { id: 'hero', name: 'بطل الواحة', desc: 'أكمل الرحلة كلها', icon: ICON.star, test: () => save.unlocked > L.count },
+    { id: 'hero', name: 'بطل الواحة', desc: 'أكمل الرحلة كلها', icon: ICON.star, test: () => save.unlocked >= L.chapter2[0] },
     { id: 'sultan', name: 'قاهر السلطان', desc: 'اهزم سلطان العقارب في المعركة الأخيرة', icon: ICON.bosses.sultan, test: () => save.stats.bossTypes.includes('sultan') },
     { id: 'nostolen', name: 'لا شيء يهرب', desc: 'أوقف كل عربات الغنيمة في مهمة', icon: ICON.loot, test: c => c.r && c.r.won && c.r.mission === 'intercept' && c.r.stats.wagonsEscaped === 0 },
     { id: 'skills', name: 'معلّم الصنعة', desc: 'تعلّم ثلاث مهارات من السوق', icon: V('reflect'), test: () => save.perks.owned.length >= 3 },
@@ -833,6 +874,9 @@
     { id: 'steadfast', name: 'الصامد', desc: 'اصمد خمس موجات في ساحة الصمود', icon: ICON.pu.shield, test: c => c.r && c.r.waves >= 5 },
     { id: 'legend', name: 'أسطورة الساحة', desc: 'اصمد عشر موجات في ساحة الصمود', icon: ICON.bosses.sultan, test: c => c.r && c.r.waves >= 10 },
     { id: 'elite', name: 'صائد النخبة', desc: 'دمّر عشرين عدواً من النخبة', icon: ICON.pu.hammer, test: () => (save.stats.elites || 0) >= 20 },
+    { id: 'rails', name: 'موقف القطار', desc: 'دمّر القطار المدرّع في سبخة الملح', icon: ICON.bosses.train, test: () => save.stats.bossTypes.includes('train') },
+    { id: 'saltlord', name: 'سيّد السبخة', desc: 'أكمل الجزء الثاني كله', icon: ICON.region.salt, test: () => save.unlocked > L.count },
+    { id: 'clearsight', name: 'عين لا يخدعها السراب', desc: 'بدّد خمسة أطياف من السراب', icon: V('mirage'), test: () => (save.stats.fooled || 0) >= 5 },
     { id: 'fleet', name: 'أسطول الواحة', desc: 'خض معركة بكل واحدة من العربات الأربع', icon: V('vehicle:R:p1'), test: () => VEH_ORDER.every(v => (save.stats.vehs || []).includes(v)) },
   ];
   function checkMedals(result) {
@@ -1031,6 +1075,7 @@
     save.stats.furies = (save.stats.furies || 0) + (r.stats.furies || 0);
     save.stats.crates = (save.stats.crates || 0) + (r.stats.crates || 0);
     save.stats.elites = (save.stats.elites || 0) + (r.stats.eliteKills || 0);
+    save.stats.fooled = (save.stats.fooled || 0) + (r.stats.fooled || 0);
     const mine = game.players[myPid] && game.players[myPid].veh;
     if (!Array.isArray(save.stats.vehs)) save.stats.vehs = [];
     if (mine && !save.stats.vehs.includes(mine)) save.stats.vehs.push(mine);
@@ -1112,7 +1157,7 @@
     lastResult = r;
     showXP('r-xp', r, fresh.length);
     $('r-share').hidden = !!r.duel;
-    $('r-title').textContent = n === L.count && mode === 'campaign' ? 'اكتملت الرحلة! أنت بطل الواحة' : 'انتصار!';
+    $('r-title').textContent = mode !== 'campaign' ? 'انتصار!' : n === L.count ? 'اكتمل الجزء الثاني! أنت سيّد السبخة' : n === L.chapter2[0] - 1 ? 'اكتملت الرحلة! أنت بطل الواحة' : 'انتصار!';
     const perfect = r.mission === 'escort' ? 'القافلة كاملة' : r.mission === 'collect' ? 'كل القِرَب' : 'البئر سليم';
     const noLoss = r.stats.deaths === 0, mastered = r.stars - 1 - (noLoss ? 1 : 0) > 0;
     $('r-why').textContent = '★ الفوز · ' + (noLoss ? '★' : '☆') + ' دون خسارة دبابة · ' + (mastered ? '★' : '☆') + ' ' + perfect;
@@ -1134,7 +1179,7 @@
     const next = (mode === 'campaign' || mode === 'endless' || lesson) && !guest();
     $('r-next').hidden = !next;
     $('r-retry').hidden = guest();
-    $('r-next').textContent = lesson ? 'ابدأ الرحلة' : mode === 'campaign' && n === L.count ? 'إلى ما بعد الرحلة' : 'المرحلة التالية';
+    $('r-next').textContent = lesson ? 'ابدأ الرحلة' : mode === 'campaign' && n === L.count ? 'إلى ما بعد الرحلة' : mode === 'campaign' && n === L.chapter2[0] - 1 ? 'إلى الجزء الثاني' : 'المرحلة التالية';
     $('r-map').textContent = guest() ? 'اخرج من الغرفة' : hosting() ? 'عُد إلى الغرفة' : mode === 'custom' ? 'المصمّم' : mode === 'daily' || lesson ? 'القائمة' : 'الرحلة';
     if (guest()) $('r-why').textContent += ' · بانتظار المضيف ليختار ما بعدها';
     const stars = [...document.querySelectorAll('#result .result-stars .star')];
@@ -1210,8 +1255,8 @@
   };
   // After the final battle is won, the epilogue plays once before anything else
   const afterFinal = then => {
-    const won = run && run.mode === 'campaign' && run.stage.final && lastResult && lastResult.stage === run.stage && !guest();
-    if (won && !save.scenes.includes('end')) { $('result').hidden = true; playScene('end', then); } else then();
+    const won = run && run.mode === 'campaign' && run.stage.epilogue && lastResult && lastResult.stage === run.stage && !guest();
+    if (won && !save.scenes.includes(run.stage.epilogue)) { $('result').hidden = true; playScene(run.stage.epilogue, then); } else then();
   };
   $('r-next').onclick = () => afterFinal(() => { const n = run.stage.n + 1; $('result').hidden = true; if (run.mode === 'tutorial') buildJourney(); openBrief(L.get(n), n > L.count ? 'endless' : 'campaign'); });
   $('r-retry').onclick = () => (run.stage.duel ? NET.hostStart(NET.arenaRun(run.stage.duel)) : hosting() ? NET.hostStart(run) : startStage(run));
@@ -2176,7 +2221,7 @@
         let ch = rows[y >> 1][x >> 1];
         const h = half[ch], sx = x & 1, sy = y & 1;
         if (ch === 'T') ch = sx || sy ? '.' : 'T';
-        else if (ch === 'Q' || ch === 'L' || ch === '=') ch = '.';
+        else if (ch === 'Q' || ch === 'L' || ch === '=' || ch === ':' || ch === 'r') ch = '.';
         else if (ch === 'B') ch = '~';
         if (!h) row += ch;
         else row += (h[1] === 'l' && !sx) || (h[1] === 'r' && sx) || (h[1] === 't' && !sy) || (h[1] === 'b' && sy) ? h[0] : '.';

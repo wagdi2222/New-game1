@@ -64,11 +64,27 @@
       title: 'الخاتمة', art: 'end', lines: [
         [0, 'انتهى زمن العقارب! سقط السلطان، وعاد الماء إلى كل بئر.'],
         [0, 'أهل الواحات يوقدون الفوانيس الليلة ويغنّون باسمك يا بطل الواحة.'],
-        [0, 'لكن الصحراء واسعة... والساحات بعد الرحلة تنتظر من يحرسها. إلى اللقاء يا حارس!'],
+        [0, 'لكن وزير السلطان هرب بكنز الواحات نحو سبخة الملح... ارتح الليلة يا حارس، فالجزء الثاني ينتظرك!'],
+      ],
+    },
+    // ---------- part two: the salt flats ----------
+    salt: {
+      title: 'الجزء الثاني', boss: 'train', lines: [
+        [0, 'يا حارس، تتبّعنا آثار الوزير حتى سبخة الملح، أرضاً بيضاء تلمع حتى الأفق.'],
+        [0, 'القشرة المالحة زلقة؛ إذا تركت المقود انزلقت عربتك. وفي حرّ الظهيرة يخدعك السراب بمركبات لا وجود لها.'],
+        [1, 'كنز الواحات صار لي! وقطاري المدرّع سيحمله إلى البحر، فمن يوقف الحديد؟'],
+        [0, 'سنوقفه نحن. حرّر الملّاحات أولاً، ثم نلحق بقطاره.'],
+      ],
+    },
+    end2: {
+      title: 'خاتمة الجزء الثاني', art: 'end2', lines: [
+        [0, 'توقّف القطار المدرّع، وعاد كنز الواحات إلى أهله!'],
+        [0, 'قوافل الملح تعبر السبخة آمنة من جديد، والبحيرة الوردية تلمع تحت النجوم.'],
+        [0, 'أنت سيّد السبخة يا حارس. والساحات بعد الرحلة تنتظر من يحرسها... إلى اللقاء!'],
       ],
     },
   };
-  const ORDER = ['desert', 'oasis', 'mountains', 'coast', 'oldcity', 'wadi', 'harra', 'end'];
+  const ORDER = ['desert', 'oasis', 'mountains', 'coast', 'oldcity', 'wadi', 'harra', 'end', 'salt', 'end2'];
 
   // ---------- the pictures: a 400x225 landscape per region, in layers that move a little ----------
   const lin = (id, stops, vertical) => `<linearGradient id="${id}" x1="0" y1="0" x2="${vertical ? 0 : 1}" y2="${vertical ? 1 : 0}">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`;
@@ -171,8 +187,40 @@
         `<g class="near"><path d="M-20 205Q120 190 240 200T420 196V225H-20Z" fill="#2A2238"/>` + tank(200, 202, 1.4) + `</g>`,
     }),
   };
+  // the armoured train side-on, heading left, for the salt flats scenes
+  const train = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})">` +
+    `<path d="M0 0H44V-22H34V-30H28V-22H12L0 -10Z" fill="#4A4E56" ${S}/><rect x="30" y="-36" width="5" height="8" fill="#2E3036" ${S}/><path d="M-6 0L0 -10V0Z" fill="#D2412E" ${S}/>` +
+    `<rect x="16" y="-18" width="8" height="6" rx="1" fill="#FFD36B"/>` + [8, 20, 34].map(cx => `<circle cx="${cx}" cy="2" r="5" fill="#2A2C32" ${S}/><circle cx="${cx}" cy="2" r="1.6" fill="#9AA0AA"/>`).join('') +
+    [52, 98].map(ox => `<rect x="${ox}" y="-18" width="40" height="18" rx="2" fill="#5A5E66" ${S}/><circle cx="${ox + 20}" cy="-20" r="6" fill="#3A3E46" ${S}/><path d="M${ox + 20} -24L${ox + 8} -30" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>` +
+      `<circle cx="${ox + 8}" cy="2" r="4" fill="#2A2C32" ${S}/><circle cx="${ox + 32}" cy="2" r="4" fill="#2A2C32" ${S}/><path d="M${ox - 8} -6H${ox}" stroke="${INK}" stroke-width="2.4"/>`).join('') + `</g>`;
+  Object.assign(ART, {
+    salt: () => ({
+      defs: lin('sky', [[0, '#7FC6EE'], [0.6, '#CFE9F6'], [1, '#FBEFF3']], true) + glow('sunglow', '#FFFFFF') + lin('brine', [[0, '#F7B9CC'], [1, '#D96A90']], true),
+      body: sun(320, 70, 18, '#FFFBEA') + cloud(120, 46, 1, '#FFFFFF') + birds(220, 86) +
+        `<g class="far"><path d="M-20 128H420V225H-20Z" fill="#E9E4DC"/><path d="M-20 128H420" stroke="#B9B2A6" stroke-width="2"/>` +
+        `<path d="M-20 124H420" stroke="#6B4A2E" stroke-width="2.4" stroke-dasharray="3 4"/>` + train(250, 124, 0.62) +
+        `<g class="drift slow" fill="#F4F4F4" opacity=".9"><circle cx="270" cy="96" r="6"/><circle cx="284" cy="88" r="8"/><circle cx="302" cy="80" r="10"/></g></g>` +
+        `<g class="mid"><path d="M-20 146H420V225H-20Z" fill="#F4F6F7"/>` +
+        [[40, 150, 70, 160], [150, 156, 240, 150], [280, 152, 380, 160]].map(([a, b, c, d]) => `<path d="M${a} ${b}L${(a + c) / 2} ${b - 4}L${c} ${d}L${(a + c) / 2 + 6} ${d + 6}Z" fill="none" stroke="#C3CED6" stroke-width="1.6"/>`).join('') +
+        [[70, 150], [96, 152], [340, 150]].map(([x, y]) => `<path d="M${x - 12} ${y}L${x} ${y - 16}L${x + 12} ${y}Z" fill="#FFFFFF" ${S}/>`).join('') +
+        `<ellipse cx="210" cy="180" rx="120" ry="14" fill="url(#brine)" ${S}/><path class="drift" d="M150 178Q180 174 210 177M240 182Q262 179 284 182" stroke="#FFE0EA" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>` +
+        `<g class="near"><path d="M-20 206Q120 196 240 204T420 200V225H-20Z" fill="#D9D2C4"/>` + tank(90, 204, 1.3) + `</g>`,
+    }),
+    end2: () => ({
+      defs: lin('sky', [[0, '#1A2250'], [0.6, '#4A3A78'], [1, '#E58FA8']], true) + glow('sunglow', '#FFE9A8') + lin('brine', [[0, '#F7B9CC'], [1, '#B04A70']], true),
+      body: [[40, 30], [90, 20], [150, 44], [220, 26], [370, 30], [270, 60], [320, 20], [190, 60]].map(([x, y]) => `<circle class="twinkle" cx="${x}" cy="${y}" r="1.4" fill="#FFF4D6"/>`).join('') +
+        [[110, 56, '#FFD36B'], [290, 44, '#FF9ABF']].map(([x, y, c]) => `<g transform="translate(${x} ${y})"><g class="burst" stroke="${c}" stroke-width="2" stroke-linecap="round">` +
+          Array.from({ length: 10 }, (_, i) => { const a = i / 10 * Math.PI * 2; return `<path d="M${Math.cos(a) * 6} ${Math.sin(a) * 6}L${Math.cos(a) * 16} ${Math.sin(a) * 16}"/>`; }).join('') + `</g></g>`).join('') +
+        `<g class="far"><path d="M-20 136H420V225H-20Z" fill="#CFC8D8"/><path d="M-20 132H420" stroke="#4A3A2E" stroke-width="2.4" stroke-dasharray="3 4"/>` +
+        `<g transform="translate(300 132)"><path d="M0 0H30V-14L22 -20H6L0 -12Z" fill="#3A3E46" ${S}/><path class="flick" d="M10 -22Q14 -32 8 -40Q20 -34 16 -22Z" fill="#FF8A2A"/></g></g>` +
+        `<g class="mid"><path d="M-20 152H420V225H-20Z" fill="#E4E0EA"/><ellipse cx="160" cy="178" rx="130" ry="15" fill="url(#brine)" ${S}/>` +
+        [[60, 160], [100, 158], [140, 160]].map(([x, y], i) => `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="0" rx="9" ry="5" fill="#C9A26B" ${S}/><path d="M6 -3Q12 -12 9 -16" stroke="#C9A26B" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="-6" y="-11" width="10" height="6" rx="1.5" fill="#FFFFFF" ${S}/></g>`).join('') +
+        [[230, 150], [270, 146]].map(([x, y]) => `<g class="lantern" transform="translate(${x} ${y})"><path d="M0 -28V-14" stroke="#6E4322" stroke-width="1.4"/><rect x="-4" y="-14" width="8" height="11" rx="2" fill="#FFD36B" ${S}/></g>`).join('') + `</g>` +
+        `<g class="near"><path d="M-20 206Q120 194 240 202T420 198V225H-20Z" fill="#3A3048"/>` + tank(220, 202, 1.4) + `</g>`,
+    }),
+  });
   // the colour at the very top of each sky, for screens taller than the picture
-  const SKY0 = { desert: '#F6A55E', oasis: '#6FC3E0', mountains: '#9C94CF', coast: '#7EC4F0', oldcity: '#2E2A66', wadi: '#5E6A7E', harra: '#1E1024', end: '#141E46' };
+  const SKY0 = { desert: '#F6A55E', oasis: '#6FC3E0', mountains: '#9C94CF', coast: '#7EC4F0', oldcity: '#2E2A66', wadi: '#5E6A7E', harra: '#1E1024', end: '#141E46', salt: '#7FC6EE', end2: '#1A2250' };
   function art(key) {
     const a = (ART[key] || ART.desert)();
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" preserveAspectRatio="xMidYMax slice"><defs>${a.defs}</defs><rect width="400" height="225" fill="url(#sky)"/>${a.body}</svg>`;

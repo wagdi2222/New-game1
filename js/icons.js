@@ -154,6 +154,16 @@
       [[32, 58, 4.2], [32, 52, 3.9], [32, 46.5, 3.5]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${p[2]}" ${O}/>`).join('') +
       `<path d="M31 45Q31 40 37 38Q35 42 35 45Z" fill="${p[4]}" ${O}/>` + crown(22.5, 36.5, 19) +
       `<circle cx="18" cy="27" r="1.8" fill="${p[4]}"/><circle cx="46" cy="27" r="1.8" fill="${p[4]}"/>`,
+    // the vizier's armoured locomotive, nose up: plough, riveted boiler and smokestack, driving wheels and a gun cab
+    train: p => [8, 22, 36, 50].map(y => wheel(3, y, 8, 11, p) + wheel(53, y, 8, 11, p)).join('') +
+      `<path d="M14 12L32 1L50 12Z" fill="${p[4]}" ${O}/><path d="M20 10L32 3.5L44 10" stroke="${p[0]}" stroke-width="1.6" fill="none"/>` +
+      `<rect x="13" y="10" width="38" height="52" rx="4" fill="url(#hull)" ${O}/>` +
+      `<rect x="19" y="13" width="26" height="28" rx="5" fill="${p[2]}" ${O}/><path d="M19 22H45M19 31H45" stroke="${p[0]}" stroke-width="2"/>` +
+      [[16.5, 15], [47.5, 15], [16.5, 27], [47.5, 27], [16.5, 39], [47.5, 39]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.5" fill="${p[3]}"/>`).join('') +
+      `<circle cx="32" cy="18" r="5" fill="${INK}"/><circle cx="32" cy="18" r="3" fill="#4A4448"/>` +
+      `<rect x="15" y="43" width="34" height="17" rx="2.5" fill="${p[1]}" ${O}/><path d="M18 46.5H46" stroke="#9CC7DB" stroke-width="2.4" stroke-dasharray="4 2.5"/>` +
+      `<path d="M14 42H50" stroke="${p[4]}" stroke-width="2.2"/>` + barrel(29.5, 26, 5, 20, p) +
+      `<circle cx="32" cy="53" r="7" fill="url(#tur)" ${O}/><circle cx="30.4" cy="51.4" r="2" fill="${p[3]}" opacity=".8"/>`,
     wagon: p => wheel(4, 10, 9, 14, p) + wheel(51, 10, 9, 14, p) + wheel(4, 40, 9, 14, p) + wheel(51, 40, 9, 14, p) +
       `<rect x="16" y="4" width="32" height="20" rx="5" fill="url(#hull)" ${O}/><rect x="20" y="8" width="24" height="6" rx="2" fill="#9CC7DB" ${O}/>` +
       `<rect x="11" y="25" width="42" height="35" rx="3" fill="${p[0]}" ${O}/><rect x="11" y="25" width="42" height="4" fill="${p[4]}"/>` +
@@ -272,6 +282,10 @@
     chief: () => vehicle('chief', 'enemy'),
     driller: () => vehicle('driller', 'enemy'),
     sultan: () => vehicle('sultan', 'enemy'),
+    train: () => vehicle('train', 'enemy'),
+    // a raider that is not there: a pale wavering silhouette over heat haze
+    mirage: () => svg(`<g opacity=".5" transform="translate(8 0) scale(.75)">${VEHICLE.jeep(PALS.enemy, '')}</g>` +
+      [44, 51, 58].map((y, i) => `<path d="M${4 + i * 3} ${y}q6 -3.5 12 0t12 0t12 0t12 0" stroke="${i === 1 ? '#7EC8F0' : '#FFB3C8'}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`).join(''), hullDefs(PALS.enemy)),
     loot: () => vehicle('wagon', 'enemy'),
     vip: () => vehicle('vip', 'vip'),
 
@@ -442,6 +456,14 @@
       `<path d="M30 14L27 22L33 20Z" fill="#FF8A2A"/><path d="M26 40Q32 34 38 40Q44 46 50 42" stroke="#FF8A2A" stroke-width="3" fill="none" stroke-linecap="round"/>` +
       `<path d="M-4 52Q14 46 32 52T68 50V70H-4Z" fill="#3A322E" stroke="${INK}" stroke-width="2.2"/>` +
       `<path d="M8 56Q16 52 24 56M36 58Q44 54 52 58" stroke="#FFB04A" stroke-width="2.2" fill="none" stroke-linecap="round"/>` + crown(25, 12, 14)),
+    // the salt flats: a white crust in polygons, a pink brine lake and the railway on the horizon
+    salt: () => vignette([[0, '#8CC9EE'], [1, '#FBE9F0']],
+      `<circle cx="46" cy="16" r="6" fill="#FFF1B0" stroke="${INK}" stroke-width="2"/><path d="M-4 34H68V70H-4Z" fill="#F2F4F5" stroke="${INK}" stroke-width="2.2"/>` +
+      `<path d="M-4 31H68" stroke="${INK}" stroke-width="2"/><path d="M0 28H64" stroke="#6B4A2E" stroke-width="1.6" stroke-dasharray="2 2.5"/>` +
+      `<path d="M2 40L14 37L22 43L12 48ZM26 38L40 40L37 47L24 45ZM44 39L60 38L58 46L46 47Z" fill="none" stroke="#B9C7D1" stroke-width="1.6" stroke-linejoin="round"/>` +
+      `<ellipse cx="28" cy="55" rx="20" ry="5.5" fill="#E98AAA" stroke="${INK}" stroke-width="2"/><path d="M18 54Q26 52 34 53.5" stroke="#FFE0EA" stroke-width="1.6" fill="none" stroke-linecap="round"/>` +
+      `<rect x="40" y="22" width="12" height="7" rx="1.5" fill="#5A5E66" stroke="${INK}" stroke-width="1.6"/><rect x="47" y="17" width="3" height="5" fill="#5A5E66" stroke="${INK}" stroke-width="1.4"/>` +
+      `<path d="M50 14Q54 10 58 12Q62 8 66 10" stroke="#E8E8E8" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
     oldcity: () => vignette([[0, '#3E3A78'], [1, '#E8996A']],
       `<circle cx="47" cy="17" r="4.5" fill="#FFF0C0"/><g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round">` +
       `<path d="M6 60V34H14V30H20V34H24V60Z" fill="#C99A62"/><path d="M38 60V24H44V20H48V24H50V60Z" fill="#B3854F"/>` +
@@ -463,6 +485,10 @@
       `<path d="M0 0Q6 -10 0 -24Q-6 -10 0 0Z" fill="${i % 2 ? '#3FA65A' : '#2E8A48'}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round" transform="rotate(${i * 51.4})"/>`).join('') +
       `<circle r="4" fill="#8E6A3A" stroke="${INK}" stroke-width="1.6"/></g>`),
     5: () => tile(`<rect width="64" height="64" fill="#E8C98E"/>` + [8, 20, 32, 44, 56].map(y => `<path d="M-2 ${y}Q8 ${y - 6} 16 ${y}T32 ${y}T48 ${y}T64 ${y}" stroke="#C99A55" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M-2 ${y - 2.5}Q8 ${y - 8.5} 16 ${y - 2.5}T32 ${y - 2.5}T48 ${y - 2.5}T64 ${y - 2.5}" stroke="#F6E2B4" stroke-width="1.4" fill="none" stroke-linecap="round"/>`).join('')),
+    // salt crust: white polygons with raised rims
+    7: () => tile(`<rect width="64" height="64" fill="#C3CED6"/>` + [[2, 2, 30, 4, 26, 24, 4, 20], [34, 3, 62, 2, 60, 26, 30, 22], [3, 26, 24, 28, 28, 62, 2, 62], [30, 26, 60, 30, 62, 62, 32, 60]].map(([a, b, c, d, e, f, g, h]) =>
+      `<path d="M${a} ${b}L${c} ${d}L${e} ${f}L${g} ${h}Z" fill="#F2F6F8" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>`).join('') +
+      `<path d="M10 10L16 9M40 10L48 9M10 36L16 38M40 40L50 42" stroke="#DDE6EC" stroke-width="2" stroke-linecap="round"/><circle cx="22" cy="14" r="1.4" fill="#FFFFFF"/><circle cx="50" cy="48" r="1.4" fill="#FFFFFF"/>`),
     6: () => {
       let d = 'M32 33';
       for (let t = 0.3; t < 19; t += 0.3) { const r = 1 + t * 1.45, a = t * 0.95; d += 'L' + (32 + Math.cos(a) * r).toFixed(1) + ' ' + (33 + Math.sin(a) * r * 0.85).toFixed(1); }

@@ -200,6 +200,17 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 .nodes.one::before{display:none}
 .nodes.one .disc{width:84px;height:84px}
 .nodes.one .disc img{width:56px;height:56px}
+/* part two: the salt flats, six stages in two rows of three */
+.region.chapter2{border:1px solid rgba(240,175,195,.75);box-shadow:0 0 0 1px rgba(240,175,195,.25),0 0 26px rgba(229,143,168,.3)}
+.region.chapter2 header b{color:#FFD6E2}
+.region.chapter2::after{background:linear-gradient(180deg,rgba(40,24,44,.8),rgba(40,30,50,.35) 60%,rgba(40,24,44,.72))}
+.region.chapter2 .chap{display:block;font-style:normal;font-size:.72rem;font-weight:900;letter-spacing:.02em;color:#2A1020;background:linear-gradient(90deg,#FFD6E2,#F0AFC3);border-radius:99px;padding:1px 10px;width:max-content;margin-bottom:3px}
+.region.chapter2 .seal{font-size:.74rem;font-weight:800;color:var(--sand);background:rgba(10,16,30,.6);border-radius:99px;padding:3px 10px}
+.region.chapter2.sealed .bgmap{filter:grayscale(.7) brightness(.7)}
+.nodes.six{grid-template-columns:repeat(3,1fr);row-gap:14px}
+.nodes.six::before{right:17%;left:17%}
+#b-journey{overflow:visible}
+#b-journey .ribbon{position:absolute;top:-9px;inset-inline-start:10px;font-style:normal;font-size:.7rem;font-weight:900;color:#2A1020;background:linear-gradient(90deg,#FFD6E2,#F0AFC3);border-radius:99px;padding:1px 9px;box-shadow:0 2px 8px rgba(0,0,0,.35);animation:glow 1.6s infinite}
 @keyframes glow{50%{box-shadow:0 0 0 6px rgba(242,177,52,.35),0 4px 0 rgba(0,0,0,.4)}}
 .endless{width:min(880px,100%);margin-top:12px}
 
