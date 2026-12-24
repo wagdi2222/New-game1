@@ -2799,7 +2799,7 @@
 
     // The merchant's flying carpet crosses the field; the raiders shoot at it. Bring it through for a gift
     startCarpet() {
-      const dir = Math.random() < 0.5 ? 1 : -1, y = 36 + Math.floor(Math.random() * 6) * 20, hp = 4 + Math.min(2, this.nPlayers - 1);
+      const dir = Math.random() < 0.5 ? 1 : -1, y = 52 + Math.floor(Math.random() * 6) * 20, hp = 5 + Math.min(2, this.nPlayers - 1);
       this.carpet = { x: dir > 0 ? -18 : FIELD + 2, y, dir, hp, max: hp, flash: 0, t: 0 };
       this.toast('بساط التاجر قادم! احموه من العقارب');
       this.sound('carpet');
