@@ -15,6 +15,7 @@
     hit: [null, '#6A6A6A', '#E4E4E4', '#FFFFFF', '#FFFFFF', '#FFFFFF'],
     stun: [null, '#3A3A3A', '#7A7A7A', '#A8A8A8', '#E0E0E0', '#A8A8A8'],
     ship: [null, '#3E2412', '#7A4A24', '#A86B3C', '#F1E4C8', '#D2412E'],
+    sea: [null, '#16323C', '#2F5C68', '#4F8794', '#B9E2E6', '#E0442E'],
     wood: [null, '#2A1E14', '#6E4322', '#9C6431', '#C9C2B4', '#D2412E'],
     vip: [null, '#4A4038', '#D9D2C2', '#F6F2E8', '#FFFFFF', '#1F8A55'],
     gold: [null, '#4A3208', '#A87A14', '#E0B23A', '#FFF2B8', '#D2412E'],
@@ -192,6 +193,17 @@
       crust: [C('#F4F7F8'), C('#E8EEF1'), C('#FFFFFF'), C('#C3CED6'), C('#DDE6EC')],
       rail: [C('#6B4A2E'), C('#8A6440'), C('#5A5E66'), C('#C8CED6')],
     },
+    // the pearl islands: pale coral sand, walls of coral stone, a clear turquoise sea and weathered planks
+    pearl: {
+      g: ['#F0DDB4', '#EAD5A8', '#F6E7C6', '#DFC794'].map(C), speck: C('#E59C8C'),
+      road: [C('#DCC495'), C('#D2B987')], rut: C('#BFA272'),
+      mud: C('#D9A892'), mudHi: C('#F3CDB9'), mudLo: C('#BF8873'), mudJoint: C('#8A5647'), mudSpeck: C('#FFE6D8'),
+      stone: C('#7F97A0'), stoneHi: C('#B4CAD0'), stoneLo: C('#5C727C'), stoneJoint: C('#38484F'),
+      water: C('#2FB7C4'), waterHi: C('#C9F6FA'), waterMid: C('#5BD0D8'),
+      dune: C('#F9EBC8'), duneLight: C('#FFF6DE'), duneLine: C('#DEC592'),
+      quick: C('#CDAF78'), quickDark: C('#A3875A'),
+      shallow: [C('#F2FFFF'), C('#8FE6E6'), C('#63D6DA'), C('#46C6D0')],
+    },
   };
 
   // 16px palm crown seen from above; dates hang near the trunk
@@ -264,10 +276,31 @@
     return n < 0.5 ? K[0] : n < 0.85 ? K[1] : K[4];
   }
 
-  // type codes match the engine: 1 mud, 2 stone, 3 water, 4 palm, 5 dune, 6 quicksand, 7 salt crust
+  // Planks over the water. 'across' counts along the way you drive, 'side' from one edge of the bridge to the other
+  const PLANK = [C('#A97B4A'), C('#BC8D58'), C('#946838'), C('#5E3E20'), C('#D9B27C'), C('#7A5430')];
+  function plankPixel(x, y, road) {
+    const across = road === 4 ? x : y, side = (road === 4 ? y : x) & 15;
+    if (side === 0 || side === 15) return PLANK[3];
+    if (side === 1 || side === 14) return across & 7 ? PLANK[4] : PLANK[3];
+    if ((across & 3) === 3) return PLANK[3];
+    const n = hash(across >> 2, 31), m = hash(across >> 2, side >> 1);
+    if ((side === 3 || side === 12) && (across & 3) === 1) return PLANK[5];
+    return m > 0.86 ? PLANK[2] : n < 0.4 ? PLANK[0] : n < 0.75 ? PLANK[1] : PLANK[2];
+  }
+  // The edge of the sea: a line of foam that comes and goes, then paler water. off is how many pixels from the shore
+  function shorePixel(off, x, y, frame, region) {
+    const K = (REGIONS[region] || {}).shallow;
+    if (!K) return null;
+    const wave = Math.sin((x + y) * 0.35 + frame * 0.8) > 0.1;
+    if (off === 0) return wave ? K[0] : K[1];
+    return off === 1 ? (wave ? K[1] : K[2]) : K[off];
+  }
+
+  // type codes match the engine: 1 mud, 2 stone, 3 water, 4 palm, 5 dune, 6 quicksand, 7 salt crust, 8 wooden bridge
   function terrainPixel(type, x, y, frame, region, road) {
     const R = REGIONS[region] || REGIONS.desert;
     if (type === 7) return crustPixel(x, y, R);
+    if (type === 8 || (!type && road >= 4)) return plankPixel(x, y, road);
     if (type === 1) {
       const row = y >> 2, off = row & 1 ? 4 : 0, lx = (x + off) & 7, ly = y & 3;
       if (ly === 3 || lx === 7) return R.mudJoint;
@@ -305,7 +338,7 @@
 
   // ---------- vehicles (16px, or 32px for the boss), all facing up ----------
   function vehicleGrid(design, frame) {
-    const n = ['boss', 'king', 'catapult', 'ship', 'chief', 'driller', 'sultan', 'train', 'traincar'].includes(design) ? 32 : 16, g = blank(n, n);
+    const n = ['boss', 'king', 'catapult', 'ship', 'chief', 'driller', 'sultan', 'train', 'traincar', 'sub'].includes(design) ? 32 : 16, g = blank(n, n);
     const px = (x, y, c) => { if (x >= 0 && y >= 0 && x < n && y < n) g[y][x] = c; };
     const rect = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) px(i, j, c); };
     const tread = (x0, w, y0, y1, outerLeft) => {
@@ -599,6 +632,25 @@
         for (let y = 23; y <= 28; y++) for (let x = 13; x <= 18; x++) if (Math.hypot(x - 15.5, y - 25.5) < 3.2) px(x, y, Math.hypot(x - 14.5, y - 24.5) < 1.6 ? 3 : 2);
         for (let y = 15; y <= 23; y++) { px(15, y, 3); px(16, y, 1); }
         for (let x = 9; x <= 22; x++) px(x, 20, 5);
+        break;
+      }
+      // The giant submarine from above, nose up: a long riveted hull, bow and stern planes, two deck guns,
+      // the conning tower with its periscope and a red scorpion stripe, and the screw at the stern
+      case 'sub': {
+        const half = y => (y < 7 ? 2.2 + Math.sqrt(Math.max(0, y)) * 2.1 : y < 22 ? 7.6 : 7.6 - (y - 21) * 0.62);
+        for (const [y0, w] of [[8, 13], [25, 12]]) for (let j = 0; j < 4; j++) for (let i = 0; i < w - j; i++) { px(15 - i, y0 + j, j === 0 ? 3 : j === 3 ? 1 : 2); px(16 + i, y0 + j, j === 0 ? 3 : 1); }
+        for (let y = 0; y < 31; y++) for (let x = 0; x < 32; x++) {
+          const d = Math.abs(x + 0.5 - 16), h = half(y);
+          if (d <= h) px(x, y, d > h - 1.1 ? 1 : x < 13 ? 3 : x > 19 ? 1 : 2);
+        }
+        for (const y of [5, 10, 21, 26]) for (let x = 0; x < 32; x++) if (Math.abs(x + 0.5 - 16) < half(y) - 1.2) px(x, y, 1);
+        for (const [x, y] of [[11, 8], [20, 8], [10, 13], [21, 13], [10, 18], [21, 18], [12, 24], [19, 24]]) px(x, y, 4);
+        for (const y0 of [4, 23]) { rect(13, y0 + 2, 6, 4, 1); rect(14, y0 + 3, 4, 2, 3); }
+        rect(15, 1, 2, 6, 1); px(15, 1, 4); rect(15, 27, 2, 3, 1);
+        for (let y = 11; y <= 21; y++) for (let x = 11; x <= 20; x++) { const d = Math.hypot((x + 0.5 - 16) / 4.6, (y + 0.5 - 16.4) / 5.6); if (d <= 1) px(x, y, d > 0.8 ? 1 : x < 15 ? 4 : 3); }
+        rect(12, 18, 8, 2, 5);
+        rect(15, 13, 2, 3, '#1C1712'); px(15, 13, '#9CE8FF'); px(16, 13, '#9CE8FF');
+        for (let i = 0; i < 4; i++) { px(12 + i + (frame ? 4 : 0), 31, 4); px(19 - i - (frame ? 4 : 0), 30, 1); }
         break;
       }
       // An armoured flatcar on two bogies, couplings at both ends, with a gun turret in the middle
@@ -1276,6 +1328,6 @@
   }
 
   TB.sprites = {
-    PAL, SKINS, REGIONS, vehicle, shadow, terrainPixel, terrainSwatch, effects, iconURL, kuficCanvas, rng, hash,
+    PAL, SKINS, REGIONS, vehicle, shadow, terrainPixel, shorePixel, terrainSwatch, effects, iconURL, kuficCanvas, rng, hash,
   };
 })();

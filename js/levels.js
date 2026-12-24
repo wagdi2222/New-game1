@@ -1,5 +1,6 @@
 // The journey: six regions, twenty-four stages with different missions and a final battle in the gang's lair,
-// then a second chapter on the salt flats ending with the armoured train, endless stages after that,
+// then a second chapter on the salt flats ending with the armoured train, a third on the pearl islands ending
+// with the giant submarine, endless stages after that,
 // a daily challenge everyone shares, and codes for sharing maps made in the editor.
 // Maps are 13x13 tiles of 16px:
 //   .  sand        #  mud wall     @  fort stone   ~  water       %  palm        -  dune       *  quicksand
@@ -8,6 +9,7 @@
 //   w  open sea for the pirate ship (water that is never filled in)      C  a cage with a prisoner
 //   =  the dry bed of a wadi, where the flash floods run
 //   :  salt crust, smooth and slippery      r  railway sleepers and rails (ground the armoured train runs on)
+//   b v  wooden bridge crossed sideways / up and down (a blast sinks it for a while)      h u  the same planks, too strong to sink
 (function () {
   'use strict';
   const TB = window.TB = window.TB || {};
@@ -24,11 +26,15 @@
     harra: { name: 'حرّة العقارب', maqam: 'hijazkar', mix: [3, 4, 4, 3, 4], icon: 'harra', finale: true },
     // the second chapter: white salt flats and pink brine lakes on the road to the sea
     salt: { name: 'سبخة الملح', maqam: 'ajam', mix: [3, 4, 4, 4, 4], icon: 'salt', chapter: 2 },
+    // the third chapter: sandy islands in a turquoise sea, joined by wooden bridges
+    pearl: { name: 'جزر اللؤلؤ', maqam: 'nawaathar', mix: [4, 4, 4, 2, 4], icon: 'pearl', chapter: 3 },
   };
-  const FINALE = 'harra', CHAPTER2 = 'salt';
-  const regionIndex = r => (r === FINALE ? REGION_ORDER.length : r === CHAPTER2 ? REGION_ORDER.length + 1 : REGION_ORDER.indexOf(r));
-  // the endless arenas after the journey visit the salt flats too
-  const ROTATION = REGION_ORDER.concat(CHAPTER2);
+  const FINALE = 'harra', CHAPTER2 = 'salt', CHAPTER3 = 'pearl';
+  const LATER = [FINALE, CHAPTER2, CHAPTER3];
+  const regionIndex = r => (LATER.includes(r) ? REGION_ORDER.length + LATER.indexOf(r) : REGION_ORDER.indexOf(r));
+  // the endless arenas after the journey visit the salt flats and the islands too; the survival arena, with its
+  // big land bosses and its building between waves, stays on solid ground
+  const ROTATION = REGION_ORDER.concat(CHAPTER2, CHAPTER3), DRY = REGION_ORDER.concat(CHAPTER2);
 
   const MISSIONS = {
     defend: { name: 'دافع عن البئر', well: true },
@@ -80,6 +86,13 @@
     { region: 'salt', mission: 'survive', time: 'night', seed: 283, name: 'ليلة البحيرة الوردية', brief: 'ليلة على شاطئ البحيرة الوردية، والعصابة تهاجم من كل جهة. اصمد حتى الفجر.' },
     { region: 'salt', mission: 'escort', time: 'day', seed: 293, name: 'قافلة الملح', brief: 'قافلة الملح تعود إلى الواحات بعد أن طردنا العصابة من الملّاحات. رافقها حتى الطرف الآخر.' },
     { region: 'salt', mission: 'boss', time: 'dusk', seed: 307, final: true, epilogue: 'end2', name: 'القطار المدرّع', brief: 'آخر ما بقي للوزير: قطار مدرّع يعبر السبخة على سكّته ويقصف كل ما حوله. لا تقف على السكة حين تسمع صفّارته! دمّر عرباته المسلّحة ثم القاطرة.' },
+    // ---------- the third chapter: the vizier slips away to the pearl islands and hides under the sea ----------
+    { region: 'pearl', mission: 'defend', time: 'day', seed: 311, name: 'مرفأ المحّار', brief: 'أفلت الوزير من قطاره إلى جزر اللؤلؤ. الجسور الخشبية طريقك بين الجزر، لكن القنابل تغرقها ساعة ثم يصلحها الغوّاصون. احمِ بئر المرفأ، والتقط المحّار فيه لؤلؤ!' },
+    { region: 'pearl', mission: 'towers', time: 'day', seed: 337, name: 'أبراج المنارة', brief: 'حوّل رجال الوزير منارات الجزر إلى أبراج. اعبر الجسور واهدمها كلها لتعود السفن آمنة.' },
+    { region: 'pearl', mission: 'collect', time: 'dawn', seed: 347, name: 'قِرَب الجزر', brief: 'أهل الجزر بلا ماء عذب، والقِرَب مبعثرة على الشواطئ. اجمعها قبل أن يسبقك الجوّالون فوق الجسور.' },
+    { region: 'pearl', mission: 'vip', time: 'day', seed: 353, name: 'موكب الجسور', brief: 'سأعبر الجسور بنفسي لأطمئن على الغوّاصين. احمِ عربتي من جزيرة إلى جزيرة حتى أنهي جولتي.' },
+    { region: 'pearl', mission: 'survive', time: 'night', seed: 367, name: 'ليلة المنارة', brief: 'انطفأت المنارة، والعصابة تعبر الجسور في الظلام. أضواء عربتك تكشف ما أمامك وتكشفك أيضاً، فأطفئها حين تريد أن تختبئ. اصمد حتى الفجر.' },
+    { region: 'pearl', mission: 'boss', time: 'dusk', seed: 373, final: true, epilogue: 'end3', name: 'الغوّاصة العملاقة', brief: 'الوزير في غوّاصة عملاقة تحت الماء! لا تصيبها وهي غاطسة. راقب الفقاعات لتعرف أين تصعد، واضربها وهي على السطح، وابتعد عن الجسر حين ترى طوربيدها قادماً.' },
   ];
 
   function rng(seed) {
@@ -208,6 +221,53 @@
     if (rand() < 0.4) put(ri(1, 5), ri(4, 9), '*');
   };
 
+  // Sandy islands in a turquoise sea: a winding strait from side to side, an inlet or two running off it,
+  // and wooden bridges over every crossing
+  PAINT.pearl = function (grid, rand, k) {
+    const { blob, line, put, ri } = painter(grid, rand, false);
+    for (let i = 0; i < 2 + k; i++) line(ri(0, 10), ri(1, 10), ri(2, 3), rand() < 0.5, '#');
+    for (let i = 0; i < 2 + k; i++) blob(ri(0, 11), ri(1, 10), 2, 1, '-', 0.8);
+    for (let i = 0; i < 1 + k; i++) put(ri(1, 11), ri(2, 9), '@');
+    // the strait drifts up and down as it crosses, two tiles wide
+    let y0 = ri(4, 6);
+    const top = [];
+    for (let x = 0; x < 13; x++) { if (x && rand() < 0.3) y0 = Math.max(4, Math.min(7, y0 + (rand() < 0.5 ? 1 : -1))); top.push(y0); grid[y0][x] = '~'; grid[y0 + 1][x] = '~'; }
+    // inlets: one up from the strait and one down, on different sides
+    const left = rand() < 0.5, up = left ? ri(2, 4) : ri(8, 10), down = left ? ri(9, 10) : ri(2, 3);
+    for (let y = 1; y < top[up]; y++) grid[y][up] = '~';
+    for (let y = top[down] + 2; y <= 10; y++) grid[y][down] = '~';
+    // palms lean over the shore
+    for (let y = 1; y < 12; y++) for (let x = 0; x < 13; x++) {
+      if (grid[y][x] === '~' || rand() > 0.16) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (grid[y + dy] || [])[x + dx] === '~')) grid[y][x] = '%';
+    }
+    // bridges: three over the strait, one over each inlet, with a clear step at both ends
+    for (const x of [ri(0, 2), ri(5, 7), ri(10, 12)]) {
+      let a = 4, b = 8;
+      while (a < 9 && grid[a][x] !== '~') a++;
+      b = a; while (b < 12 && grid[b][x] === '~' && b - a < 4) b++;
+      if (x === up) a = top[x]; if (x === down) b = Math.min(b, top[x] + 2);
+      for (let y = a; y < b; y++) grid[y][x] = 'v';
+      for (const y of [a - 1, b]) if (grid[y][x] !== '~') grid[y][x] = '.';
+    }
+    for (const [x, y] of [[up, ri(2, 3)], [down, ri(9, 10)]]) if (grid[y][x] === '~') {
+      grid[y][x] = 'b';
+      for (const nx of [x - 1, x + 1]) if (grid[y][nx] !== '~') grid[y][nx] = '.';
+    }
+  };
+  // The submarine's lagoon: deep water down both sides and across the middle, with three bridges over it
+  function lagoon(grid, rand) {
+    const { line, put, ri } = painter(grid, rand, true);
+    for (let i = 0; i < 4; i++) line(ri(2, 5), rand() < 0.5 ? ri(1, 3) : ri(8, 10), ri(1, 3), rand() < 0.6, '#');
+    for (let i = 0; i < 3; i++) put(ri(2, 5), rand() < 0.5 ? ri(1, 4) : ri(7, 10), '%');
+    for (let i = 0; i < 2; i++) put(ri(3, 5), rand() < 0.5 ? ri(2, 3) : ri(8, 9), '-');
+    put(ri(3, 5), 8, '@');
+    for (let y = 1; y < 13; y++) for (const x of [0, 1, 11, 12]) grid[y][x] = '~';
+    for (const y of [5, 6]) for (let x = 0; x < 13; x++) grid[y][x] = x === 3 || x === 6 || x === 9 ? 'v' : '~';
+    for (const x of [3, 6, 9]) for (const y of [4, 7]) grid[y][x] = '.';
+    for (let x = 0; x < 13; x++) grid[0][x] = '.';
+  }
+
   // ---------- reachability: steel, water and boats block, everything else can be crossed or shot ----------
   const blocked = ch => ch === '@' || ch === '~' || ch === 'B' || ch === 'w' || ch === '{' || ch === '}' || ch === '/' || ch === '\\';
   function flood(grid, sx, sy) {
@@ -222,7 +282,7 @@
     }
     return seen;
   }
-  function connect(grid, targets, rand) {
+  function connect(grid, targets, rand, sea) {
     for (let guard = 0; guard < 80; guard++) {
       const seen = flood(grid, 4, 12);
       const missing = targets.filter(([x, y]) => !seen.has(x + ',' + y));
@@ -240,7 +300,11 @@
       const [tx, ty] = missing[0];
       edge.sort((a, b) => Math.abs(a[0] - tx) + Math.abs(a[1] - ty) - Math.abs(b[0] - tx) - Math.abs(b[1] - ty));
       const [bx, by] = edge[Math.floor(rand() * Math.min(3, edge.length))];
-      grid[by][bx] = '#';
+      // out among the islands the way through is another bridge
+      if (sea && grid[by][bx] === '~') {
+        const land = (x, y) => x >= 0 && y >= 0 && x < 13 && y < 13 && seen.has(x + ',' + y);
+        grid[by][bx] = land(bx - 1, by) || land(bx + 1, by) ? 'b' : 'v';
+      } else grid[by][bx] = '#';
     }
     return false;
   }
@@ -252,10 +316,11 @@
     const k = Math.min(2, regionIdx * 0.5 + (def.level || 0) * 0.15);
     const grid = Array.from({ length: 13 }, () => Array(13).fill('.'));
     const boss = def.mission === 'boss';
-    const painted = PAINT[def.region](grid, rand, boss ? Math.max(0, k - 0.5) : k) || {};
+    const sea = def.region === CHAPTER3, deep = boss && sea;
+    const painted = (deep ? lagoon(grid, rand) : PAINT[def.region](grid, rand, boss ? Math.max(0, k - 0.5) : k)) || {};
     const wadiRow = painted.wadi == null ? null : painted.wadi;
     // The boss is 32px wide: thin the arena out so it has room to move
-    if (boss) for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (grid[y][x] !== '.' && grid[y][x] !== 'B' && grid[y][x] !== '=' && rand() < 0.2) grid[y][x] = '.';
+    if (boss && !deep) for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (grid[y][x] !== '.' && grid[y][x] !== 'B' && grid[y][x] !== '=' && rand() < 0.2) grid[y][x] = '.';
     // The armoured train's line crosses the salt flats two tiles below the gates
     const rails = boss && def.region === CHAPTER2 ? 2 : null;
     // The pirate ship sails the two water tiles down the left edge; the top row stays a way past it
@@ -290,7 +355,12 @@
       waypoints = [[-1, r0], [c1, r0], [c1, r1], [13, r1]];
     }
     const opts = { well: MISSIONS[def.mission].well, boss, road };
-    for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (reserved(x, y, opts)) grid[y][x] = '.';
+    for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (reserved(x, y, opts)) {
+      if (deep && (grid[y][x] === '~' || grid[y][x] === 'v')) continue;
+      // a road over the sea runs on planks too strong to sink
+      const planks = sea && road && road.has(x + ',' + y) && '~bv'.includes(grid[y][x]);
+      grid[y][x] = planks ? (road.has((x - 1) + ',' + y) && road.has((x + 1) + ',' + y) ? 'h' : 'u') : '.';
+    }
     if (rails != null) for (const y of [rails, rails + 1]) for (let x = 0; x < 13; x++) grid[y][x] = 'r';
 
     const free = (x, y) => grid[y][x] === '.' && !reserved(x, y, opts);
@@ -339,8 +409,8 @@
         grid[y][x] = 'L'; placed++;
       }
     }
-    connect(grid, targets, rand);
-    return { rows: grid.map(r => r.join('')), waypoints, stops, wadi: wadiRow, rails };
+    connect(grid, targets, rand, sea);
+    return { rows: grid.map(r => r.join('')), waypoints, stops, wadi: wadiRow, rails, lagoon: deep };
   }
 
   function params(mission, regionIdx, level, region) {
@@ -353,7 +423,7 @@
       case 'vip': return { vipHp: 8 };
       case 'intercept': return { wagons: 4 + (regionIdx >= 3 ? 1 : 0), wagonHp: 4 + Math.floor(regionIdx / 2) };
       case 'survive': return { seconds: 60 + regionIdx * 15 };
-      case 'boss': return { bossHp: region === FINALE ? 150 : region === CHAPTER2 ? 100 : Math.min(110, 50 + regionIdx * 15), boss: BOSS_OF[region] };
+      case 'boss': return { bossHp: region === FINALE ? 150 : region === CHAPTER2 ? 100 : region === CHAPTER3 ? 120 : Math.min(110, 50 + regionIdx * 15), boss: BOSS_OF[region] };
     }
     return {};
   }
@@ -364,13 +434,13 @@
     const map = build(Object.assign({}, def, { level, towers }));
     return {
       n, name: def.name, region: def.region, mission: def.mission, time: def.time, brief: def.brief,
-      rows: map.rows, waypoints: map.waypoints, stops: map.stops, wadi: map.wadi, rails: map.rails, level, regionIdx,
+      rows: map.rows, waypoints: map.waypoints, stops: map.stops, wadi: map.wadi, rails: map.rails, lagoon: map.lagoon, level, regionIdx,
       well: MISSIONS[def.mission].well, mix: REGIONS[def.region].mix,
       params: params(def.mission, regionIdx, level, def.region), final: !!def.final, epilogue: def.epilogue || null,
     };
   }
 
-  const BOSS_OF = { desert: 'king', oasis: 'fort', mountains: 'catapult', coast: 'ship', oldcity: 'chief', wadi: 'driller', harra: 'sultan', salt: 'train' };
+  const BOSS_OF = { desert: 'king', oasis: 'fort', mountains: 'catapult', coast: 'ship', oldcity: 'chief', wadi: 'driller', harra: 'sultan', salt: 'train', pearl: 'sub' };
   const MISSION_CYCLE = ['defend', 'collect', 'towers', 'escort', 'rescue', 'survive', 'intercept', 'vip', 'boss'];
   const DEFAULT_BRIEF = {
     defend: 'موجة جديدة من العقارب تقترب. احمِ البئر.',
@@ -421,6 +491,19 @@
     }
   }
 
+  // The nightmare plays every stage in the mirror: left and right change places, and a road is walked from its
+  // other end so that caravans and wagons still come in from the left. The pirate ship keeps to its own shore.
+  function mirror(st) {
+    if (st.mirrored || st.duel || st.params && st.params.boss === 'ship') return st;
+    const w = 12, rows = st.rows.map(r => [...r].reverse().map(c => MIRROR[c] || c).join('').replace(/~B/g, 'B~'));
+    const n = st.waypoints && st.waypoints.length;
+    return Object.assign({}, st, {
+      rows, mirrored: true,
+      waypoints: n ? st.waypoints.map(([x, y]) => [w - x, y]).reverse() : st.waypoints,
+      stops: n && st.stops ? st.stops.map(i => n - 1 - i).sort((a, b) => a - b) : st.stops,
+    });
+  }
+
   function dayKey(date) {
     const d = date || new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -432,10 +515,11 @@
   }
 
   TB.levels = {
-    REGION_ORDER, REGIONS, MISSIONS, BOSS_OF, FINALE, CHAPTER2, ROTATION,
+    REGION_ORDER, REGIONS, MISSIONS, BOSS_OF, FINALE, CHAPTER2, CHAPTER3, ROTATION, mirror,
     count: CAMPAIGN.length,
     // the stages of the second chapter, on the journey map after the final battle
     chapter2: CAMPAIGN.map((d, i) => (d.region === CHAPTER2 ? i + 1 : 0)).filter(Boolean),
+    chapter3: CAMPAIGN.map((d, i) => (d.region === CHAPTER3 ? i + 1 : 0)).filter(Boolean),
     regionOf: n => CAMPAIGN[Math.min(n, CAMPAIGN.length) - 1].region,
     get(n) {
       if (n <= CAMPAIGN.length) return stageFrom(CAMPAIGN[n - 1], n, n - 1);
@@ -493,7 +577,7 @@
     },
     // The survival arena: a well in an open field, raiders from every side, wave after wave
     survival(seed) {
-      const sd = seed || 1, region = ROTATION[sd % ROTATION.length];
+      const sd = seed || 1, region = DRY[sd % DRY.length];
       const st = generated(0, sd % 100000 + 7, region, 'defend', 8, 'ساحة الصمود');
       st.mission = 'arena';
       st.arena = true;

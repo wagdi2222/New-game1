@@ -104,6 +104,7 @@
     sikah: [0, 1.5, 3.5, 5, 6.5, 8.5, 10.5],
     hijazkar: [0, 1, 4, 5, 7, 8, 11],
     ajam: [0, 2, 4, 5, 7, 9, 11],
+    nawaathar: [0, 2, 3, 6, 7, 8, 11],
   };
   const TONIC = 146.83; // D3
   const freqOf = (maqam, degree, octave) => {
@@ -118,7 +119,7 @@
     [[2, 1], [3, 1], [4, 2], [3, 1], [2, 1], [1, 2], [2, 1], [1, 1], [0, 4], [null, 2]],
   ];
   const SONG = [0, 1, 0, 3, 2, 1, 2, 3];
-  const RHYTHMS = { maqsum: 'DT.TD.T.', baladi: 'DD.TD.T.', saidi: 'DT.DD.T.', malfuf: 'D..T..k.', menu: 'D...T.k.', ayyub: 'D.kTD.kT' };
+  const RHYTHMS = { maqsum: 'DT.TD.T.', baladi: 'DD.TD.T.', saidi: 'DT.DD.T.', malfuf: 'D..T..k.', menu: 'D...T.k.', ayyub: 'D.kTD.kT', bahri: 'D.TkD.TT' };
   const SCORE = (() => {
     const steps = [];
     for (const p of SONG) for (const [deg, len] of PHRASES[p]) { steps.push(deg == null ? null : [deg, len]); for (let i = 1; i < len; i++) steps.push(undefined); }
@@ -190,6 +191,12 @@
     chug: t => { noise(t, 0.08, { freq: 900, vol: 0.05 }); noise(t + 0.12, 0.06, { freq: 700, vol: 0.035 }); },
     // the shimmer of the mirage: a soft rising glassy chord
     mirage: t => { for (const [f, d] of [[880, 0], [1108, 0.06], [1320, 0.12]]) tone(f, t + d, 0.5, { vol: 0.025, type: 'sine', to: f * 1.06 }); },
+    // the islands: a pearl, planks and hulls in the water, bubbles, a torpedo's whirr, a headlight switch
+    pearl: t => [1319, 1760, 2217, 2637].forEach((f, i) => tone(f, t + i * 0.055, 0.22, { vol: 0.045, type: 'sine' })),
+    splash: t => { noise(t, 0.5, { freq: 2400, to: 500, filter: 'bandpass', q: 0.8, vol: 0.22 }); noise(t + 0.12, 0.6, { freq: 900, to: 300, vol: 0.1 }); },
+    bubbles: t => { for (let i = 0; i < 9; i++) tone(260 + Math.random() * 380, t + i * 0.09, 0.08, { vol: 0.05, type: 'sine', to: 700 + Math.random() * 300 }); },
+    torpedo: t => { noise(t, 0.9, { freq: 500, to: 1400, filter: 'bandpass', q: 2, vol: 0.12 }); tone(130, t, 0.8, { type: 'triangle', to: 210, vol: 0.06 }); },
+    switch: t => { tone(1500, t, 0.03, { type: 'square', vol: 0.035 }); tone(980, t + 0.04, 0.03, { type: 'square', vol: 0.03 }); },
     slide: t => noise(t, 0.22, { freq: 5200, to: 2600, vol: 0.05, filter: 'highpass' }),
     armor: t => { tone(260, t, 0.05, { vol: 0.07, to: 190 }); noise(t, 0.04, { freq: 4000, vol: 0.05, filter: 'highpass' }); },
     hurt: t => { tone(180, t, 0.12, { vol: 0.1, to: 90, type: 'sawtooth' }); noise(t, 0.08, { freq: 1800, vol: 0.1 }); },

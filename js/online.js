@@ -5,7 +5,7 @@
   'use strict';
   const TB = window.TB, L = TB.levels;
   const $ = id => document.getElementById(id);
-  const VERSION = 3, SNAP_EVERY = 3, MAX = 4;
+  const VERSION = 4, SNAP_EVERY = 3, MAX = 4;
   // Silence before a phone counts as gone (ms). Phones that switch to WhatsApp keep answering for a while.
   const QUIET_LOBBY = 30000, QUIET_BATTLE = 20000, QUIET_HOST = 30000, QUIET_HOST_PAUSED = 90000, WEAK = 3500;
   const SITE = 'https://wagdi2222.github.io/New-game1/';
@@ -135,6 +135,9 @@
         break;
       case 'card':
         if (p && p.gamePid != null && O.inGame) ui().game.pickCard(p.gamePid, String(d.id));
+        break;
+      case 'build':
+        if (p && p.gamePid != null && O.inGame && !O.hostPaused) { if (d.b === 'ready') ui().game.setReady(p.gamePid); else ui().game.build(p.gamePid, String(d.b)); }
         break;
       case 'chat': {
         const now = performance.now();
@@ -289,7 +292,8 @@
           skinsCollected: st.skinsCollected, skinsStolen: st.skinsStolen, combo: st.combo, towers: st.towers, boss: st.boss, falconUses: st.falconUses, kills: st.kills, eliteKills: st.eliteKills || 0,
           prisonersSaved: st.prisonersSaved, prisonersLost: st.prisonersLost, vipHit: st.vipHit, storms: st.storms,
           maxCombo: st.maxCombo, furies: st.furies, crates: st.crates, barrelBest: st.barrelBest,
-          wagonsStopped: st.wagonsStopped, wagonsEscaped: st.wagonsEscaped, floods: st.floods, drowned: st.drowned, smokes: st.smokes, traps: st.traps, missiles: st.missiles, weaponKills: st.weaponKills },
+          wagonsStopped: st.wagonsStopped, wagonsEscaped: st.wagonsEscaped, floods: st.floods, drowned: st.drowned, smokes: st.smokes, traps: st.traps, missiles: st.missiles, weaponKills: st.weaponKills,
+          pearls: st.pearls || 0, built: st.built || 0 },
       },
     }, true);
     O.inGame = false;
@@ -359,7 +363,7 @@
           vehicles: (Array.isArray(d.veh) ? d.veh : []).map(v => (TB.consts.VEHICLES[v] ? v : 'guard')),
         });
         const g = u.game;
-        if (Array.isArray(d.map) && d.map.length === g.map.length) { g.map.set(d.map.map(v => clamp(v, 0, 6, 0))); g.redrawTerrain(); }
+        if (Array.isArray(d.map) && d.map.length === g.map.length) { g.map.set(d.map.map(v => clamp(v, 0, 8, 0))); g.redrawTerrain(); }
         break;
       }
       case 'chat':
@@ -474,6 +478,7 @@
   }
   function clientFalcon() { send(O.conn, { t: 'falcon' }); }
   function clientWeapon(w) { send(O.conn, { t: 'wpn', w }); }
+  function clientBuild(b) { send(O.conn, { t: 'build', b }); }
   function clientCard(id) { send(O.conn, { t: 'card', id }); }
 
   // Every second: the host checks on its guests, a guest checks on the host
@@ -598,5 +603,5 @@
     setInterval(heartbeat, 1000);
   }
 
-  Object.assign(O, { init, open, hostStart, hostFrame, hostEnd, capture, setPause, toLobby, clientFrame, clientFalcon, clientWeapon, clientCard, leave, renderRoom, chat, give, horn, arenaRun });
+  Object.assign(O, { init, open, hostStart, hostFrame, hostEnd, capture, setPause, toLobby, clientFrame, clientFalcon, clientWeapon, clientCard, clientBuild, leave, renderRoom, chat, give, horn, arenaRun });
 })();

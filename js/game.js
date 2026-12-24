@@ -7,7 +7,7 @@
   const S = TB.sprites;
 
   const FIELD = 208, NC = 52;
-  const EMPTY = 0, MUD = 1, STONE = 2, WATER = 3, PALM = 4, DUNE = 5, QUICK = 6, SALT = 7;
+  const EMPTY = 0, MUD = 1, STONE = 2, WATER = 3, PALM = 4, DUNE = 5, QUICK = 6, SALT = 7, BRIDGE = 8;
   const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
   const WELL = { x: 96, y: 192 };
   const P_SPAWN = [{ x: 64, y: 192 }, { x: 128, y: 192 }, { x: 32, y: 192 }, { x: 160, y: 192 }];
@@ -45,6 +45,16 @@
     // the second chapter: the vizier's armoured train runs back and forth on its line across the salt flats
     train: { id: 'train', tag: 'قلعة تجري على سكّة حديد', name: 'القطار المدرّع', short: 'القطار', arrives: 'وصل', design: 'train', pal: 'enemy', speed: 0.5, bullet: 2.8, score: 7000, coins: 350, fire: 1 },
   };
+  // the third chapter: the vizier's submarine, out of reach under water, surfacing around the islands to fire
+  BOSSES.sub = { id: 'sub', tag: 'تغوص وتصعد حيث لا تتوقع', name: 'الغوّاصة العملاقة', short: 'الغوّاصة', arrives: 'وصلت', design: 'sub', pal: 'sea', speed: 1.1, bullet: 2.8, score: 8000, coins: 400, fire: 1 };
+  // her decks: x of the two bridgeless berths in the middle strait, the side channels, and the three bridges (x of their middle)
+  const SUB_ROW = 80, SUB_MID = [64, 112], SUB_SIDE = [0, 176], SUB_BRIDGES = [56, 104, 152], BRIDGE_REPAIR = 540;
+  // What the guardians can build between waves of the survival arena, with the dirhams the battle has earned
+  const BUILDS = {
+    wall: { name: 'سور', desc: 'يوقف المركبات والقذائف، وتعبره قذائفكم', cost: 15, hp: 6, max: 18 },
+    gun: { name: 'مدفع حارس', desc: 'يطلق وحده على أقرب عدو', cost: 50, hp: 6, max: 4 },
+  };
+  const BUILD_ORDER = Object.keys(BUILDS), BUILD_TIME = 60 * 25, GUN_REACH = 80;
   // the armoured train's cars, behind the locomotive
   const TRAIN_CARS = ['gun', 'mortar', 'troop', 'gun'], CAR_NAME = { gun: 'عربة المدفع', mortar: 'عربة الهاون', troop: 'عربة الجنود' };
   // What the sultan learns at each quarter of his health, and how the announcer calls it
@@ -66,6 +76,8 @@
     easy: { lives: 4, eSpeed: 0.85, eFire: 0.55, eBullet: 0.85, maxOn: 3, spawnMul: 1.3, shield: 300, chase: 0.6, wellHp: 6, skinAllow: 3, camels: 1, bossMul: 0.75, timeMul: 0.85, loot: 2, elite: 0.6 },
     normal: { lives: 3, eSpeed: 1, eFire: 1, eBullet: 1, maxOn: 4, spawnMul: 1, shield: 180, chase: 1, wellHp: 4, skinAllow: 2, camels: 2, bossMul: 1, timeMul: 1, loot: 1, elite: 1 },
     hard: { lives: 3, eSpeed: 1.12, eFire: 1.45, eBullet: 1.1, maxOn: 5, spawnMul: 0.8, shield: 150, chase: 1.3, wellHp: 3, skinAllow: 1, camels: 2, bossMul: 1.3, timeMul: 1.15, loot: 1, elite: 1.5 },
+    // opened by finishing the first two parts: the journey in the mirror, with elites everywhere
+    nightmare: { lives: 2, eSpeed: 1.2, eFire: 1.7, eBullet: 1.18, maxOn: 5, spawnMul: 0.72, shield: 130, chase: 1.45, wellHp: 3, skinAllow: 1, camels: 2, bossMul: 1.5, timeMul: 1.2, loot: 1, elite: 3 },
   };
   const POWERUPS = ['shield', 'whirl', 'mason', 'hammer', 'falcon', 'dates', 'coffee', 'qirba', 'najda', 'triple'];
   // A chain of kills close together multiplies the points; the announcer names each link
@@ -195,6 +207,7 @@
       this.clouds = []; this.traps = []; this.missiles = [];
       this.rain = 0; this.bolts = []; this.flashT = 0; this.quake = 0; this.carpet = null; this.evNext = -1;
       this.mirages = []; this.train = null;
+      this.pearls = []; this.broken = []; this.builds = []; this.lampA = [];
       this.vq.length = 0; this.vqNet.length = 0;
       this.decalctx.clearRect(0, 0, FIELD, FIELD);
     }
@@ -248,7 +261,7 @@
       }
       if (this.mission === 'rescue') {
         for (const c of this.cages) c.hp = c.max = p.cageHp || 3;
-        this.need = Math.max(1, this.cages.length - (this.difficulty === 'hard' ? 0 : 1));
+        this.need = Math.max(1, this.cages.length - (this.difficulty === 'hard' || this.difficulty === 'nightmare' ? 0 : 1));
       }
       if (this.mission === 'intercept') {
         this.waypoints = st.waypoints.map(([x, y]) => [x * 16, y * 16]);
@@ -262,8 +275,8 @@
         const [sx, sy] = this.waypoints[0], hp = Math.round((p.vipHp || 6) * (this.difficulty === 'easy' ? 1.5 : 1));
         this.vip = { team: 'p', vip: true, size: 16, x: sx, y: sy, hp, max: hp, wp: 1, dir: 1, wait: 0, waited: 0, flash: 0, dead: false, arrived: false, cooldown: 90, bullets: 0, anim: 0, stopsDone: 0 };
       }
-      for (const pl of this.players) { pl.trail = []; pl.mods = {}; pl.spoils = 0; }
-      this.arena = this.mission === 'arena' ? { wave: 0, cleared: 0, phase: 'rest', t: ARENA_REST + 60, offers: [], picks: [] } : null;
+      for (const pl of this.players) { pl.trail = []; pl.mods = {}; pl.spoils = 0; pl.lights = true; pl.loud = 0; }
+      this.arena = this.mission === 'arena' ? { wave: 0, cleared: 0, phase: 'rest', t: ARENA_REST + 60, offers: [], picks: [], ready: [] } : null;
       // A sandstorm may blow through daytime battles once the journey is under way
       this.storm = 0; this.stormDir = 1; this.stormMax = 0;
       this.stormNext = !st.duel && this.mission !== 'tutorial' && st.time !== 'night' && (st.level || 0) >= 2 ? Math.round(60 * (25 + Math.random() * 35)) : -1;
@@ -281,6 +294,8 @@
         if (this.bossType === 'ship' && !this.shipLane()) this.bossType = 'fort';
         // The train needs its railway; a map without one gets the fort instead
         if (this.bossType === 'train' && st.rails == null) this.bossType = 'fort';
+        // The submarine needs her lagoon
+        if (this.bossType === 'sub' && !st.lagoon) this.bossType = 'fort';
         this.rocks = 0;
       }
       this.spawnTimer = 40;
@@ -316,6 +331,7 @@
       // Oil barrels on the field, and now and then a supply plane, outside duels and the lesson
       const extras = !this.duel && this.mission !== 'tutorial';
       if (extras) this.placeBarrels(this.mission === 'boss' ? 3 : 2 + ((st.level || 0) >= 6 ? 1 : 0) + ((st.level || 0) >= 12 ? 1 : 0));
+      if (extras && this.region === 'pearl') this.placePearls(3);
       this.dropNext = extras ? Math.round(60 * (28 + Math.random() * 16)) : -1;
       for (const inp of this.inputs) { inp.dir = -1; inp.fire = false; }
       this.state = 'intro';
@@ -326,7 +342,7 @@
       this.state = 'play';
       for (const pl of this.players) this.spawnPlayer(pl);
       if (this.mission === 'boss') {
-        const at = this.bossType === 'ship' ? { x: 0, y: 64 } : this.bossType === 'train' ? { x: FIELD + 8, y: this.stage.rails * 16 } : { x: 88, y: 0 };
+        const at = this.bossType === 'ship' ? { x: 0, y: 64 } : this.bossType === 'train' ? { x: FIELD + 8, y: this.stage.rails * 16 } : this.bossType === 'sub' ? { x: SUB_MID[0], y: SUB_ROW } : { x: 88, y: 0 };
         this.spawns.push({ team: 'e', kind: -1, x: at.x, y: at.y, t: 90, big: true, btype: this.bossType });
       }
       this.sound('start');
@@ -350,7 +366,9 @@
     parse(rows, waypoints, well) {
       this.map.fill(EMPTY);
       this.road.fill(0);
-      const TYPES = { '#': MUD, '@': STONE, '~': WATER, '%': PALM, '-': DUNE, '*': QUICK, ':': SALT, B: WATER, w: WATER };
+      const TYPES = { '#': MUD, '@': STONE, '~': WATER, '%': PALM, '-': DUNE, '*': QUICK, ':': SALT, B: WATER, w: WATER, b: BRIDGE, v: BRIDGE };
+      // road codes: 3 railway, 4 and 5 planks laid for crossing sideways and up or down
+      const ROAD = { '=': 2, r: 3, h: 4, u: 5, b: 4, v: 5 };
       const HALF = {
         '[': [MUD, 0, 0, 2, 4], ']': [MUD, 2, 0, 2, 4], '^': [MUD, 0, 0, 4, 2], '_': [MUD, 0, 2, 4, 2],
         '{': [STONE, 0, 0, 2, 4], '}': [STONE, 2, 0, 2, 4], '/': [STONE, 0, 0, 4, 2], '\\': [STONE, 0, 2, 4, 2],
@@ -364,9 +382,9 @@
           else if (ch === 'L') this.lanterns.push({ x: px + 3, y: py + 2 });
           else if (ch === 'B') this.dhows.push({ x: px, y: py });
           else if (ch === 'C') this.cages.push({ x: px, y: py, hp: 3, max: 3, open: false, flash: 0 });
-          if (ch === '=' || ch === 'r') {
-            for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) this.road[(ty * k + y) * NC + tx * k + x] = ch === 'r' ? 3 : 2;
-            continue;
+          if (ROAD[ch]) {
+            for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) this.road[(ty * k + y) * NC + tx * k + x] = ROAD[ch];
+            if (!TYPES[ch]) continue;
           }
           let type = TYPES[ch], x0 = 0, y0 = 0, w = k, h = k;
           if (!type && HALF[ch]) {
@@ -386,7 +404,7 @@
               if (tx < 0 || tx > 12) continue;
               for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
                 const idx = (ty * 4 + y) * NC + tx * 4 + x;
-                this.road[idx] = 1;
+                if (this.road[idx] < 4) this.road[idx] = 1;
                 this.map[idx] = EMPTY;
               }
             }
@@ -394,18 +412,26 @@
         }
       }
       this.animCells = [];
-      for (let i = 0; i < this.map.length; i++) if (this.map[i] === WATER || this.map[i] === QUICK) this.animCells.push(i);
+      for (let i = 0; i < this.map.length; i++) if (this.map[i] === WATER || this.map[i] === QUICK || this.map[i] === BRIDGE) this.animCells.push(i);
       this.redrawTerrain();
     }
 
     // ---------- terrain drawing ----------
     paintCell(cx, cy) {
       const i0 = cy * NC + cx, type = this.map[i0], road = this.road[i0], d = this.bgImg.data;
-      const drawn = type === MUD || type === STONE || type === WATER || type === DUNE || type === QUICK || type === SALT ? type : EMPTY;
+      const drawn = type === MUD || type === STONE || type === WATER || type === DUNE || type === QUICK || type === SALT || type === BRIDGE ? type : EMPTY;
       const low = drawn !== MUD && drawn !== STONE;
+      // around the islands the sea is pale and foamy where it meets the sand
+      const sea = drawn === WATER && this.region === 'pearl', dry = (ax, ay) => { if (ax < 0 || ay < 0 || ax >= NC || ay >= NC) return false; const c = this.map[ay * NC + ax]; return c !== WATER && c !== BRIDGE && this.road[ay * NC + ax] < 4; };
+      const shore = sea && [dry(cx, cy - 1), dry(cx + 1, cy), dry(cx, cy + 1), dry(cx - 1, cy)];
       for (let y = cy * 4; y < cy * 4 + 4; y++) {
         for (let x = cx * 4; x < cx * 4 + 4; x++) {
-          const i = (y * FIELD + x) * 4, col = S.terrainPixel(drawn, x, y, this.waterFrame, this.region, road);
+          const i = (y * FIELD + x) * 4;
+          let col = S.terrainPixel(drawn, x, y, this.waterFrame, this.region, road);
+          if (sea) {
+            const off = Math.min(shore[0] ? y & 3 : 9, shore[1] ? 3 - (x & 3) : 9, shore[2] ? 3 - (y & 3) : 9, shore[3] ? x & 3 : 9);
+            if (off < 9) col = S.shorePixel(off, x, y, this.waterFrame, this.region) || col;
+          }
           // walls and palms cast a short shadow down and to the right
           const k = low && this.shaded(x, y) ? (drawn === WATER ? 0.82 : 0.76) : 1;
           d[i] = col[0] * k; d[i + 1] = col[1] * k; d[i + 2] = col[2] * k; d[i + 3] = 255;
@@ -524,6 +550,7 @@
         // A tank a camel walked past can always drive away from it
         if (!hit(t.x, t.y, s, s, c.x, c.y, 16, 16)) return true;
       }
+      for (const b of this.builds) if (hit(x, y, s, s, b.x, b.y, 16, 16) && !hit(t.x, t.y, s, s, b.x, b.y, 16, 16)) return true;
       if (this.train) for (const c of this.train.cars) if (hit(x, y, s, s, c.x + 1, c.y + 1, 30, 30) && !hit(t.x, t.y, s, s, c.x + 1, c.y + 1, 30, 30)) return true;
       for (const o of this.tanks) {
         if (o === t || o.dead || o.dig >= 2) continue;
@@ -600,6 +627,7 @@
     fire(t) {
       if (t.cooldown > 0 || t.stun > 0) return;
       if (t.team === 'p') {
+        this.players[t.pid].loud = 50;
         const pl = this.players[t.pid], spec = PLAYER[pl.level], fury = pl.furyT > 0, triple = pl.triple > 0, veh = this.vehOf(t.pid);
         if (veh.lob) return this.lob(t, pl, spec, fury, triple);
         const offs = veh.twin ? (triple ? [-8, -3, 3, 8] : [-3, 3]) : triple ? [-5, 0, 5] : [0];
@@ -720,6 +748,7 @@
     updatePlayer(pl) {
       if (pl.coffee > 0) pl.coffee--;
       if (pl.wcd > 0) pl.wcd--;
+      if (pl.loud > 0) pl.loud--;
       if (pl.triple > 0) pl.triple--;
       if (pl.furyT > 0 && --pl.furyT === 0 && pl.tank) { pl.tank.fury = false; this.vfx('T', Math.round(pl.tank.x + 8), Math.round(pl.tank.y - 4), 'هدأت الحميّة', '#F4E6C8'); }
       const p = pl.tank, inp = this.inputs[pl.pid];
@@ -758,6 +787,16 @@
       if (p.moving) p.anim++;
       if (this.mission === 'rescue') this.markTrail(pl, p);
       if (inp.fire) this.fire(p);
+      for (const q of this.pearls) {
+        if (q.taken || !hit(p.x + 1, p.y + 1, 14, 14, q.x, q.y, 10, 10)) continue;
+        q.taken = true;
+        this.stats.pearls = (this.stats.pearls || 0) + 1;
+        this.addScore(200, q.x + 5, q.y + 4);
+        this.coins += 20;
+        this.vfx('T', q.x + 5, q.y - 4, 'لؤلؤة!', '#FFF3F8');
+        this.sound('pearl');
+        this.vibrate(20);
+      }
       for (const sk of this.skins) {
         if (sk.taken || !hit(p.x + 2, p.y + 2, 12, 12, sk.x + 2, sk.y + 2, 12, 12)) continue;
         sk.taken = 'p';
@@ -790,6 +829,10 @@
     // ---------- the survival arena ----------
     updateArena() {
       const a = this.arena;
+      if (a.phase === 'build') {
+        if (--a.t <= 0 || this.players.every(pl => pl.away || a.ready[pl.pid] || (!pl.tank && pl.respawn <= 0))) { a.phase = 'rest'; a.t = ARENA_REST; }
+        return;
+      }
       if (a.phase === 'rest') { if (--a.t <= 0) this.startWave(); return; }
       if (a.phase === 'fight') {
         if (!this.queue.length && !this.tanks.some(t => t.team === 'e') && !this.spawns.some(s => s.team === 'e')) this.waveCleared();
@@ -800,7 +843,7 @@
       for (const pl of waiting) if (pl.away && a.offers[pl.pid]) this.pickCard(pl.pid, a.offers[pl.pid][0]);
       if (--a.t <= 0) {
         for (const pl of this.players) if (!a.picks[pl.pid] && a.offers[pl.pid]) this.pickCard(pl.pid, a.offers[pl.pid][Math.floor(Math.random() * 3)]);
-        a.phase = 'rest'; a.t = ARENA_REST;
+        this.startBuilding();
       }
     }
     startWave() {
@@ -824,10 +867,11 @@
     waveCleared() {
       const a = this.arena;
       a.phase = 'cards'; a.t = CARD_TIME; a.cleared = a.wave;
-      this.coins += 15 + a.wave * 5;
+      this.coins += 30 + a.wave * 8;
       this.addScore(200 * a.wave, 104, 90);
       // a breather: the well and every guardian mend a little, and those knocked out come back with one life
       if (this.well && !this.well.dead) this.well.hp = Math.min(this.well.max, this.well.hp + 2);
+      for (const b of this.builds) b.hp = Math.min(b.max, b.hp + 2);
       for (const pl of this.players) {
         if (pl.tank) pl.tank.hp = Math.min(pl.tank.max, pl.tank.hp + 1);
         else if (pl.lives <= 0 && !pl.away) { pl.lives = 1; pl.respawn = 40; }
@@ -861,8 +905,105 @@
       if (p) this.vfx('T', Math.round(p.x + 8), Math.round(p.y - 2), CARDS[id].name, '#FFE27A');
       this.sound('appear');
       // everyone chose: on to the next wave after a short pause
-      if (this.players.every(q => a.picks[q.pid] || !a.offers[q.pid])) { a.phase = 'rest'; a.t = ARENA_REST; }
+      if (this.players.every(q => a.picks[q.pid] || !a.offers[q.pid])) this.startBuilding();
       return true;
+    }
+
+    // ---------- defences between waves ----------
+    startBuilding() {
+      const a = this.arena;
+      if (a.phase === 'build') return;
+      a.phase = 'build'; a.t = BUILD_TIME; a.ready = this.players.map(() => false);
+    }
+    // Where a piece would go: the 16px square just ahead of the car, on the 8px grid
+    buildSpot(p) {
+      const near = v => Math.round(v / 8) * 8;
+      return p.dir === 0 ? { x: near(p.x), y: Math.floor((p.y - 16) / 8) * 8 } : p.dir === 2 ? { x: near(p.x), y: Math.ceil((p.y + 16) / 8) * 8 } :
+        p.dir === 1 ? { x: Math.ceil((p.x + 16) / 8) * 8, y: near(p.y) } : { x: Math.floor((p.x - 16) / 8) * 8, y: near(p.y) };
+    }
+    canBuild(x, y) {
+      // the gates along the top and the guardians' own starting squares stay open
+      if (x < 0 || y < 24 || x > FIELD - 16 || y > FIELD - 16) return false;
+      if (this.cellsIn(x, y, 16, 16, c => solid(c) || c === QUICK || c === BRIDGE)) return false;
+      if (this.well && hit(x, y, 16, 16, this.well.x, this.well.y, 16, 16)) return false;
+      if (P_SPAWN.slice(0, this.nPlayers).some(sp => hit(x, y, 16, 16, sp.x, sp.y, 16, 16))) return false;
+      if (this.builds.some(b => hit(x, y, 16, 16, b.x, b.y, 16, 16)) || this.tanks.some(t => !t.dead && hit(x, y, 16, 16, t.x, t.y, t.size, t.size))) return false;
+      if (this.barrels.some(b => !b.dead && hit(x, y, 16, 16, b.x, b.y, 8, 8))) return false;
+      return !(this.drop && this.drop.phase > 0 && hit(x, y, 16, 16, this.drop.x, this.drop.y, 16, 16));
+    }
+    buildCap(type) { return BUILDS[type].max + (type === 'gun' ? this.nPlayers - 1 : 0); }
+    build(pid, type) {
+      const a = this.arena, pl = this.players[pid], p = pl && pl.tank, spec = BUILDS[type];
+      if (!a || a.phase !== 'build' || this.state !== 'play' || !p || !spec) return false;
+      const spot = this.buildSpot(p);
+      // facing a piece that already stands there takes it down again, for what is left of it
+      const old = this.builds.find(b => Math.abs(b.x - spot.x) < 8 && Math.abs(b.y - spot.y) < 8);
+      if (old) {
+        const back = Math.floor(BUILDS[old.type].cost * old.hp / old.max);
+        this.builds = this.builds.filter(b => b !== old);
+        this.stats.built--;
+        this.coins += back;
+        this.vfx('d', old.x + 8, old.y + 8);
+        this.vfx('T', old.x + 8, old.y - 2, '+' + arabic(back), '#BFF7CE');
+        this.sound('mud');
+        return true;
+      }
+      const why = this.coins < spec.cost ? 'الدراهم لا تكفي' : this.builds.filter(b => b.type === type).length >= this.buildCap(type) ? 'بلغتم الحد' : !this.canBuild(spot.x, spot.y) ? 'لا مكان هنا' : '';
+      if (why) { this.vfx('T', Math.round(p.x + 8), Math.round(p.y - 2), why, '#FFB59A'); return false; }
+      this.coins -= spec.cost;
+      this.builds.push({ type, x: spot.x, y: spot.y, hp: spec.hp, max: spec.hp, flash: 0, a: -Math.PI / 2, cd: 0, shot: 0, tx: 0, ty: 0, pid });
+      this.stats.built = (this.stats.built || 0) + 1;
+      this.vfx('d', spot.x + 8, spot.y + 8);
+      this.vfx('T', spot.x + 8, spot.y - 2, '−' + arabic(spec.cost), '#FFE27A');
+      this.sound('mason');
+      return true;
+    }
+    setReady(pid) {
+      const a = this.arena;
+      if (!a || a.phase !== 'build' || !this.players[pid] || a.ready[pid]) return false;
+      a.ready[pid] = true;
+      this.sound('appear');
+      return true;
+    }
+    damageBuild(b, n) {
+      if (b.dead) return;
+      b.hp -= n; b.flash = 10;
+      if (b.hp > 0) { this.sound('wall'); return; }
+      b.dead = true;
+      this.addEffect({ x: b.x + 8, y: b.y + 8, kind: 'big', t: 0, light: true });
+      this.sound(b.type === 'gun' ? 'tower' : 'mud');
+    }
+    // Nothing solid between two points (guns shoot in straight lines, at any angle)
+    clearLine(x0, y0, x1, y1) {
+      const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3);
+      for (let i = 1; i < n; i++) { const c = this.cellAt(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); if (c === MUD || c === STONE) return false; }
+      return true;
+    }
+    updateBuilds() {
+      for (const b of this.builds) {
+        if (b.flash > 0) b.flash--;
+        if (b.shot > 0) b.shot--;
+        // a giant leans on whatever stands in its way until it gives
+        if (this.t % 20 === 0) for (const e of this.tanks) if (e.size > 16 && !e.dead && !(e.dig === 2) && hit(b.x - 2, b.y - 2, 20, 20, e.x, e.y, e.size, e.size)) this.damageBuild(b, 2);
+        if (b.type !== 'gun' || b.dead) continue;
+        if (b.cd > 0) b.cd--;
+        let best = null, bd = GUN_REACH;
+        for (const e of this.tanks) {
+          if (e.team !== 'e' || e.dead || e.dig >= 2 || e.faded) continue;
+          const ex = e.x + e.size / 2, ey = e.y + e.size / 2, d = Math.hypot(ex - b.x - 8, ey - b.y - 8);
+          if (d < bd && this.clearLine(b.x + 8, b.y + 8, ex, ey)) { bd = d; best = e; }
+        }
+        if (!best) continue;
+        const tx = best.x + best.size / 2, ty = best.y + best.size / 2, want = Math.atan2(ty - b.y - 8, tx - b.x - 8);
+        const turn = Math.atan2(Math.sin(want - b.a), Math.cos(want - b.a));
+        b.a += Math.max(-0.12, Math.min(0.12, turn));
+        if (b.cd > 0 || Math.abs(turn) > 0.2) continue;
+        b.cd = 55; b.shot = 7; b.tx = Math.round(tx); b.ty = Math.round(ty);
+        this.vfx('b', b.tx, b.ty);
+        this.sound('shoot');
+        this.damageEnemy(best, 1, b.pid);
+      }
+      this.builds = this.builds.filter(b => !b.dead);
     }
 
     // ---------- elite raiders ----------
@@ -894,6 +1035,7 @@
     // The kamikaze reaches a guardian (or the well) and blows itself up
     bomberBlow(e) {
       const cx = e.x + 8, cy = e.y + 8;
+      for (const b of this.builds) if (Math.hypot(b.x + 8 - cx, b.y + 8 - cy) < 24) this.damageBuild(b, 3);
       this.killEnemy(e, true);
       this.vfx('B', Math.round(cx), Math.round(cy), 1.3);
       this.vfx('S', 5);
@@ -974,6 +1116,7 @@
             e.btype = s.btype || 'fort'; e.phase = 1;
             this.boss = e;
             if (e.btype === 'train') this.setupTrain(e);
+            if (e.btype === 'sub') { e.dig = 3; e.digT = e.digMax = 70; e.goal = { x: e.x, y: e.y }; }
             const spec = BOSSES[e.btype];
             this.toast(spec.name + ' ' + spec.arrives + '!');
             this.vfx('O', e.btype);
@@ -995,7 +1138,60 @@
     brickAhead(e) {
       const s = e.size, x = e.x + DX[e.dir] * 4, y = e.y + DY[e.dir] * 4;
       if (this.cellsIn(x, y, s, s, c => c === MUD) > 0) return true;
+      if (this.builds.some(b => hit(x, y, s, s, b.x, b.y, 16, 16))) return true;
       return !!(this.well && !this.well.dead && hit(x, y, s, s, this.well.x, this.well.y, 16, 16));
+    }
+
+    // In the dark, a guardian with the headlights off is seen only from close by, or for a moment after firing
+    unseen(p, e) {
+      if (this.time !== 'night' || p.team !== 'p' || this.flashT > 0) return false;
+      const pl = this.players[p.pid];
+      return !!pl && pl.lights === false && !(pl.loud > 0) && Math.hypot(p.x + 8 - e.x - e.size / 2, p.y + 8 - e.y - e.size / 2) > 44 + e.size / 2;
+    }
+    toggleLights(pid) {
+      const pl = this.players[pid];
+      if (!pl || this.time !== 'night' || this.state !== 'play') return false;
+      pl.lights = !pl.lights;
+      this.sound('switch');
+      if (pl.tank) this.vfx('T', Math.round(pl.tank.x + 8), Math.round(pl.tank.y - 2), pl.lights ? 'الأضواء تعمل' : 'اختبأتَ في الظلام', pl.lights ? '#FFE9A8' : '#A9C4FF');
+      return true;
+    }
+
+    // The way over the islands: from every 16px tile, how far a goal is over ground and bridges (mud counts extra)
+    route(e, goal) {
+      const N = 13, tile = v => Math.max(0, Math.min(N - 1, Math.round(v / 16)));
+      const cost = new Array(N * N).fill(1);
+      for (let ty = 0; ty < N; ty++) for (let tx = 0; tx < N; tx++) for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+        const c = this.map[(ty * 4 + y) * NC + tx * 4 + x], i = ty * N + tx;
+        if (c === WATER || c === STONE) cost[i] = Infinity; else if (c === MUD) cost[i] = Math.max(cost[i], 3); else if (c === DUNE) cost[i] = Math.max(cost[i], 1.6);
+      }
+      const dist = new Array(N * N).fill(Infinity), open = [tile(goal.y) * N + tile(goal.x)];
+      dist[open[0]] = 0;
+      while (open.length) {
+        let k = 0;
+        for (let i = 1; i < open.length; i++) if (dist[open[i]] < dist[open[k]]) k = i;
+        const at = open.splice(k, 1)[0], x = at % N, y = (at - x) / N;
+        for (let d = 0; d < 4; d++) {
+          const nx = x + DX[d], ny = y + DY[d], i = ny * N + nx;
+          if (nx < 0 || ny < 0 || nx >= N || ny >= N || cost[i] === Infinity || dist[at] + cost[i] >= dist[i]) continue;
+          if (dist[i] === Infinity) open.push(i);
+          dist[i] = dist[at] + cost[i];
+        }
+      }
+      const tx = tile(e.x), ty = tile(e.y);
+      const best = (x, y) => {
+        let dir = -1, bd = dist[y * N + x];
+        for (let d = 0; d < 4; d++) { const nx = x + DX[d], ny = y + DY[d]; if (nx >= 0 && ny >= 0 && nx < N && ny < N && dist[ny * N + nx] < bd) { bd = dist[ny * N + nx]; dir = d; } }
+        return dir;
+      };
+      const dir = best(tx, ty);
+      if (dir < 0) return null;
+      // line up with the lane first, then go straight to the next bend
+      const off = dir & 1 ? ty * 16 - e.y : tx * 16 - e.x;
+      if (Math.abs(off) > 2) return { dir: dir & 1 ? (off > 0 ? 2 : 0) : off > 0 ? 1 : 3, len: Math.abs(off) };
+      let x = tx, y = ty, n = 0;
+      while (n < 12 && best(x, y) === dir) { x += DX[dir]; y += DY[dir]; n++; }
+      return { dir, len: Math.abs(x * 16 - e.x) * Math.abs(DX[dir]) + Math.abs(y * 16 - e.y) * Math.abs(DY[dir]) };
     }
 
     targetsFor(e) {
@@ -1003,7 +1199,12 @@
       // The boss duels the tanks; its raiders go for the well
       if (this.well && !this.well.dead) list.push({ x: this.well.x, y: this.well.y, w: boss ? 0.1 : 0.35 });
       const chase = boss ? 0.75 : Math.min(0.45, 0.15 + this.lvl() * 0.02) * this.diff.chase;
-      for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank)) list.push({ x: pl.tank.x, y: pl.tank.y, w: chase / this.nPlayers });
+      // headlights draw the gang in the dark
+      for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank) && !this.unseen(pl.tank, e)) list.push({ x: pl.tank.x, y: pl.tank.y, w: chase * (this.time === 'night' && pl.lights ? 1.25 : 1) / this.nPlayers });
+      if (this.builds.length && !boss) {
+        const gun = this.builds.reduce((a, b) => (b.type === 'gun' && (!a || dist(b, e) < dist(a, e)) ? b : a), null);
+        if (gun) list.push({ x: gun.x, y: gun.y, w: 0.15 });
+      }
       for (const c of this.camels) if (!c.dead && !c.arrived && c.x >= 0) list.push({ x: c.x, y: c.y, w: 0.4 / this.camels.length });
       const v = this.vip;
       if (v && !v.dead && !v.arrived && v.x >= 0) list.push({ x: v.x, y: v.y, w: boss ? 0.15 : 0.3 });
@@ -1024,6 +1225,16 @@
         const list = this.targetsFor(e);
         let r = Math.random();
         for (const t of list) if ((r -= t.w) <= 0) { target = t; break; }
+      }
+      // among the islands, find the bridges
+      if (this.region === 'pearl' && target && e.size === 16 && Math.random() < 0.8) {
+        const way = this.route(e, target);
+        if (way) {
+          this.turn(e, way.dir);
+          e.aiTimer = Math.max(4, Math.min(140, Math.ceil(way.len / Math.max(0.2, this.specOf(e).speed * this.diff.eSpeed * (1 + Math.min(0.25, this.lvl() * 0.01))))));
+          e.stuck = 0;
+          return;
+        }
       }
       let options;
       if (target) {
@@ -1046,7 +1257,8 @@
     inSight(e) {
       const targets = [];
       if (this.well && !this.well.dead) targets.push(this.well);
-      for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank)) targets.push(pl.tank);
+      for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank) && !this.unseen(pl.tank, e)) targets.push(pl.tank);
+      for (const b of this.builds) if (b.type === 'gun') targets.push(b);
       for (const c of this.camels) if (!c.dead && !c.arrived) targets.push(c);
       if (this.vip && !this.vip.dead && !this.vip.arrived) targets.push(this.vip);
       if (this.carpet) targets.push(this.carpet);
@@ -1102,6 +1314,7 @@
     bossAct(e, spec, confused) {
       if (e.btype === 'ship') { this.sail(e, spec, confused); return true; }
       if (e.btype === 'train') { this.rail(e, spec, confused); return true; }
+      if (e.btype === 'sub') { this.dive(e, spec, confused); return true; }
       if (e.btype === 'driller') return this.drill(e, spec, confused);
       if (e.btype === 'sultan' && this.sultanAct(e, spec, confused)) return true;
       if (e.btype !== 'king' && e.btype !== 'sultan' && !(e.btype === 'chief' && e.phase >= 3)) return false;
@@ -1191,6 +1404,126 @@
       if (e.cooldown <= 0 && (level ? Math.random() < 0.08 : Math.random() < 0.006)) this.broadside(e);
     }
 
+    // ---------- the giant submarine ----------
+    // dig: 0 on the surface, 1 going down, 2 deep under water (out of reach), 3 bubbles where she is about to come up
+    dive(e, spec, confused) {
+      const angry = e.phase >= 2;
+      if (e.dig === 2) {
+        // she keeps to the deep water: along a side channel, or through the strait across the middle
+        const go = e.goal, sp = spec.speed * this.diff.eSpeed * (angry ? 1.25 : 1);
+        const [ax, to] = Math.abs(go.x - e.x) < 0.5 ? ['y', go.y] : Math.abs(e.y - SUB_ROW) > 0.5 ? ['y', SUB_ROW] : ['x', go.x];
+        const d = to - e[ax];
+        e.moving = Math.abs(d) > 0.5;
+        if (e.moving) { e[ax] += Math.sign(d) * Math.min(sp, Math.abs(d)); e.dir = ax === 'x' ? (d > 0 ? 1 : 3) : d > 0 ? 2 : 0; e.anim++; }
+        if (e.torp > 0 && --e.torpT <= 0) { this.torpedo(e); e.torp--; e.torpT = 70; }
+        if (--e.digT <= 0 && !e.moving && !(e.torp > 0)) { e.dig = 3; e.digT = e.digMax = Math.round(65 / this.diff.eSpeed); this.sound('bubbles'); }
+        return;
+      }
+      e.moving = false;
+      if (e.dig === 3) {
+        if (--e.digT > 0) return;
+        e.dig = 0; e.up = Math.round((angry ? 210 : 260) + Math.random() * 50); e.cooldown = 35; e.special = 90;
+        e.dir = e.x === SUB_SIDE[0] || e.x === SUB_SIDE[1] ? 0 : 1;
+        this.vfx('R', Math.round(e.x + 16), Math.round(e.y + 16));
+        this.sound('splash');
+        return;
+      }
+      if (e.dig === 1) {
+        if (--e.digT > 0) return;
+        e.dig = 2; e.flash = 0; e.digT = angry ? 60 : 100;
+        e.torp = angry ? 2 : Math.random() < 0.6 ? 1 : 0; e.torpT = 45;
+        e.goal = this.berth(e);
+        return;
+      }
+      if (--e.up <= 0) { e.dig = 1; e.digT = 45; this.sound('splash'); return; }
+      if (confused) return;
+      if (--e.special <= 0 && this.launchShell(e)) { if (angry) this.launchShell(e); e.special = 150 + Math.random() * 60; }
+      // her deck guns swing towards the shore where a guardian stands
+      let tg = null;
+      for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank) && (!tg || dist(pl.tank, e) < dist(tg, e))) tg = pl.tank;
+      const side = e.x === SUB_SIDE[0] ? 1 : e.x === SUB_SIDE[1] ? 3 : tg && tg.y < e.y ? 0 : 2;
+      const level = tg && Math.abs(side & 1 ? tg.y - 8 - e.y : tg.x - 8 - e.x) < 26;
+      if (e.cooldown > 0 || e.bullets > 0 || Math.random() > (level ? 0.09 : 0.012) * this.diff.eFire) return;
+      const d0 = e.dir;
+      e.dir = side;
+      for (const off of angry ? [-14, -5, 5, 14] : [-10, 0, 10]) this.shoot(e, off, spec.bullet * this.diff.eBullet, 1, false);
+      e.dir = d0;
+      e.cooldown = angry ? 48 : 62;
+      this.sound('mortar');
+    }
+    // Where to come up next: level with a guardian in a side channel, or between the bridges, never the same place twice
+    berth(e) {
+      const tanks = this.players.filter(pl => pl.tank).map(pl => pl.tank), tg = tanks[Math.floor(Math.random() * tanks.length)];
+      const spots = SUB_MID.map(x => ({ x, y: SUB_ROW }));
+      for (const x of SUB_SIDE) {
+        const y = tg ? tg.y - 8 + (Math.random() - 0.5) * 32 : 16 + Math.random() * 150;
+        spots.push({ x, y: Math.round(Math.max(16, Math.min(FIELD - 32, y)) / 8) * 8 });
+      }
+      const far = spots.filter(s => Math.hypot(s.x - e.x, s.y - e.y) > 40);
+      return far[Math.floor(Math.random() * far.length)] || spots[0];
+    }
+    // A torpedo runs under the surface to one of the bridges: whichever a guardian is on or nearest to
+    torpedo(e) {
+      const up = SUB_BRIDGES.filter(x => this.cellAt(x, 96) === BRIDGE);
+      if (!up.length) return;
+      const tanks = this.players.filter(pl => pl.tank).map(pl => pl.tank);
+      const near = x => tanks.reduce((m, t) => Math.min(m, Math.hypot(t.x + 8 - x, t.y + 8 - 96)), 999);
+      up.sort((a, b) => near(a) - near(b));
+      const tx = Math.random() < 0.75 ? up[0] : up[Math.floor(Math.random() * up.length)], from = e.x + 16 < tx ? -1 : 1;
+      this.shells.push({ sx: Math.max(6, Math.min(FIELD - 6, tx + from * Math.max(44, Math.abs(e.x + 16 - tx)))), sy: 96, tx, ty: 96, t: 0, dur: 95, torp: true });
+      this.sound('torpedo');
+    }
+    subPhase(e) {
+      if (e.phase >= 2 || e.hp > e.max / 2) return;
+      e.phase = 2;
+      this.vfx('C', 'الغوّاصة غاضبة!', 'طوربيداتها تنسف الجسور', '255,122,74');
+      this.sound('roar');
+      this.vibrate([80, 40, 80]);
+      let n = 0;
+      for (const sp of TOP_SPAWNS) {
+        if (n >= 2) break;
+        if (this.tanks.some(t => !t.dead && hit(sp.x, sp.y, 16, 16, t.x, t.y, t.size, t.size)) || this.cellsIn(sp.x, sp.y, 16, 16, solid)) continue;
+        this.spawns.push({ team: 'e', x: sp.x, y: sp.y, t: 60, kind: n ? 1 : 0, bonus: n === 0 });
+        n++;
+      }
+    }
+
+    // ---------- the islands' bridges and pearls ----------
+    // A blast sinks the planks around it, but never the ones a car stands on; the divers mend them after a while
+    breakBridge(x, y, reach) {
+      const cells = [];
+      const under = (px, py) => [...this.tanks.filter(t => !t.dead && !(t.dig >= 0 && t.btype === 'sub')), ...this.camels.filter(c => !c.dead), ...this.wagons.filter(w => !w.dead), ...(this.vip ? [this.vip] : []), ...this.spawns.filter(s => !s.big), ...this.prisoners.filter(q => !q.dead && !q.saved)]
+        .some(o => hit(px, py, 8, 8, o.x, o.y, o.size || 16, o.size || 16));
+      for (let by = Math.floor((y - reach) / 8) * 8; by < y + reach; by += 8) for (let bx = Math.floor((x - reach) / 8) * 8; bx < x + reach; bx += 8) {
+        if (this.cellAt(bx, by) !== BRIDGE || Math.hypot(bx + 4 - x, by + 4 - y) > reach || under(bx, by)) continue;
+        for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { this.setCell(bx / 4 + ox, by / 4 + oy, WATER); cells.push(bx / 4 + ox, by / 4 + oy); }
+      }
+      if (!cells.length) return;
+      this.broken.push({ cells, t: BRIDGE_REPAIR });
+      this.stats.bridges = (this.stats.bridges || 0) + 1;
+      this.vfx('T', Math.round(x), Math.round(y - 6), 'غرق الجسر!', '#BDEBFF');
+      this.sound('splash');
+    }
+    updateBridges() {
+      for (const b of this.broken) {
+        if (--b.t > 0) continue;
+        for (let i = 0; i < b.cells.length; i += 2) this.setCell(b.cells[i], b.cells[i + 1], BRIDGE);
+        this.sound('mason');
+      }
+      this.broken = this.broken.filter(b => b.t > 0);
+    }
+    placePearls(n) {
+      for (let tries = 0; tries < 300 && this.pearls.length < n; tries++) {
+        const x = 3 + Math.floor(Math.random() * 25) * 8, y = 19 + Math.floor(Math.random() * 20) * 8;
+        if (this.cellsIn(x, y, 10, 10, c => c !== EMPTY)) continue;
+        if (this.cellsIn(x - 3, y - 3, 16, 16, solid)) continue;
+        if (this.well && hit(x, y, 10, 10, 72, 168, 64, 40)) continue;
+        if ([...this.towers, ...this.cages, ...this.skins].some(o => hit(x, y, 10, 10, o.x, o.y, 16, 16)) || this.barrels.some(o => hit(x, y, 10, 10, o.x - 2, o.y - 2, 12, 12))) continue;
+        if (this.pearls.some(o => Math.hypot(o.x - x, o.y - y) < 56)) continue;
+        this.pearls.push({ x, y, taken: false });
+      }
+    }
+
     broadside(e) {
       if (e.bullets > 0 || e.cooldown > 0) return;
       const speed = this.specOf(e).bullet * this.diff.eBullet;
@@ -1232,7 +1565,7 @@
       if (this.tanks.some(t => !t.dead && hit(x, y, 8, 8, t.x, t.y, t.size, t.size)) || this.spawns.some(sp => hit(x, y, 8, 8, sp.x, sp.y, 32, 32))) return;
       if (this.powerup && hit(x, y, 8, 8, this.powerup.x, this.powerup.y, 16, 16)) return;
       for (const c of this.camels) if (hit(x, y, 8, 8, c.x - 8, c.y - 8, 32, 32)) return;
-      if (this.road[cy * NC + cx]) return;
+      if (this.road[cy * NC + cx] || this.builds.some(b => hit(x, y, 8, 8, b.x, b.y, 16, 16))) return;
       for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) this.setCell(cx + ox, cy + oy, STONE);
       this.rocks++;
     }
@@ -1538,6 +1871,8 @@
         this.addEffect({ x: s.tx, y: s.ty, kind: 'big', t: 8, light: true });
         this.sound('boom');
         if (s.rock) this.dropRock(s);
+        if (this.region === 'pearl') this.breakBridge(s.tx, s.ty, s.torp ? 20 : 11);
+        for (const b of this.builds) if (Math.hypot(b.x + 8 - s.tx, b.y + 8 - s.ty) < 16) this.damageBuild(b, 2);
         const r = 12;
         for (const pl of this.players) {
           const p = pl.tank;
@@ -1642,6 +1977,12 @@
         if (ba.dead || !hit(bx, by, 4, 4, ba.x, ba.y, 8, 8)) continue;
         this.killBullet(b, true);
         this.igniteBarrel(ba, b.team === 'p' && b.owner && b.owner.pid != null ? b.owner.pid : null, 14);
+        return;
+      }
+      if (b.team === 'e') for (const w of this.builds) {
+        if (w.dead || !hit(bx, by, 4, 4, w.x, w.y, 16, 16)) continue;
+        this.killBullet(b, true);
+        this.damageBuild(w, 1);
         return;
       }
       if (b.team === 'p') {
@@ -1826,6 +2167,7 @@
         e.flash = 12; this.sound('armor');
         if (e.btype === 'chief') this.chiefPhase(e);
         if (e.btype === 'sultan') this.sultanPhase(e);
+        if (e.btype === 'sub') this.subPhase(e);
         if (e.kind < 0 && by != null) this.addFury(by, 2);
         return;
       }
@@ -2351,6 +2693,8 @@
       this.addEffect({ x: cx, y: cy, kind: 'big', t: 0, light: true, scale: 1.5 }, true);
       this.vfx('X', cx, cy);
       this.sound('barrel');
+      if (this.region === 'pearl') this.breakBridge(cx, cy, 20);
+      for (const b of this.builds) if (Math.hypot(b.x + 8 - cx, b.y + 8 - cy) < R) this.damageBuild(b, 3);
       this.vibrate([60, 30, 100]);
       this.stats.barrels++;
       let kills = 0;
@@ -2470,6 +2814,7 @@
     ammoOf(pid) { const pl = this.players[pid]; return pl && pl.ammo ? pl.ammo : { smoke: 0, mine: 0, missile: 0 }; }
 
     useWeapon(pid, w) {
+      if (w === 'lights') return this.toggleLights(pid);
       const pl = this.players[pid], p = pl && pl.tank;
       if (!p || this.state !== 'play' || this.duel || !WEAPONS.includes(w) || !pl.ammo || !(pl.ammo[w] > 0) || pl.wcd > 0 || p.stun > 0) return false;
       const ok = w === 'smoke' ? this.throwSmoke(p) : w === 'mine' ? this.layTrap(p) : this.fireMissile(p);
@@ -2720,6 +3065,8 @@
       if (this.quake > 0) this.updateQuake();
       if (this.carpet && this.state === 'play') this.updateCarpet();
       if (this.mirages.length) this.updateMirages();
+      if (this.broken.length) this.updateBridges();
+      if (this.builds.length) this.updateBuilds();
       if (this.flashT > 0) this.flashT--;
       if (this.barrels.length) this.updateBarrels();
       if (this.state === 'play' && (this.drop || this.dropNext > 0)) this.updateDrop();
@@ -3221,6 +3568,7 @@
         this.coins += 50 + stars * 25;
       }
       if (this.arena) this.coins += this.arena.cleared * 10;
+      if (this.difficulty === 'nightmare') this.coins = Math.round(this.coins * 1.5);
       this.result = {
         won, stars, score: this.score, coins: won || this.arena ? this.coins : Math.round(this.coins / 2), reason: this.loseReason, waves: this.arena ? this.arena.cleared : undefined,
         stats: st, mission: this.mission, stage: this.stage, players: this.nPlayers, difficulty: this.difficulty, tutorial: this.mission === 'tutorial', bossType: this.bossType,
@@ -3244,6 +3592,7 @@
         case 'rescue': return { icon: 'cage', value: st.prisonersSaved, max: this.need, label: 'الأسرى' };
         case 'arena': {
           const a = this.arena, left = this.queue.length + this.tanks.filter(t => t.team === 'e').length + this.spawns.filter(s => s.team === 'e').length;
+          if (a.phase === 'build') return { icon: 'coin', value: this.coins, label: 'دراهم للبناء', wave: a.wave };
           return { icon: 'foe', value: a.phase === 'fight' ? left : a.wave, label: a.phase === 'cards' ? 'اختاروا بطاقة · الموجة' : a.phase === 'rest' ? 'استعدّوا · الموجة' : 'الموجة ' + arabic(a.wave) + ' · الأعداء', wave: a.wave };
         }
         case 'vip': return { icon: 'vip', value: this.vip ? Math.max(0, this.vip.hp) : 0, max: this.vip ? this.vip.max : 6, label: 'عربة سالم' };
@@ -3257,10 +3606,12 @@
     snapshot() {
       const q = v => Math.round(v * 4) / 4;
       return {
-        ar: this.arena ? [this.arena.wave, this.arena.cleared, this.arena.phase, this.arena.t, this.arena.offers, this.arena.picks] : null,
+        ar: this.arena ? [this.arena.wave, this.arena.cleared, this.arena.phase, this.arena.t, this.arena.offers, this.arena.picks, this.arena.ready] : null,
+        cn: this.coins, pq: this.pearls.map(q => [q.x, q.y, q.taken ? 1 : 0]),
+        bd: this.builds.map(b => [BUILD_ORDER.indexOf(b.type), b.x, b.y, b.hp, b.max, b.flash, Math.round(b.a * 50) / 50, b.shot, b.tx, b.ty, b.pid]),
         t: this.t, st: this.state, sc: this.score, wf: this.waterFrame, wh: this.whirl, ms: this.mason, ob: this.objective(),
         pl: this.players.map(p => [p.lives, p.level, p.coffee > 0 ? 1 : 0, this.falconsOf(p.pid), p.away ? 1 : 0, p.kills || 0, p.caps || 0, Math.round(p.fury || 0), p.furyT > 0 ? 1 : 0, p.triple > 0 ? 1 : 0,
-          p.ammo ? p.ammo.smoke : 0, p.ammo ? p.ammo.mine : 0, p.ammo ? p.ammo.missile : 0, p.hold || 0, p.veh]),
+          p.ammo ? p.ammo.smoke : 0, p.ammo ? p.ammo.mine : 0, p.ammo ? p.ammo.missile : 0, p.hold || 0, p.veh, p.lights ? 1 : 0]),
         hl: this.hill ? [this.hill.holder, this.hill.contested ? 1 : 0] : null,
         rn: [this.rain, this.flashT, this.quake], lb: this.bolts.map(b => [Math.round(b.x), Math.round(b.y), b.t]),
         mg: this.mirages.map(m => [q(m.x), q(m.y), m.dir, m.kind, m.t, Math.round(m.life)]),
@@ -3272,7 +3623,7 @@
         bu: this.bullets.map(b => [b.id, q(b.x), q(b.y), b.dir, b.team === 'p' ? 1 : 0, b.age, b.fury ? 1 : 0]),
         ba: this.barrels.map(b => [b.x, b.y, b.fuse, b.dead ? 1 : 0]),
         dr: this.drop ? [this.drop.x, this.drop.y, this.drop.phase, this.drop.t, Math.round(this.drop.px), this.drop.pdir, this.drop.plane ? 1 : 0] : null,
-        sh: this.shells.map(x => [q(x.sx), q(x.sy), q(x.tx), q(x.ty), x.t, x.dur, x.rock ? 1 : 0, x.pid == null ? -1 : x.pid]),
+        sh: this.shells.map(x => [q(x.sx), q(x.sy), q(x.tx), q(x.ty), x.t, x.dur, x.torp ? 2 : x.rock ? 1 : 0, x.pid == null ? -1 : x.pid]),
         mi: this.mines.map(m => [m.x, m.y, m.t]),
         cl: this.clouds.map(c => [c.x, c.y, Math.round(c.r * 4) / 4, c.t, c.life]),
         tr: this.traps.map(m => [m.x, m.y, m.t, m.pid]),
@@ -3305,7 +3656,10 @@
       if (Array.isArray(s.vx)) for (const ev of s.vx) this.vq.push(ev);
       if (Array.isArray(s.fl)) s.fl.forEach((a, i) => { const f = this.flags[i]; if (f) { f.x = a[0]; f.y = a[1]; f.carrier = a[2]; f.home = !!a[3]; } });
       if (s.cp) this.caps = s.cp;
-      if (s.ar) this.arena = Object.assign(this.arena || {}, { wave: s.ar[0], cleared: s.ar[1], phase: s.ar[2], t: s.ar[3], offers: s.ar[4] || [], picks: s.ar[5] || [] });
+      if (s.ar) this.arena = Object.assign(this.arena || {}, { wave: s.ar[0], cleared: s.ar[1], phase: s.ar[2], t: s.ar[3], offers: s.ar[4] || [], picks: s.ar[5] || [], ready: s.ar[6] || [] });
+      if (typeof s.cn === 'number') this.coins = s.cn;
+      this.pearls = (s.pq || []).map(a => ({ x: a[0], y: a[1], taken: !!a[2] }));
+      this.builds = (s.bd || []).map(a => ({ type: BUILD_ORDER[a[0]] || 'wall', x: a[1], y: a[2], hp: a[3], max: a[4], flash: a[5], a: a[6], shot: a[7], tx: a[8], ty: a[9], pid: a[10] }));
       this.winner = s.wn || null;
       if (s.wf !== this.waterFrame) { this.waterFrame = s.wf; for (const i of this.animCells) this.paintCell(i % NC, Math.floor(i / NC)); }
       for (let i = 0; i + 1 < s.ce.length; i += 2) {
@@ -3322,6 +3676,7 @@
         p.ammo = { smoke: a[10] || 0, mine: a[11] || 0, missile: a[12] || 0 };
         p.hold = a[13] || 0;
         if (VEHICLES[a[14]]) p.veh = a[14];
+        p.lights = a[15] !== 0;
       });
       if (s.hl) this.hill = { holder: s.hl[0], contested: !!s.hl[1] };
       if (s.rn) { this.rain = s.rn[0]; this.flashT = s.rn[1]; this.quake = s.rn[2]; }
@@ -3347,7 +3702,7 @@
       this.bullets = s.bu.map(a => moved({ id: a[0], dir: a[3], team: a[4] ? 'p' : 'e', age: a[5], fury: !!a[6] }, a[1], a[2], 'b' + a[0]));
       if (Array.isArray(s.ba)) this.barrels = s.ba.map(a => ({ x: a[0], y: a[1], fuse: a[2], dead: !!a[3] }));
       this.drop = Array.isArray(s.dr) ? { x: s.dr[0], y: s.dr[1], phase: s.dr[2], t: s.dr[3], px: s.dr[4], pdir: s.dr[5], plane: !!s.dr[6] } : null;
-      this.shells = s.sh.map(a => ({ sx: a[0], sy: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], rock: !!a[6], pid: a[7] >= 0 ? a[7] : undefined }));
+      this.shells = s.sh.map(a => ({ sx: a[0], sy: a[1], tx: a[2], ty: a[3], t: a[4], dur: a[5], rock: a[6] === 1, torp: a[6] === 2, pid: a[7] >= 0 ? a[7] : undefined }));
       this.mines = s.mi.map(a => ({ x: a[0], y: a[1], t: a[2] }));
       this.clouds = Array.isArray(s.cl) ? s.cl.map(a => ({ x: a[0], y: a[1], r: a[2], t: a[3], life: a[4] })) : [];
       this.traps = Array.isArray(s.tr) ? s.tr.map(a => ({ x: a[0], y: a[1], t: a[2], pid: a[3] })) : [];
@@ -3418,6 +3773,9 @@
         g.drawImage(fx.skin, sk.x + (sk.steal ? ((this.t >> 1) & 1) : 0), sk.y + ((this.t >> 4) & 1));
         if (sk.steal) { g.fillStyle = '#D2412E'; g.fillRect(sk.x + 2, sk.y - 3, Math.round(12 * sk.steal / 50), 2); }
       }
+      for (const q of this.pearls) if (!q.taken) this.drawPearl(g, q);
+      for (const b of this.builds) this.drawBuild(g, b);
+      if (this.arena && this.arena.phase === 'build') this.drawBuildSpots(g);
       for (const m of this.mines) g.drawImage(fx.mine[m.t < 40 || (this.t >> 3) & 1 ? 1 : 0], m.x, m.y);
       for (const m of this.traps) {
         // the guardians' own mines: a flat brass disc with a light in their colour, blinking once armed
@@ -3469,7 +3827,7 @@
       if (this.vip && !this.vip.dead && !this.vip.arrived) this.drawStops(g);
       for (const l of this.lanterns) g.drawImage(fx.lantern, l.x, l.y);
       g.globalAlpha = 0.28;
-      for (const t of this.tanks) if (!(t.dig >= 2)) g.drawImage(S.shadow(this.designOf(t), t.dir), Math.round(t.x) + 1, Math.round(t.y) + 2);
+      for (const t of this.tanks) if (!(t.dig >= 2) && t.btype !== 'sub') g.drawImage(S.shadow(this.designOf(t), t.dir), Math.round(t.x) + 1, Math.round(t.y) + 2);
       g.globalAlpha = 1;
       if (this.mission === 'intercept' && this.waypoints && this.state === 'play') {
         // where the loot would leave the field: red arrows at the end of the road
@@ -3531,6 +3889,7 @@
         g.fillRect(x - 1, y - 1, 2, 2);
       }
       for (const m of this.missiles) this.drawMissile(g, m);
+      for (const b of this.builds) if (b.shot > 0) this.drawTracer(g, b);
       g.drawImage(this.trees, 0, 0);
       for (const s of this.shells) this.drawShell(g, s);
       for (const s of this.spawns) {
@@ -3580,7 +3939,121 @@
       return this.specOf(t).design;
     }
 
+    drawPearl(g, q) {
+      const x = q.x, y = q.y;
+      g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x + 1, y + 8, 9, 2);
+      g.fillStyle = '#6E4A5A'; g.fillRect(x, y + 3, 10, 5); g.fillRect(x + 1, y + 1, 8, 8);
+      g.fillStyle = '#E8B7C4'; g.fillRect(x + 1, y + 2, 8, 3); g.fillRect(x + 2, y + 1, 6, 1);
+      g.fillStyle = '#C98CA0'; g.fillRect(x + 1, y + 6, 8, 2); for (let i = 2; i < 9; i += 2) g.fillRect(x + i, y + 1, 1, 3);
+      g.fillStyle = '#FFFFFF'; g.fillRect(x + 4, y + 3, 3, 3);
+      g.fillStyle = '#DDE8FF'; g.fillRect(x + 6, y + 5, 1, 1);
+      if (((this.t + x * 7) >> 3) % 9 === 0) { g.fillStyle = '#FFFFFF'; g.fillRect(x + 5, y, 1, 7); g.fillRect(x + 2, y + 3, 7, 1); }
+    }
+
+    // A wall of cut stone, or a gun in a ring of sandbags with a stripe in its builder's colour
+    drawBuild(g, b) {
+      const { x, y } = b, lit = b.flash > 0 && (b.flash >> 1) & 1;
+      g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(x + 2, y + 3, 16, 15);
+      if (b.type === 'wall') {
+        g.fillStyle = '#4A4136'; g.fillRect(x, y, 16, 16);
+        for (let row = 0; row < 4; row++) for (let i = -1; i < 3; i++) {
+          const bx = Math.max(0, i * 8 + (row & 1 ? 4 : 0) + 1), w = Math.min(15, i * 8 + (row & 1 ? 4 : 0) + 8) - bx;
+          if (w <= 0) continue;
+          g.fillStyle = (row + i) & 1 ? '#C9B48E' : '#B8A27A'; g.fillRect(x + bx, y + row * 4 + 1, w, 3);
+          g.fillStyle = '#E6D6B4'; g.fillRect(x + bx, y + row * 4 + 1, w, 1);
+        }
+        const hurt = 1 - b.hp / b.max;
+        g.fillStyle = '#2E271E';
+        if (hurt > 0.3) { g.fillRect(x + 4, y + 2, 1, 4); g.fillRect(x + 5, y + 6, 1, 3); g.fillRect(x + 6, y + 8, 2, 1); }
+        if (hurt > 0.6) { g.fillRect(x + 10, y + 5, 1, 5); g.fillRect(x + 11, y + 9, 3, 1); g.fillRect(x + 12, y + 10, 1, 4); g.fillRect(x, y + 12, 4, 4); }
+      } else {
+        for (let i = 0; i < 10; i++) {
+          const a = i / 10 * Math.PI * 2, sx = Math.round(x + 8 + Math.cos(a) * 6), sy = Math.round(y + 8 + Math.sin(a) * 6);
+          g.fillStyle = '#5E4A2E'; g.fillRect(sx - 2, sy - 2, 5, 4);
+          g.fillStyle = i & 1 ? '#D8BE8A' : '#C8AC74'; g.fillRect(sx - 1, sy - 1, 3, 2);
+        }
+        g.fillStyle = '#3A3E46'; g.fillRect(x + 4, y + 4, 8, 8);
+        g.save();
+        g.translate(x + 8, y + 8); g.rotate(b.a);
+        const k = b.shot > 4 ? -2 : 0;
+        g.fillStyle = '#1B140C'; g.fillRect(k, -2, 11, 4);
+        g.fillStyle = '#9AA0AA'; g.fillRect(k, -1, 10, 2);
+        g.fillStyle = '#1B140C'; g.fillRect(-4, -4, 8, 8);
+        g.fillStyle = HILL_COLORS[b.pid] || HILL_COLORS[0]; g.fillRect(-3, -3, 6, 6);
+        g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(-3, -3, 6, 1);
+        g.restore();
+      }
+      if (lit) { g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(x, y, 16, 16); }
+      if (b.hp < b.max) {
+        g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x + 2, y - 3, 12, 2);
+        g.fillStyle = '#7CD6FF'; g.fillRect(x + 2, y - 3, Math.max(1, Math.round(12 * b.hp / b.max)), 2);
+      }
+    }
+    drawTracer(g, b) {
+      const x0 = b.x + 8 + Math.cos(b.a) * 10, y0 = b.y + 8 + Math.sin(b.a) * 10;
+      g.globalAlpha = b.shot / 7;
+      g.strokeStyle = '#FFE9A8'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(b.tx, b.ty); g.stroke();
+      g.fillStyle = '#FFFFFF'; g.fillRect(Math.round(x0) - 1, Math.round(y0) - 1, 3, 3);
+      g.globalAlpha = 1;
+    }
+    // Between waves: a frame ahead of each car shows where a piece would stand
+    drawBuildSpots(g) {
+      for (const pl of this.players) {
+        if (!pl.tank || (this.arena.ready || [])[pl.pid]) continue;
+        const s = this.buildSpot(pl.tank), old = this.builds.find(b => Math.abs(b.x - s.x) < 8 && Math.abs(b.y - s.y) < 8), ok = !!old || this.canBuild(s.x, s.y), d = (this.t >> 3) & 1;
+        g.globalAlpha = 0.25; g.fillStyle = ok ? '#7CF29A' : '#FF6B4A'; g.fillRect(s.x, s.y, 16, 16);
+        g.globalAlpha = 1; g.fillStyle = ok ? '#BFF7CE' : '#FF9A80';
+        for (const [cx, cy, sx, sy] of [[s.x - d, s.y - d, 1, 1], [s.x + 15 + d, s.y - d, -1, 1], [s.x - d, s.y + 15 + d, 1, -1], [s.x + 15 + d, s.y + 15 + d, -1, -1]]) {
+          g.fillRect(sx > 0 ? cx : cx - 4, cy, 5, 1); g.fillRect(cx, sy > 0 ? cy : cy - 4, 1, 5);
+        }
+      }
+    }
+
+    // The submarine under water: a dark shape with her periscope up, then rings of bubbles where she will surface
+    drawDeep(g, t) {
+      const x = Math.round(t.x), y = Math.round(t.y), cx = x + 16, cy = y + 16;
+      if (t.dig === 2) {
+        g.globalAlpha = 0.34;
+        g.drawImage(S.shadow('sub', t.dir), x, y);
+        g.globalAlpha = 1;
+        const bob = (this.t >> 4) & 1;
+        g.fillStyle = '#12303A'; g.fillRect(cx - 1, cy - 5 + bob, 3, 5); g.fillRect(cx - 1, cy - 6 + bob, 4, 2);
+        g.fillStyle = '#FF6B4A'; g.fillRect(cx + 2, cy - 6 + bob, 1, 1);
+        g.fillStyle = 'rgba(235,255,255,0.75)'; g.fillRect(cx - 4 + bob, cy + bob, 8, 1);
+        return;
+      }
+      const k = Math.max(0, 1 - (t.digT || 0) / (t.digMax || 65));
+      g.globalAlpha = 0.35 + 0.45 * k;
+      g.drawImage(S.shadow('sub', t.dir), x, y);
+      g.globalAlpha = 1;
+      g.strokeStyle = (this.t >> 2) & 1 ? '#E0442E' : '#FFFFFF'; g.lineWidth = 1;
+      g.beginPath(); g.arc(cx, cy, 9 + ((this.t >> 1) % 8), 0, Math.PI * 2); g.stroke();
+      for (let i = 0; i < 12; i++) {
+        const a = i * 2.4, q = ((this.t + i * 9) % 30) / 30, d = 3 + ((i * 5) % 11);
+        g.fillStyle = i & 1 ? '#FFFFFF' : '#C9F6FA';
+        const s = q < 0.7 ? 2 : 1;
+        g.fillRect(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d - q * 5), s, s);
+      }
+    }
+    drawTorpedo(g, s) {
+      const k = s.t / s.dur, x = Math.round(s.sx + (s.tx - s.sx) * k), d = s.tx > s.sx ? 1 : -1, y = Math.round(s.sy);
+      for (let i = 1; i < 11; i++) {
+        const wx = x - d * i * 4;
+        if ((wx - s.sx) * d < 0) break;
+        g.globalAlpha = 0.8 * (1 - i / 11); g.fillStyle = '#EFFFFF';
+        g.fillRect(wx, y - 1 - (i >> 1), 3, 1); g.fillRect(wx, y + 1 + (i >> 1), 3, 1);
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = '#12303A'; g.fillRect(x - 5, y - 2, 10, 4);
+      g.fillStyle = '#5E6E78'; g.fillRect(x - 4, y - 1, 8, 2);
+      g.fillStyle = '#E0442E'; g.fillRect(d > 0 ? x + 3 : x - 5, y - 1, 2, 2);
+      // the bridge it is running for flashes red
+      if ((this.t >> 3) & 1) { g.strokeStyle = '#E0442E'; g.lineWidth = 1; g.strokeRect(s.tx - 9.5, s.ty - 17.5, 19, 35); }
+    }
+
     drawTank(g, t) {
+      if (t.btype === 'sub' && t.dig >= 2) return this.drawDeep(g, t);
       if (t.dig >= 2) return this.drawTunnel(g, t);
       const fx = this.fx, design = this.designOf(t);
       let pal = t.team === 'p' ? this.paletteOf(t.pid) : t.kind < 0 ? this.specOf(t).pal : 'enemy';
@@ -3616,7 +4089,7 @@
         // boring down: the sand closes over it
         const k = 1 - (t.digT || 0) / 45;
         g.globalAlpha = Math.min(1, k * 1.1);
-        g.fillStyle = '#A57D52';
+        g.fillStyle = t.btype === 'sub' ? '#2FB7C4' : '#A57D52';
         g.beginPath(); g.ellipse(x + 16, y + 16, 6 + 12 * k, 6 + 12 * k, 0, 0, Math.PI * 2); g.fill();
         g.globalAlpha = 1;
       }
@@ -3766,6 +4239,7 @@
     }
 
     drawMarker(g, s) {
+      if (s.torp) return this.drawTorpedo(g, s);
       if ((this.t >> 2) & 1) return;
       g.strokeStyle = s.pid != null ? '#F2B134' : '#D2412E';
       g.lineWidth = 1;
@@ -3775,6 +4249,7 @@
     }
 
     drawShell(g, s) {
+      if (s.torp) return;
       const k = s.t / s.dur, x = s.sx + (s.tx - s.sx) * k, y = s.sy + (s.ty - s.sy) * k, h = Math.sin(k * Math.PI) * 34;
       g.fillStyle = 'rgba(0,0,0,0.3)';
       g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 2);
@@ -3853,7 +4328,26 @@
         d.fillStyle = grad;
         d.fillRect(x - r, y - r, r * 2, r * 2);
       };
-      for (const pl of this.players) if (pl.tank) light(pl.tank.x + 8, pl.tank.y + 8, 42);
+      const beams = [];
+      for (const pl of this.players) {
+        const t = pl.tank;
+        if (!t) { this.lampA[pl.pid] = null; continue; }
+        light(t.x + 8, t.y + 8, pl.lights ? 34 : 24);
+        // the beam swings round after the car instead of jumping
+        const want = [-Math.PI / 2, 0, Math.PI / 2, Math.PI][t.dir], was = this.lampA[pl.pid];
+        this.lampA[pl.pid] = was == null ? want : was + Math.atan2(Math.sin(want - was), Math.cos(want - was)) * 0.22;
+        if (pl.lights) beams.push(this.beam(t.x + 8, t.y + 8, this.lampA[pl.pid]));
+      }
+      for (const b of beams) for (const [wide, k] of [[b.wide, 0.55], [b.core, 0.9]]) {
+        const grad = d.createRadialGradient(b.x, b.y, 4, b.x, b.y, 104);
+        grad.addColorStop(0, 'rgba(0,0,0,' + k + ')'); grad.addColorStop(0.55, 'rgba(0,0,0,' + k * 0.8 + ')'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+        d.fillStyle = grad;
+        d.beginPath(); d.moveTo(b.x, b.y); for (const [px, py] of wide) d.lineTo(px, py); d.closePath(); d.fill();
+      }
+      // the gang's own small lamps
+      for (const e of this.tanks) if (e.team === 'e' && !e.faded && !(e.dig >= 2)) light(e.x + e.size / 2 + DX[e.dir] * e.size / 2, e.y + e.size / 2 + DY[e.dir] * e.size / 2, 9);
+      for (const b of this.builds) light(b.x + 8, b.y + 8, 16);
+      for (const q of this.pearls) if (!q.taken) light(q.x + 5, q.y + 5, 9);
       for (const l of this.lanterns) light(l.x + 5, l.y + 5, 30 + Math.sin(this.t / 7 + l.x) * 2);
       if (this.well) light(this.well.x + 8, this.well.y + 8, 22);
       for (const e of this.effects) if (e.light || e.kind === 'big') light(e.x, e.y, 30 * (1 - e.t / 35));
@@ -3863,6 +4357,28 @@
       if (this.powerup) light(this.powerup.x + 8, this.powerup.y + 8, 14);
       d.globalCompositeOperation = 'source-over';
       g.drawImage(this.dark, 0, 0);
+      // a little warmth in the beams
+      for (const b of beams) {
+        const grad = g.createRadialGradient(b.x, b.y, 4, b.x, b.y, 96);
+        grad.addColorStop(0, 'rgba(255,226,150,0.2)'); grad.addColorStop(1, 'rgba(255,226,150,0)');
+        g.fillStyle = grad;
+        g.beginPath(); g.moveTo(b.x, b.y); for (const [px, py] of b.core) g.lineTo(px, py); g.closePath(); g.fill();
+      }
+    }
+
+    // The headlight beam: rays fanned out ahead, each stopping a little way into the first wall it meets
+    beam(x, y, a) {
+      const cast = half => {
+        const pts = [];
+        for (let i = 0; i <= 16; i++) {
+          const q = a + (i / 8 - 1) * half, cx = Math.cos(q), cy = Math.sin(q);
+          let r = 10;
+          for (; r < 104; r += 3) { const c = this.cellAt(x + cx * r, y + cy * r); if (c === MUD || c === STONE) { r += 7; break; } }
+          pts.push([x + cx * r, y + cy * r]);
+        }
+        return pts;
+      };
+      return { x, y, wide: cast(0.62), core: cast(0.4) };
     }
 
     // Preview of a stage (thumbnails, briefing and the editor): terrain, pieces and spawn markers
@@ -3913,5 +4429,5 @@
   }
 
   TB.Game = Game;
-  TB.consts = { BOSSES, BASES, CAPS_TO_WIN, FIELD, NC, EMPTY, MUD, STONE, WATER, PALM, DUNE, QUICK, WELL, P_SPAWN, TOP_SPAWNS, ENEMY, BOSS, PLAYER, DIFF, POWERUPS, FORTRESS, PALETTES, WEAPONS, AMMO, WEAPON_NAME, PERKS, VEHICLES, VEHICLE_ORDER, ELITES, ELITE_ORDER, CARDS, CARD_ORDER };
+  TB.consts = { BOSSES, BASES, CAPS_TO_WIN, FIELD, NC, EMPTY, MUD, STONE, WATER, PALM, DUNE, QUICK, BRIDGE, BUILDS, BUILD_ORDER, BUILD_TIME, WELL, P_SPAWN, TOP_SPAWNS, ENEMY, BOSS, PLAYER, DIFF, POWERUPS, FORTRESS, PALETTES, WEAPONS, AMMO, WEAPON_NAME, PERKS, VEHICLES, VEHICLE_ORDER, ELITES, ELITE_ORDER, CARDS, CARD_ORDER };
 })();

@@ -315,6 +315,12 @@
         const id = 't' + t.id, s = t.size, cx = t.x + s / 2, cy = t.y + s / 2;
         seen.add(id);
         // the driller tunnelling: earth kicked up over it, no tracks and no smoke
+        if (t.btype === 'sub') {
+          // a wake over her when she runs deep, foam round the hull when she is up
+          if (!this.lite && t.dig === 2 && t.moving && this.every(id + 'w', k, 6)) this.add({ k: 'dot', x: cx + R(-7, 7), y: cy + R(-7, 7), vx: 0, vy: 0, life: R(26, 40), s0: R(1.5, 3), s1: 0.6, a0: 0.55, c: '225,252,255', rise: 0.05 });
+          if (!this.lite && t.dig < 2 && this.every(id + 'w', k, 5)) { const a = R(0, Math.PI * 2); this.add({ k: 'dot', x: cx + Math.cos(a) * 15, y: cy + Math.sin(a) * 15, vx: Math.cos(a) * 0.12, vy: Math.sin(a) * 0.12, life: R(22, 36), s0: 2, s1: 4, a0: 0.5, c: '235,255,255' }); }
+          if (t.dig >= 2) continue;
+        }
         if (t.dig >= 2) {
           if (t.dig === 2 && !this.lite && this.every(id + 'u', k, 5)) this.add({ k: 'dot', x: cx + R(-9, 9), y: cy + R(-5, 3), vx: R(-0.3, 0.3), vy: R(-0.5, -0.2), drag: 0.94, life: R(20, 34), s0: R(2, 3.5), s1: 6, a0: 0.45, c: DUST });
           continue;
@@ -367,7 +373,7 @@
 
     // Two treads pressed into the sand behind each moving vehicle
     track(game, t, id) {
-      if (t.btype === 'ship' || this.lite) return;
+      if (t.btype === 'ship' || t.btype === 'sub' || this.lite) return;
       const x = Math.round(t.x), y = Math.round(t.y), last = this.tracks.get(id);
       if (last && last[0] === x && last[1] === y) return;
       this.tracks.set(id, [x, y]);

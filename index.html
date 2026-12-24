@@ -209,6 +209,22 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 .region.chapter2.sealed .bgmap{filter:grayscale(.7) brightness(.7)}
 .nodes.six{grid-template-columns:repeat(3,1fr);row-gap:14px}
 .nodes.six::before{right:17%;left:17%}
+/* part three: the pearl islands */
+.region.chapter3{border:1px solid rgba(110,225,225,.75);box-shadow:0 0 0 1px rgba(110,225,225,.25),0 0 26px rgba(47,183,196,.32)}
+.region.chapter3 header b{color:#C9F6FA}
+.region.chapter3::after{background:linear-gradient(180deg,rgba(6,36,48,.8),rgba(8,44,56,.32) 60%,rgba(6,36,48,.74))}
+.region.chapter3 .chap{background:linear-gradient(90deg,#DDFBFB,#7FE0E2);color:#06303A}
+.region.chapter3.sealed .bgmap{filter:grayscale(.7) brightness(.7)}
+.region.chapter3 .chap,.region.chapter3 .seal{display:block;font-style:normal;font-weight:900;border-radius:99px;width:max-content}
+.region.chapter3 .chap{font-size:.72rem;letter-spacing:.02em;padding:1px 10px;margin-bottom:3px}
+.region.chapter3 .seal{font-size:.74rem;color:var(--sand);background:rgba(10,16,30,.6);padding:3px 10px}
+/* a stage won in the nightmare */
+.node .moon{position:absolute;top:-4px;inset-inline-end:2px;width:24px;height:24px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.set-note{margin:-4px 0 2px;font-size:.78rem;line-height:1.6;color:var(--muted)}
+.set-note:empty{display:none}
+#s-nightmare[aria-pressed="true"]{background:#C22A2A;color:#FFF3E0}
+#s-nightmare.locked{opacity:.45}
+.tag.nightmare{background:#7A1420;color:#FFE1C8;border-color:#C22A2A}
 #b-journey{overflow:visible}
 #b-journey .ribbon{position:absolute;top:-9px;inset-inline-start:10px;font-style:normal;font-size:.7rem;font-weight:900;color:#2A1020;background:linear-gradient(90deg,#FFD6E2,#F0AFC3);border-radius:99px;padding:1px 9px;box-shadow:0 2px 8px rgba(0,0,0,.35);animation:glow 1.6s infinite}
 @keyframes glow{50%{box-shadow:0 0 0 6px rgba(242,177,52,.35),0 4px 0 rgba(0,0,0,.4)}}
@@ -226,7 +242,9 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 .brief .goal{text-align:center;font-weight:800;color:var(--sand)}
 .brief .mapwrap{display:flex;gap:14px;align-items:center}
 .brief .mapwrap canvas{width:132px;height:132px;border-radius:8px;flex:none;border:2px solid rgba(242,177,52,.5)}
-.brief .mapwrap .side{flex:1;display:flex;flex-direction:column;gap:10px}
+.brief .mapwrap .side{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.brief .col{display:flex;flex-direction:column;gap:9px}
+@media (max-width:420px){.brief .mapwrap{gap:10px}.brief .mapwrap canvas{width:112px;height:112px}.brief .veh{padding:4px 0 3px}.brief .veh b{font-size:.64rem}.brief .seg button{padding:7px 6px}}
 @media (max-height:520px) and (min-width:640px){
   .brief{width:min(780px,100%);display:grid;grid-template-columns:1.2fr 1fr;gap:10px 18px}
   .brief>*:not(.mapwrap):not(.col),.brief::before{grid-column:1/-1}
@@ -436,6 +454,37 @@ kbd{direction:ltr;display:inline-block;background:rgba(0,0,0,.3);border:1px soli
 #spectate i{width:9px;height:9px;border-radius:50%;background:#FF6B4A;box-shadow:0 0 0 0 rgba(255,107,74,.6);animation:rec 1.4s infinite;flex:none}
 @keyframes rec{70%{box-shadow:0 0 0 7px rgba(255,107,74,0)}}
 /* the survival arena's cards between waves */
+/* building between waves: a bar over the gates, where nothing can be built */
+#build{position:absolute;z-index:6;left:50%;top:2.5%;transform:translateX(-50%);display:flex;flex-direction:column;gap:4px;direction:rtl;width:max-content;max-width:98%;padding:5px 7px 6px;border-radius:14px;background:rgba(10,16,30,.88);border:1px solid rgba(124,214,255,.6);box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#build[hidden]{display:none}
+.bhead{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.76rem;line-height:1.2;white-space:nowrap;padding:0 3px}
+.bhead .bcoins{color:var(--gold);font-weight:900}
+.bhead small{color:var(--muted);font-weight:700;min-width:32px;text-align:end}
+.brows{display:flex;gap:6px;justify-content:center}
+.brow{display:flex;gap:4px;align-items:stretch}
+.bbtn{position:relative;display:flex;align-items:center;gap:5px;border-radius:11px;border:1px solid rgba(124,214,255,.5);background:linear-gradient(180deg,#1D3358,#13233F);color:var(--cream);padding:3px 8px;font-weight:800;font-size:.78rem;line-height:1.2;min-height:38px;white-space:nowrap}
+.bbtn img{width:27px;height:27px}
+.bbtn span{display:flex;flex-direction:column;align-items:flex-start}
+.bbtn small{color:var(--gold);font-weight:900;font-size:.72rem}
+.bbtn .n{position:absolute;top:-6px;inset-inline-start:-5px;font-style:normal;background:#BDEBFF;color:#0E2A4D;border-radius:99px;min-width:17px;height:17px;display:grid;place-items:center;font-size:.68rem;font-weight:900}
+.bbtn kbd{font-family:inherit;font-size:.6rem;opacity:.55}
+.bbtn.poor{opacity:.45}
+.bbtn:active{transform:translateY(2px)}
+.bbtn.go{background:linear-gradient(180deg,#3FB36A,#1F7A45);border-color:#CBF7DA}
+.bbtn.go small{color:#EFFFF4}
+.bbtn.go.on{opacity:.55}
+#build.duo .brow{border:1px solid;border-radius:13px;padding:3px}
+#build.duo .bbtn{flex-direction:column;gap:0;padding:2px 6px;min-width:42px;min-height:42px;justify-content:center}
+#build.duo .bbtn span{align-items:center}
+#build.duo .bbtn img{width:23px;height:23px}
+@media (max-width:380px){.bbtn{padding:3px 6px;font-size:.72rem}.bbtn img{width:23px;height:23px}}
+/* four round buttons on a night stage */
+#play:not(.port):not(.duo) .wpns.four{gap:7px}
+#play:not(.port):not(.duo) .wpns.four .wpn{width:42px;height:42px}
+#play:not(.port):not(.duo) .wpns.four .wpn img{width:26px;height:26px}
+.wpn.lights{border-color:#8A7A4A}
+.wpn.lights.on{border-color:#FFE27A;background:radial-gradient(circle at 40% 35%,#8A6A1A,#3A2A0A);box-shadow:0 3px 0 #1E1604,0 0 14px rgba(255,226,122,.55)}
+.wpn.lights:not(.on) img{filter:grayscale(.9) brightness(.65)}
 #cards{position:absolute;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,96%);background:rgba(10,16,30,.93);border:1px solid rgba(242,177,52,.6);
   border-radius:18px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.5);animation:coachin .3s ease-out}
 .cards-h{display:flex;flex-direction:column;align-items:center;gap:5px}
@@ -689,7 +738,8 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
   <div class="card">
     <h2>الإعدادات</h2>
     <div class="set-row"><label>الصعوبة</label>
-      <div class="seg" id="s-diff"><button data-v="easy">سهل</button><button data-v="normal">عادي</button><button data-v="hard">صعب</button></div></div>
+      <div class="seg" id="s-diff"><button data-v="easy">سهل</button><button data-v="normal">عادي</button><button data-v="hard">صعب</button><button data-v="nightmare" id="s-nightmare">كابوس</button></div></div>
+    <p class="set-note" id="s-diffnote"></p>
     <div class="set-row"><label>المؤثرات الصوتية</label><button class="toggle" id="s-sound" aria-label="المؤثرات الصوتية"></button></div>
     <div class="set-row"><label>الموسيقى<small>ألحان على المقامات العربية</small></label><button class="toggle" id="s-music" aria-label="الموسيقى"></button></div>
     <div class="set-row"><label>صوت المحرك</label><button class="toggle" id="s-engine" aria-label="صوت المحرك"></button></div>
@@ -761,6 +811,7 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
     <div id="chatbox" hidden></div>
     <div id="spectate" hidden><i></i><span id="spectate-text"></span></div>
     <div id="cards" hidden><div class="cards-h"><b id="cards-title"></b><i class="cards-time"><i id="cards-time"></i></i></div><div id="cards-rows"></div><div class="cards-others" id="cards-others"></div></div>
+    <div id="build" hidden></div>
     <div id="coach" hidden><img id="coach-img" alt=""><div id="coach-text"></div></div>
     <div id="netwarn" hidden><i class="spinner"></i><span id="netwarn-text">الاتصال بالمضيف ضعيف…</span></div>
     <div id="curtain"><div class="txt"><b id="c-title"></b><span id="c-sub"></span></div></div>

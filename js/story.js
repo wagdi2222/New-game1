@@ -80,11 +80,28 @@
       title: 'خاتمة الجزء الثاني', art: 'end2', lines: [
         [0, 'توقّف القطار المدرّع، وعاد كنز الواحات إلى أهله!'],
         [0, 'قوافل الملح تعبر السبخة آمنة من جديد، والبحيرة الوردية تلمع تحت النجوم.'],
-        [0, 'أنت سيّد السبخة يا حارس. والساحات بعد الرحلة تنتظر من يحرسها... إلى اللقاء!'],
+        [0, 'أنت سيّد السبخة يا حارس. لكن الوزير قفز من القطار وأبحر إلى جزر اللؤلؤ... فالجزء الثالث ينتظرك!'],
+      ],
+    },
+    // ---------- part three: the pearl islands ----------
+    pearl: {
+      title: 'الجزء الثالث', boss: 'sub', lines: [
+        [0, 'هذه جزر اللؤلؤ يا حارس: رمل أبيض، وبحر فيروزي، وغوّاصون يجمعون اللؤلؤ منذ أجدادهم.'],
+        [0, 'الجسور الخشبية طريقك بين الجزر. القنابل تغرقها، لكن الغوّاصين يصلحونها بعد قليل.'],
+        [1, 'خسرتُ السلطان والقطار، فمن يصل إليّ تحت الماء؟ غوّاصتي ستغرق جزركم واحدة بعد واحدة!'],
+        [0, 'كل غوّاص يصعد ليتنفّس، وغوّاصته كذلك. راقب الفقاعات!'],
+      ],
+    },
+    end3: {
+      title: 'خاتمة الجزء الثالث', art: 'end3', lines: [
+        [0, 'طفت الغوّاصة على الماء بلا حراك، وخرج الوزير رافعاً رايته البيضاء!'],
+        [0, 'أضاءت المنارة من جديد، وعادت مراكب الغوص تغنّي بين الجزر.'],
+        [0, 'هذه أكبر لؤلؤة في البحر، أهداها لك أهل الجزر. أنت سيّد اللؤلؤ يا حارس!'],
+        [0, 'ومن ظنّ أنه رأى كل شيء... فليجرّب «الكابوس» من الإعدادات. إلى اللقاء!'],
       ],
     },
   };
-  const ORDER = ['desert', 'oasis', 'mountains', 'coast', 'oldcity', 'wadi', 'harra', 'end', 'salt', 'end2'];
+  const ORDER = ['desert', 'oasis', 'mountains', 'coast', 'oldcity', 'wadi', 'harra', 'end', 'salt', 'end2', 'pearl', 'end3'];
 
   // ---------- the pictures: a 400x225 landscape per region, in layers that move a little ----------
   const lin = (id, stops, vertical) => `<linearGradient id="${id}" x1="0" y1="0" x2="${vertical ? 0 : 1}" y2="${vertical ? 1 : 0}">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`;
@@ -220,7 +237,36 @@
     }),
   });
   // the colour at the very top of each sky, for screens taller than the picture
-  const SKY0 = { desert: '#F6A55E', oasis: '#6FC3E0', mountains: '#9C94CF', coast: '#7EC4F0', oldcity: '#2E2A66', wadi: '#5E6A7E', harra: '#1E1024', end: '#141E46', salt: '#7FC6EE', end2: '#1A2250' };
+  // sandy islands, a plank bridge, a pearling boat, the lighthouse and the vizier's submarine, for part three
+  const isle = (x, y, w, h) => `<ellipse cx="${x}" cy="${y + 3}" rx="${w + 6}" ry="${h + 3}" fill="#C9F6FA" opacity=".8"/><ellipse cx="${x}" cy="${y}" rx="${w}" ry="${h}" fill="#F6E7C6" ${S}/>`;
+  const planks = (x0, y0, x1, y1, up) => { const d = `M${x0} ${y0}Q${(x0 + x1) / 2} ${Math.min(y0, y1) - up} ${x1} ${y1}`; return `<path d="${d}" stroke="${INK}" stroke-width="10" fill="none"/><path d="${d}" stroke="#7A5430" stroke-width="7" fill="none"/><path d="${d}" stroke="#D9B27C" stroke-width="6" fill="none" stroke-dasharray="4 1.6"/>`; };
+  const boat = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 -4V-34" stroke="${INK}" stroke-width="2.4"/><path d="M-14 -34Q14 -30 24 -8L2 -4Q-2 -20 -14 -34Z" fill="#FFF6E0" ${S}/><path d="M-22 -4H24L18 5H-15Z" fill="#9C6431" ${S}/></g>`;
+  const lighthouse = (x, y, k, lit) => `<g transform="translate(${x} ${y}) scale(${k})">` + (lit ? `<path d="M0 -62L-460 -150V-6ZM0 -62L300 -120V-8Z" fill="#FFF1B0" opacity=".28"/>` : '') +
+    `<path d="M-9 0L-6 -54H6L9 0Z" fill="#FFFFFF" ${S}/><path d="M-8.2 -14H8.2L7.6 -25H-7.6ZM-7 -36H7L6.5 -46H-6.5Z" fill="#E0442E"/><rect x="-7" y="-66" width="14" height="12" rx="1.5" fill="${lit ? '#FFE27A' : '#4A5668'}" ${S}/><path d="M-9 -66L0 -75L9 -66Z" fill="#E0442E" ${S}/></g>`;
+  const submarine = (x, y, k, flag) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-62 0Q-60 -16 -36 -17H34Q60 -15 70 -1V6H-60Z" fill="#4F8794" ${S}/><path d="M-60 -2H69" stroke="#2F5C68" stroke-width="3"/>` +
+    `<path d="M-12 -17L-8 -36H14L18 -17Z" fill="#2F5C68" ${S}/><path d="M-10.5 -25H16.4" stroke="#E0442E" stroke-width="4"/>` + (flag ? `<path d="M3 -36V-62" stroke="${INK}" stroke-width="2"/><path class="flick" d="M4 -61Q14 -66 22 -60T36 -59V-46Q28 -43 21 -47T4 -48Z" fill="#FFFFFF" ${S}/>` : `<path d="M3 -36V-48H12" stroke="${INK}" stroke-width="3.4" fill="none"/>`) +
+    [-40, -26, 30, 44].map(cx => `<circle cx="${cx}" cy="-8" r="3.4" fill="#9CE8FF" ${S}/>`).join('') + `</g>`;
+  Object.assign(ART, {
+    pearl: () => ({
+      defs: lin('sky', [[0, '#58C4E8'], [0.6, '#BFEAF2'], [1, '#FDF6DE']], true) + glow('sunglow', '#FFFFFF') + lin('sea', [[0, '#8FE6E6'], [0.35, '#2FB7C4'], [1, '#1B8C9E']], true),
+      body: sun(90, 60, 17, '#FFFBEA') + cloud(260, 40, 1.1, '#FFFFFF') + cloud(170, 66, 0.7, '#F4FFFF') + birds(300, 80) +
+        `<g class="far"><path d="M-20 118H420V225H-20Z" fill="url(#sea)"/><path d="M-20 118H420" stroke="#6FC9D2" stroke-width="2"/>` + isle(330, 124, 44, 7) + lighthouse(342, 122, 0.62) + palm(316, 122, 20, '#4E9A4A') + `<g class="drift slow">` + boat(210, 126, 0.55) + `</g></g>` +
+        `<g class="mid">` + submarine(208, 160, 0.62) + `<path class="shimmer" d="M150 164H190M222 168H262M60 150H88M300 156H330" stroke="#EFFFFF" stroke-width="2.4" stroke-linecap="round"/>` +
+        isle(70, 168, 62, 11) + isle(330, 172, 58, 10) + palm(46, 166, 44, '#3E9A4A') + palm(84, 164, 34, '#2F7A3A') + palm(346, 170, 40, '#3E9A4A') + `</g>` +
+        `<g class="near">` + planks(120, 194, 280, 194, 16) + `<ellipse cx="60" cy="210" rx="112" ry="22" fill="#F0DDB4" ${S}/><ellipse cx="352" cy="212" rx="100" ry="22" fill="#F0DDB4" ${S}/>` + tank(92, 196, 1.3) + `</g>`,
+    }),
+    end3: () => ({
+      defs: lin('sky', [[0, '#241C54'], [0.55, '#7A3F86'], [1, '#FF9F7A']], true) + glow('sunglow', '#FFD9A0') + lin('sea', [[0, '#FFB08A'], [0.3, '#4A7E9E'], [1, '#173E5E']], true),
+      body: [[36, 26], [84, 44], [150, 22], [230, 36], [300, 20], [372, 40], [196, 60]].map(([x, y]) => `<circle class="twinkle" cx="${x}" cy="${y}" r="1.4" fill="#FFF4D6"/>`).join('') +
+        [[120, 48, '#7FE8E0'], [262, 38, '#FFD36B'], [196, 26, '#FF9ABF']].map(([x, y, c]) => `<g transform="translate(${x} ${y})"><g class="burst" stroke="${c}" stroke-width="2" stroke-linecap="round">` +
+          Array.from({ length: 10 }, (_, k) => { const q = k / 10 * Math.PI * 2; return `<path d="M${(Math.cos(q) * 6).toFixed(1)} ${(Math.sin(q) * 6).toFixed(1)}L${(Math.cos(q) * 15).toFixed(1)} ${(Math.sin(q) * 15).toFixed(1)}"/>`; }).join('') + `</g></g>`).join('') +
+        `<g class="far"><path d="M-20 122H420V225H-20Z" fill="url(#sea)"/>` + isle(286, 128, 46, 8) + lighthouse(290, 126, 0.8, true) + `</g>` +
+        `<g class="mid">` + submarine(196, 158, 0.72, true) + `<g class="drift slow">` + boat(70, 150, 0.8) + boat(292, 166, 0.7) + `</g><path class="shimmer" d="M120 172H160M230 176H270M30 164H52" stroke="#FFD9B8" stroke-width="2.4" stroke-linecap="round"/></g>` +
+        `<g class="near"><path d="M-20 206Q90 188 210 198T420 194V225H-20Z" fill="#C9A878" ${S}/>` + tank(232, 200, 1.4) +
+        `<g transform="translate(150 200)"><path d="M-15 0Q0 9 15 0Q12 -5 0 -5T-15 0Z" fill="#C98CA0" ${S}/><circle cx="0" cy="-7" r="7" fill="#FFFFFF" ${S}/><circle class="twinkle" cx="-2.4" cy="-9.4" r="2" fill="#DDE6FF"/></g></g>`,
+    }),
+  });
+  const SKY0 = { desert: '#F6A55E', oasis: '#6FC3E0', mountains: '#9C94CF', coast: '#7EC4F0', oldcity: '#2E2A66', wadi: '#5E6A7E', harra: '#1E1024', end: '#141E46', salt: '#7FC6EE', end2: '#1A2250', pearl: '#58C4E8', end3: '#241C54' };
   function art(key) {
     const a = (ART[key] || ART.desert)();
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" preserveAspectRatio="xMidYMax slice"><defs>${a.defs}</defs><rect width="400" height="225" fill="url(#sky)"/>${a.body}</svg>`;

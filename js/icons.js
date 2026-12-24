@@ -19,6 +19,7 @@
     enemy: ['#141317', '#38363F', '#6A6773', '#C9C6D2', '#D2412E'],
     wood: ['#2A1E14', '#6E4322', '#A86B3C', '#E2C9A0', '#D2412E'],
     ship: ['#3E2412', '#7A4A24', '#A86B3C', '#F1E4C8', '#D2412E'],
+    sea: ['#16323C', '#2F5C68', '#4F8794', '#B9E2E6', '#E0442E'],
     vip: ['#4A4038', '#C9C2B2', '#F6F2E8', '#FFFFFF', '#1F8A55'],
   };
   function treads(x, y, w, h, p) {
@@ -154,6 +155,14 @@
       [[32, 58, 4.2], [32, 52, 3.9], [32, 46.5, 3.5]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${p[2]}" ${O}/>`).join('') +
       `<path d="M31 45Q31 40 37 38Q35 42 35 45Z" fill="${p[4]}" ${O}/>` + crown(22.5, 36.5, 19) +
       `<circle cx="18" cy="27" r="1.8" fill="${p[4]}"/><circle cx="46" cy="27" r="1.8" fill="${p[4]}"/>`,
+    // the giant submarine, nose up: riveted hull, planes at bow and stern, two deck guns and the conning tower
+    sub: p => `<path d="M17 17L3 21V27L18 26ZM47 17L61 21V27L46 26ZM19 48L7 53V58L21 55ZM45 48L57 53V58L43 55Z" fill="${p[1]}" ${O}/>` +
+      `<path d="M32 2C42 8 47 17 47 30C47 45 42 56 36 61H28C22 56 17 45 17 30C17 17 22 8 32 2Z" fill="url(#hull)" ${O}/>` +
+      `<path d="M21 17H43M18.5 26H45.5M19.5 45H44.5M23.5 54H40.5" stroke="${p[0]}" stroke-width="1.6" opacity=".6"/>` +
+      [[22, 21], [42, 21], [21, 40], [43, 40]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.5" fill="${p[3]}"/>`).join('') +
+      barrel(29.7, 3, 4.6, 13, p) + `<ellipse cx="32" cy="33" rx="9" ry="12" fill="url(#tur)" ${O}/><path d="M23.5 38H40.5" stroke="${p[4]}" stroke-width="3.4"/>` +
+      `<circle cx="32" cy="29" r="4" fill="${INK}"/><circle cx="32" cy="29" r="2.2" fill="#9CE8FF"/>` +
+      `<path d="M25 62Q28.5 58 32 62Q35.5 58 39 62" stroke="${p[3]}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,
     // the vizier's armoured locomotive, nose up: plough, riveted boiler and smokestack, driving wheels and a gun cab
     train: p => [8, 22, 36, 50].map(y => wheel(3, y, 8, 11, p) + wheel(53, y, 8, 11, p)).join('') +
       `<path d="M14 12L32 1L50 12Z" fill="${p[4]}" ${O}/><path d="M20 10L32 3.5L44 10" stroke="${p[0]}" stroke-width="1.6" fill="none"/>` +
@@ -283,6 +292,21 @@
     driller: () => vehicle('driller', 'enemy'),
     sultan: () => vehicle('sultan', 'enemy'),
     train: () => vehicle('train', 'enemy'),
+    sub: () => vehicle('sub', 'sea'),
+    // what the guardians build between waves
+    bwall: () => svg(`<rect x="8" y="12" width="48" height="42" rx="3" fill="#5A4B36" ${O}/>` + [[10, 14, 20], [32, 14, 22], [10, 24.5, 10], [22, 24.5, 20], [44, 24.5, 10], [10, 35, 20], [32, 35, 22], [10, 45.5, 10], [22, 45.5, 20], [44, 45.5, 10]].map(([x, y, w], k) =>
+      `<rect x="${x}" y="${y}" width="${w}" height="8" rx="1.6" fill="${k % 3 ? '#C9B48E' : '#B39C72'}"/><path d="M${x + 1.5} ${y + 1.4}H${x + w - 1.5}" stroke="#EFE2C4" stroke-width="1.6" stroke-linecap="round"/>`).join('')),
+    bgun: () => svg(Array.from({ length: 10 }, (_, k) => { const q = k / 10 * Math.PI * 2; return `<ellipse cx="${(32 + Math.cos(q) * 21).toFixed(1)}" cy="${(38 + Math.sin(q) * 17).toFixed(1)}" rx="8" ry="6" fill="${k & 1 ? '#D8BE8A' : '#C2A56C'}" ${O}/>`; }).join('') +
+      `<rect x="28.5" y="4" width="7" height="30" rx="2.4" fill="#9AA0AA" ${O}/><rect x="26.5" y="4" width="11" height="6" rx="2" fill="#6A707A" ${O}/><circle cx="32" cy="38" r="11" fill="#3FB36A" ${O}/><circle cx="29" cy="35" r="3" fill="#CBF7DA" opacity=".8"/>`),
+    // headlights
+    lights: () => svg(`<path d="M26 20L60 8V56L26 44Z" fill="#FFE27A" opacity=".55"/><path d="M26 24L56 17V47L26 40Z" fill="#FFF3C0" opacity=".8"/>` +
+      `<path d="M27 16Q6 16 5 32Q6 48 27 48Z" fill="#3E5C8A" ${O}/><ellipse cx="27" cy="32" rx="5" ry="16" fill="#FFF6D0" ${O}/><path d="M12 27Q14 22 19 21" stroke="#BFD6FF" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
+    // an oyster open on its pearl
+    pearl: () => svg(`<path d="M6 34Q8 10 32 8Q56 10 58 34Q46 40 32 40T6 34Z" fill="#C98CA0" ${O}/><path d="M32 11V32M20 13.5L25 33M44 13.5L39 33M11 21L18 34M53 21L46 34" stroke="#F1CBD6" stroke-width="2.2" stroke-linecap="round"/>` +
+      `<path d="M5 38Q18 33 32 33T59 38Q54 56 32 57Q10 56 5 38Z" fill="#8E5A6E" ${O}/><path d="M11 40Q32 34 53 40Q48 50 32 51T11 40Z" fill="#F7DCE4"/><circle cx="32" cy="38" r="9" fill="#FFFFFF" ${O}/><circle cx="34.5" cy="41" r="4" fill="#DDE6FF"/><circle cx="29" cy="35" r="2.4" fill="#FFFFFF"/>`),
+    // the nightmare: a scorpion's red moon
+    nightmare: () => svg(`<circle cx="32" cy="32" r="25" fill="#7A1420" ${O}/><circle cx="32" cy="32" r="19" fill="#C22A2A"/><path d="M18 24L28 29M46 24L36 29" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><circle cx="24.5" cy="33" r="3.6" fill="#FFE27A"/><circle cx="39.5" cy="33" r="3.6" fill="#FFE27A"/>` +
+      `<path d="M20 44L25 40L29 44L32 40L35 44L39 40L44 44" stroke="${INK}" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`),
     // a raider that is not there: a pale wavering silhouette over heat haze
     mirage: () => svg(`<g opacity=".5" transform="translate(8 0) scale(.75)">${VEHICLE.jeep(PALS.enemy, '')}</g>` +
       [44, 51, 58].map((y, i) => `<path d="M${4 + i * 3} ${y}q6 -3.5 12 0t12 0t12 0t12 0" stroke="${i === 1 ? '#7EC8F0' : '#FFB3C8'}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`).join(''), hullDefs(PALS.enemy)),
@@ -456,6 +480,13 @@
       `<path d="M30 14L27 22L33 20Z" fill="#FF8A2A"/><path d="M26 40Q32 34 38 40Q44 46 50 42" stroke="#FF8A2A" stroke-width="3" fill="none" stroke-linecap="round"/>` +
       `<path d="M-4 52Q14 46 32 52T68 50V70H-4Z" fill="#3A322E" stroke="${INK}" stroke-width="2.2"/>` +
       `<path d="M8 56Q16 52 24 56M36 58Q44 54 52 58" stroke="#FFB04A" stroke-width="2.2" fill="none" stroke-linecap="round"/>` + crown(25, 12, 14)),
+    // the pearl islands: palms on two sandy islands joined by a wooden bridge over a turquoise sea
+    pearl: () => vignette([[0, '#6FD0EE'], [1, '#E9FAF6']],
+      `<circle cx="47" cy="14" r="6" fill="#FFF1B0" stroke="${INK}" stroke-width="2"/><path d="M-4 34H68V70H-4Z" fill="#2FB7C4" stroke="${INK}" stroke-width="2.2"/>` +
+      `<ellipse cx="13" cy="42" rx="17" ry="7" fill="#F6E7C6" stroke="${INK}" stroke-width="2"/><ellipse cx="54" cy="46" rx="15" ry="7" fill="#F6E7C6" stroke="${INK}" stroke-width="2"/>` +
+      `<path d="M24 41Q34 34 44 44" stroke="${INK}" stroke-width="7" fill="none"/><path d="M24 41Q34 34 44 44" stroke="#BC8D58" stroke-width="4" fill="none" stroke-dasharray="3 1.4"/>` +
+      `<path d="M12 41Q13 30 10 24" stroke="#7A4E2A" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M10 24Q2 20 -1 27M10 24Q18 18 22 25M10 24Q6 15 0 16M10 24Q14 14 20 15" stroke="#3E9A4A" stroke-width="3.2" fill="none" stroke-linecap="round"/>` +
+      `<circle cx="54" cy="44" r="4" fill="#FFFFFF" stroke="${INK}" stroke-width="1.8"/><path d="M8 57Q14 54 20 57M34 59Q40 56 46 59" stroke="#C9F6FA" stroke-width="2" fill="none" stroke-linecap="round"/>`),
     // the salt flats: a white crust in polygons, a pink brine lake and the railway on the horizon
     salt: () => vignette([[0, '#8CC9EE'], [1, '#FBE9F0']],
       `<circle cx="46" cy="16" r="6" fill="#FFF1B0" stroke="${INK}" stroke-width="2"/><path d="M-4 34H68V70H-4Z" fill="#F2F4F5" stroke="${INK}" stroke-width="2.2"/>` +
@@ -485,6 +516,9 @@
       `<path d="M0 0Q6 -10 0 -24Q-6 -10 0 0Z" fill="${i % 2 ? '#3FA65A' : '#2E8A48'}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round" transform="rotate(${i * 51.4})"/>`).join('') +
       `<circle r="4" fill="#8E6A3A" stroke="${INK}" stroke-width="1.6"/></g>`),
     5: () => tile(`<rect width="64" height="64" fill="#E8C98E"/>` + [8, 20, 32, 44, 56].map(y => `<path d="M-2 ${y}Q8 ${y - 6} 16 ${y}T32 ${y}T48 ${y}T64 ${y}" stroke="#C99A55" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M-2 ${y - 2.5}Q8 ${y - 8.5} 16 ${y - 2.5}T32 ${y - 2.5}T48 ${y - 2.5}T64 ${y - 2.5}" stroke="#F6E2B4" stroke-width="1.4" fill="none" stroke-linecap="round"/>`).join('')),
+    // a wooden bridge over the water
+    8: () => tile(`<rect width="64" height="64" fill="#2FB7C4"/><path d="M2 8q6 -4 12 0t12 0t12 0t12 0t12 0M2 58q6 -4 12 0t12 0t12 0t12 0t12 0" stroke="#C9F6FA" stroke-width="2.2" fill="none" stroke-linecap="round"/><rect x="-2" y="15" width="68" height="34" fill="#5E3E20"/>` +
+      [0, 1, 2, 3, 4, 5].map(k => `<rect x="${k * 11 - 0.5}" y="18" width="9" height="28" rx="1.5" fill="${k % 2 ? '#BC8D58' : '#A97B4A'}"/><path d="M${k * 11 + 1.5} 20V44" stroke="#D9B27C" stroke-width="1.4"/>`).join('') + `<path d="M-2 16H66M-2 48H66" stroke="#7A5430" stroke-width="4"/>`),
     // salt crust: white polygons with raised rims
     7: () => tile(`<rect width="64" height="64" fill="#C3CED6"/>` + [[2, 2, 30, 4, 26, 24, 4, 20], [34, 3, 62, 2, 60, 26, 30, 22], [3, 26, 24, 28, 28, 62, 2, 62], [30, 26, 60, 30, 62, 62, 32, 60]].map(([a, b, c, d, e, f, g, h]) =>
       `<path d="M${a} ${b}L${c} ${d}L${e} ${f}L${g} ${h}Z" fill="#F2F6F8" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>`).join('') +
