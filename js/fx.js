@@ -6,6 +6,8 @@
   const TB = window.TB = window.TB || {};
   const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
   const FIELD = 208;
+  // A heading code from the engine as a unit vector: 0 to 3 are the four directions, 4 and up are 64 steps round the circle
+  const vec = c => (c < 4 ? [DX[c], DY[c]] : [Math.cos((c - 4) * Math.PI / 32), Math.sin((c - 4) * Math.PI / 32)]);
   const R = (a, b) => a + Math.random() * (b - a);
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const ease = k => k * k * (3 - 2 * k);
@@ -201,12 +203,12 @@
 
     // A shell meets a wall: chips of mud or stone fly back, or sparks off stone it can't break
     wall(x, y, dir, mat, game) {
-      const back = (dir + 2) % 4, R0 = TB.sprites.REGIONS[game.region] || TB.sprites.REGIONS.desert;
+      const [fx, fy] = vec(dir), bx = -fx, by = -fy, R0 = TB.sprites.REGIONS[game.region] || TB.sprites.REGIONS.desert;
       const cols = mat === 0 ? [R0.mud, R0.mudHi, R0.mudJoint, R0.mudLo] : [R0.stone, R0.stoneHi, R0.stoneLo, R0.stoneJoint];
       if (mat === 1) {
         for (let i = 0; i < 7; i++) {
           const v = R(1.2, 3), side = R(-1.4, 1.4);
-          this.add({ k: 'spark', x, y, vx: DX[back] * v + DY[back] * side, vy: DY[back] * v + DX[back] * side, drag: 0.85, life: R(6, 14), w: 0.7, a0: 1, c: pick([HOT, WHITE]), add: true });
+          this.add({ k: 'spark', x, y, vx: bx * v + by * side, vy: by * v - bx * side, drag: 0.85, life: R(6, 14), w: 0.7, a0: 1, c: pick([HOT, WHITE]), add: true });
         }
         this.add({ k: 'dot', x, y, vx: 0, vy: 0, life: 6, s0: 10, s1: 3, a0: 0.8, c: HOT, add: true });
         this.dust(x, y, 2);
@@ -215,29 +217,30 @@
       const n = (mat === 2 ? 14 : 7) * (this.lite ? 0.5 : 1);
       for (let i = 0; i < n; i++) {
         const v = R(0.5, 1.8), side = R(-1.3, 1.3);
-        this.add({ k: 'chunk', x: x + R(-3, 3), y: y + R(-3, 3), vx: DX[back] * v + DY[back] * side, vy: DY[back] * v + DX[back] * side, z: 1, vz: R(0.8, 2.2), g: 0.14, life: R(50, 90), size: R(0.9, mat === 2 ? 2.2 : 1.6), col: css(pick(cols)) });
+        this.add({ k: 'chunk', x: x + R(-3, 3), y: y + R(-3, 3), vx: bx * v + by * side, vy: by * v - bx * side, z: 1, vz: R(0.8, 2.2), g: 0.14, life: R(50, 90), size: R(0.9, mat === 2 ? 2.2 : 1.6), col: css(pick(cols)) });
       }
       this.dust(x, y, mat === 2 ? 6 : 3);
       if (mat === 2) this.kick(1.4);
     }
 
     armor(x, y, dir) {
-      const back = (dir + 2) % 4;
+      const [fx, fy] = vec(dir), bx = -fx, by = -fy;
       this.add({ k: 'dot', x, y, vx: 0, vy: 0, life: 6, s0: 13, s1: 4, a0: 0.9, c: HOT, add: true });
       for (let i = 0; i < 8; i++) {
         const v = R(1.2, 3.2), side = R(-1.8, 1.8);
-        this.add({ k: 'spark', x, y, vx: DX[back] * v + DY[back] * side, vy: DY[back] * v + DX[back] * side, drag: 0.86, life: R(7, 15), w: 0.8, a0: 1, c: pick([HOT, PGLOW, WHITE]), add: true });
+        this.add({ k: 'spark', x, y, vx: bx * v + by * side, vy: by * v - bx * side, drag: 0.86, life: R(7, 15), w: 0.8, a0: 1, c: pick([HOT, PGLOW, WHITE]), add: true });
       }
     }
 
     muzzle(x, y, dir, team) {
-      this.add({ k: 'dot', x: x + DX[dir], y: y + DY[dir], vx: 0, vy: 0, life: 5, s0: 11, s1: 4, a0: 0.95, c: team ? HOT : '255,200,150', add: true });
+      const [hx, hy] = vec(dir);
+      this.add({ k: 'dot', x: x + hx, y: y + hy, vx: 0, vy: 0, life: 5, s0: 11, s1: 4, a0: 0.95, c: team ? HOT : '255,200,150', add: true });
       if (this.lite) return;
       for (let i = 0; i < 3; i++) {
         const v = R(1.4, 2.6), side = R(-0.6, 0.6);
-        this.add({ k: 'spark', x, y, vx: DX[dir] * v + DY[dir] * side, vy: DY[dir] * v + DX[dir] * side, drag: 0.8, life: R(4, 8), w: 0.7, a0: 1, c: PGLOW, add: true });
+        this.add({ k: 'spark', x, y, vx: hx * v + hy * side, vy: hy * v - hx * side, drag: 0.8, life: R(4, 8), w: 0.7, a0: 1, c: PGLOW, add: true });
       }
-      this.add({ k: 'dot', x: x + DX[dir] * 2, y: y + DY[dir] * 2, vx: DX[dir] * 0.3, vy: DY[dir] * 0.3, drag: 0.94, life: R(20, 30), s0: 3, s1: 7, a0: 0.25, c: '150,140,130', rise: 0.05 });
+      this.add({ k: 'dot', x: x + hx * 2, y: y + hy * 2, vx: hx * 0.3, vy: hy * 0.3, drag: 0.94, life: R(20, 30), s0: 3, s1: 7, a0: 0.25, c: '150,140,130', rise: 0.05 });
     }
 
     // Lightning: a jagged white-blue bolt from the top of the field, a flash, and a scorch where it lands
@@ -328,9 +331,9 @@
         if (t.moving && k > 0) {
           this.track(game, t, id);
           if (!this.lite && this.every(id + 'd', k, 7)) {
-            const bx = cx - DX[t.dir] * s * 0.45 + R(-3, 3), by = cy - DY[t.dir] * s * 0.45 + R(-3, 3);
+            const hx = Math.cos(t.a), hy = Math.sin(t.a), bx = cx - hx * s * 0.45 + R(-3, 3), by = cy - hy * s * 0.45 + R(-3, 3);
             const cell = game.cellAt(bx, by);
-            if (cell === 0 || cell === 5 || cell === 6) this.add({ k: 'dot', x: bx, y: by, vx: -DX[t.dir] * 0.2, vy: -DY[t.dir] * 0.2, drag: 0.95, life: R(24, 36), s0: 2.5, s1: 7 * s / 16, a0: 0.3, c: DUST });
+            if (cell === 0 || cell === 5 || cell === 6) this.add({ k: 'dot', x: bx, y: by, vx: -hx * 0.2, vy: -hy * 0.2, drag: 0.95, life: R(24, 36), s0: 2.5, s1: 7 * s / 16, a0: 0.3, c: DUST });
           }
         }
         // hurt vehicles smoke; a badly hurt boss burns
@@ -341,8 +344,8 @@
         }
         // the nitro burst: blue flame out of the back of the car
         if (t.team === 'p' && t.nitro > 0 && this.every(id + 'n', k, 1)) {
-          const bx = cx - DX[t.dir] * 8 + R(-2, 2), by = cy - DY[t.dir] * 8 + R(-2, 2);
-          this.add({ k: 'dot', x: bx, y: by, vx: -DX[t.dir] * R(0.4, 0.9), vy: -DY[t.dir] * R(0.4, 0.9), drag: 0.9, life: R(8, 14), s0: R(3, 5), s1: 1, a0: 0.9, c: pick(['120,200,255', '200,240,255', TEAL]), add: true });
+          const hx = Math.cos(t.a), hy = Math.sin(t.a), bx = cx - hx * 8 + R(-2, 2), by = cy - hy * 8 + R(-2, 2);
+          this.add({ k: 'dot', x: bx, y: by, vx: -hx * R(0.4, 0.9), vy: -hy * R(0.4, 0.9), drag: 0.9, life: R(8, 14), s0: R(3, 5), s1: 1, a0: 0.9, c: pick(['120,200,255', '200,240,255', TEAL]), add: true });
         }
         // an elite raider trails motes of its colour
         if (t.elite && !t.faded && !this.lite && this.every(id + 'e', k, 4)) {
@@ -377,13 +380,12 @@
       const x = Math.round(t.x), y = Math.round(t.y), last = this.tracks.get(id);
       if (last && last[0] === x && last[1] === y) return;
       this.tracks.set(id, [x, y]);
-      const s = t.size, d = game.decalctx, vert = (t.dir & 1) === 0, inset = s === 32 ? 4 : 2;
-      const cell = game.cellAt(x + s / 2, y + s / 2);
+      const s = t.size, d = game.decalctx, half = s / 2, wide = half - (s === 32 ? 5 : 3);
+      const cell = game.cellAt(x + half, y + half);
       if (cell !== 0 && cell !== 5 && cell !== 6) return;
-      const along = vert ? y : x;
-      d.fillStyle = (along >> 1) & 1 ? 'rgba(70,44,18,0.16)' : 'rgba(70,44,18,0.09)';
-      if (vert) { d.fillRect(x + inset, y + s / 2, 2, 1); d.fillRect(x + s - inset - 2, y + s / 2, 2, 1); }
-      else { d.fillRect(x + s / 2, y + inset, 1, 2); d.fillRect(x + s / 2, y + s - inset - 2, 1, 2); }
+      const hx = Math.cos(t.a), hy = Math.sin(t.a);
+      d.fillStyle = ((x + y) >> 1) & 1 ? 'rgba(70,44,18,0.16)' : 'rgba(70,44,18,0.09)';
+      for (const q of [-1, 1]) for (const k of [-0.5, 0.5]) d.fillRect(Math.floor(x + half - hy * (wide * q + k)), Math.floor(y + half + hx * (wide * q + k)), 1, 1);
     }
 
     // ---------- drawing, inside the field's camera ----------

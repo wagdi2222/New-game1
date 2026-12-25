@@ -18,7 +18,7 @@
     get(k, d) { try { const v = localStorage.getItem('waha.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('waha.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
   };
-  const settings = Object.assign({ difficulty: 'normal', sound: true, music: true, engine: true, vibrate: true, digits: 'arabic', pad: 'm', lefty: false, full: true, name: '', move: 'pad', tiltSens: 'mid', autofire: false, shake: true, fx: 'full' }, store.get('settings', {}));
+  const settings = Object.assign({ difficulty: 'normal', sound: true, music: true, engine: true, vibrate: true, digits: 'arabic', pad: 'm', lefty: false, full: true, name: '', move: 'pad', turn: 'free', tiltSens: 'mid', autofire: false, shake: true, fx: 'full' }, store.get('settings', {}));
   // A save from any version, or one brought from another phone, filled out with everything it lacks
   function fillSave(s) {
     s = Object.assign({ unlocked: 1, stars: {}, best: {}, dirhams: 0, falcons: 1, medals: {}, dailyBest: {}, xp: 0, gift: {}, skins: [], skin: '' }, s);
@@ -615,7 +615,7 @@
   $('briefing').addEventListener('click', e => { if (e.target === $('briefing')) $('briefing').hidden = true; });
 
   // ---------- settings ----------
-  const SEGS = [['s-diff', 'difficulty'], ['s-pad', 'pad'], ['s-digits', 'digits'], ['s-move', 'move'], ['s-tiltsens', 'tiltSens'], ['s-fx', 'fx']];
+  const SEGS = [['s-diff', 'difficulty'], ['s-pad', 'pad'], ['s-digits', 'digits'], ['s-move', 'move'], ['s-turn', 'turn'], ['s-tiltsens', 'tiltSens'], ['s-fx', 'fx']];
   const TOGGLES = [['s-sound', 'sound'], ['s-music', 'music'], ['s-engine', 'engine'], ['s-vibrate', 'vibrate'], ['s-lefty', 'lefty'], ['s-full', 'full'], ['s-auto', 'autofire'], ['s-shake', 'shake']];
   function renderSettings() {
     for (const [id, key] of SEGS) for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.v === settings[key]));
@@ -989,6 +989,11 @@
     if (!extra.remote) p.stage = facing(p.stage, p.mode);
     applySettings();
     if (settings.full && touch && !standalone) enterFullscreen();
+    // once: tell whoever still drives with the buttons that the car now turns any way
+    if (settings.turn === 'free' && p.mode !== 'tutorial' && !store.get('tipTurn', false)) {
+      store.set('tipTurn', true);
+      setTimeout(() => gtoast(myTankIcon(), 'عربتك تدور في كل الاتجاهات', settings.move === 'pad' ? 'جرّب «عصا» من الإعدادات لتقودها بحرية أكبر' : 'ادفع مائلاً لتسير وتطلق بأي زاوية'), 1800);
+    }
     run = p;
     myPid = extra.myPid || 0;
     names = extra.names || null;
@@ -1744,6 +1749,7 @@
         size = Math.min(h, w - side * 2 - 20);
       } else size = Math.min(w, h - 60 - Math.max(pad + 40, 210));
       fit($('field'), $('cv'), Math.max(180, Math.floor(size)));
+      frameDetail();
       draw();
     } else if (screen === 'editor') {
       const ed = $('editor');
@@ -1758,6 +1764,8 @@
   window.addEventListener('resize', layout);
   document.addEventListener('fullscreenchange', layout);
 
+  // How finely the field is drawn: close to the screen's own dots, a little coarser with light effects
+  const frameDetail = () => game.setDetail(settings.fx === 'lite' ? 2 : Math.max(2, Math.min(5, Math.round($('cv').width / 224))));
   const cvx = $('cv').getContext('2d');
   function draw() {
     const c = $('cv'), s = c.width / 224;
@@ -1869,7 +1877,23 @@
     if (Math.abs(minor) < major * 0.42) return -1;
     return d & 1 ? (minor > 0 ? 2 : 0) : (minor > 0 ? 1 : 3);
   }
-  const newInput = () => ({ pad: -1, alt: -1, padId: null, anchor: null, rest: null, padEl: null, fires: new Set(), keys: [], keyFire: false, gp: -1, gpAlt: -1, gpFire: false });
+  // Free steering: the heading to drive on, in radians clockwise from the right, or null when nothing is pushed.
+  // A push close to straight or to a diagonal counts as exactly that, which makes corridors easy to follow.
+  const freeTurn = () => settings.turn !== 'four';
+  const EIGHTH = Math.PI / 4;
+  function headingFrom(dx, dy, eight) {
+    const a = Math.atan2(dy, dx), n = Math.round(a / EIGHTH), near = n * EIGHTH;
+    return eight || Math.abs(a - near) < (n & 1 ? 0.07 : 0.16) ? near : a;
+  }
+  const VX = [0, 1, 0, -1], VY = [-1, 0, 1, 0];
+  function headingOfKeys(keys) {
+    const last = keys[keys.length - 1];
+    let x = 0, y = 0;
+    for (const d of keys) { x += VX[d]; y += VY[d]; }
+    if (!x && !y) { x = VX[last]; y = VY[last]; }
+    return Math.atan2(y, x);
+  }
+  const newInput = () => ({ ang: null, gpAng: null, pad: -1, alt: -1, padId: null, anchor: null, rest: null, padEl: null, fires: new Set(), keys: [], keyFire: false, gp: -1, gpAlt: -1, gpFire: false });
   const inputs = [newInput(), newInput()];
   const pointers = new Map();
   const zoneL = $('zoneL'), zoneR = $('zoneR'), fireR = zoneR.querySelector('[data-fire]'), fireL = zoneL.querySelector('[data-fire]'), padR = zoneR.querySelector('.dpad');
@@ -1975,7 +1999,7 @@
   function resetInput() {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     for (const st of inputs) {
-      st.pad = -1; st.alt = -1; st.padId = null; st.anchor = null; st.fires.clear(); st.keys = []; st.keyFire = false;
+      st.pad = -1; st.alt = -1; st.ang = null; st.padId = null; st.anchor = null; st.fires.clear(); st.keys = []; st.keyFire = false;
       if (st.padEl) { st.padEl.style.transform = ''; st.padEl.classList.remove('float'); knobTo(st.padEl, 0, 0); }
     }
     pointers.clear();
@@ -2003,6 +2027,15 @@
     if (st.gp >= 0) return st.gp;
     return i === 0 && tiltMode() ? tilt.dir : -1;
   };
+  // The heading for free steering: undefined when the player chose four directions
+  const angOf = i => {
+    if (!freeTurn()) return undefined;
+    const st = inputs[i];
+    if (st.pad >= 0) return st.ang;
+    if (st.keys.length) return headingOfKeys(st.keys);
+    if (st.gp >= 0) return st.gpAng;
+    return i === 0 && tiltMode() && tilt.dir >= 0 ? headingFrom(tilt.vec[0], -tilt.vec[1]) : null;
+  };
   // The second direction of a diagonal push, so the tank can slide around corners
   const altOf = i => {
     const st = inputs[i];
@@ -2029,6 +2062,7 @@
     const pl = game.players[pid], t = pl && pl.tank;
     if (!t || game.state !== 'play') return false;
     if (game.vehOf(pid).lob) return !!game.lobTarget(t);
+    if (freeTurn()) return !!game.aimAt(t, 0.1);
     const C = TB.consts, d = t.dir, cx = t.x + 8, cy = t.y + 8, reach = 150;
     const inLane = (x, y, w, h) => {
       const ox = x + w / 2, oy = y + h / 2;
@@ -2111,6 +2145,7 @@
       if (ratio < 1.3) d = st.pad;
     }
     const alt = secondDir(dx, dy, d);
+    st.ang = d < 0 ? null : headingFrom(dx, dy, !stick);
     if (d !== st.pad || alt !== st.alt) { st.pad = d; st.alt = alt; paintAll(); }
   }
   function pointerEnd(e) {
@@ -2120,7 +2155,7 @@
     const st = inputs[p.pid];
     if (p.type === 'fire') st.fires.delete(e.pointerId);
     else if (st.padId === e.pointerId) {
-      st.padId = null; st.pad = -1; st.alt = -1; st.anchor = null;
+      st.padId = null; st.pad = -1; st.alt = -1; st.ang = null; st.anchor = null;
       if (st.padEl) { st.padEl.classList.remove('float'); st.padEl.style.transform = ''; knobTo(st.padEl, 0, 0); }
     }
     paintAll();
@@ -2199,18 +2234,20 @@
       const gp = pads[i], pid = duoPads ? i : 0, st = inputs[pid];
       if (!gp) { if (i === 0 || duoPads) { st.gp = -1; st.gpFire = false; } continue; }
       const b = k => gp.buttons[k] && gp.buttons[k].pressed;
-      let dir = -1, alt = -1;
+      let dir = -1, alt = -1, ang = null;
       const held = [b(12) ? 0 : -1, b(15) ? 1 : -1, b(13) ? 2 : -1, b(14) ? 3 : -1].filter(d => d >= 0);
       if (held.length) {
         dir = held[0];
         alt = held.find(d => (d & 1) !== (dir & 1));
         if (alt === undefined) alt = -1;
+        ang = headingOfKeys(held);
       } else {
         const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
-        if (Math.max(Math.abs(ax), Math.abs(ay)) > 0.5) dir = Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 1 : 3) : (ay > 0 ? 2 : 0);
+        if (Math.hypot(ax, ay) > 0.4) ang = headingFrom(ax, ay);
+        if (Math.hypot(ax, ay) > 0.4) dir = Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 1 : 3) : (ay > 0 ? 2 : 0);
         alt = secondDir(ax, ay, dir);
       }
-      st.gp = dir; st.gpAlt = alt;
+      st.gp = dir; st.gpAlt = alt; st.gpAng = ang;
       const fire = b(0) || b(1) || b(5) || b(7);
       if (fire !== st.gpFire) { st.gpFire = fire; paintAll(); }
       const prev = gpPrev[i];
@@ -2293,13 +2330,16 @@
     if (screen !== 'play') return;
     if (game.remote) {
       // A guest only draws what the host sends, and sends back its stick and fire button
-      if (guest()) NET.clientFrame(now, dirOf(0), fireOf(0), altOf(0));
+      if (guest()) NET.clientFrame(now, dirOf(0), fireOf(0), altOf(0), angOf(0));
     } else if (!paused) {
       acc += dt * vfx.timeScale();
       let n = 0;
       const local = NET.active ? 1 : game.nPlayers;
       while (acc >= STEP && n < 5) {
-        for (let i = 0; i < local; i++) { game.inputs[i].dir = dirOf(i); game.inputs[i].alt = altOf(i); game.inputs[i].fire = fireOf(i); }
+        for (let i = 0; i < local; i++) {
+          const inp = game.inputs[i], a = angOf(i);
+          inp.dir = dirOf(i); inp.alt = altOf(i); inp.free = a !== undefined; inp.ang = inp.free ? a : null; inp.fire = fireOf(i);
+        }
         game.update();
         acc -= STEP;
         n++;

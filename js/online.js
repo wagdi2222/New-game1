@@ -5,7 +5,7 @@
   'use strict';
   const TB = window.TB, L = TB.levels;
   const $ = id => document.getElementById(id);
-  const VERSION = 4, SNAP_EVERY = 3, MAX = 4;
+  const VERSION = 5, SNAP_EVERY = 3, MAX = 4, STEPS = 96;
   // Silence before a phone counts as gone (ms). Phones that switch to WhatsApp keep answering for a while.
   const QUIET_LOBBY = 30000, QUIET_BATTLE = 20000, QUIET_HOST = 30000, QUIET_HOST_PAUSED = 90000, WEAK = 3500;
   const SITE = 'https://wagdi2222.github.io/New-game1/';
@@ -124,7 +124,7 @@
       case 'in':
         if (p && p.gamePid != null && O.inGame) {
           const inp = ui().game.inputs[p.gamePid];
-          if (inp) { inp.dir = clamp(d.d, -1, 3, -1); inp.alt = clamp(d.a, -1, 3, -1); inp.fire = !!d.f; }
+          if (inp) { inp.dir = clamp(d.d, -1, 3, -1); inp.alt = clamp(d.a, -1, 3, -1); inp.fire = !!d.f; inp.free = typeof d.g === 'number'; inp.ang = inp.free && d.g >= 0 ? (d.g % STEPS) * 2 * Math.PI / STEPS : null; }
         }
         break;
       case 'falcon':
@@ -467,13 +467,17 @@
   }
 
   // Called by the main loop on a guest's phone: glide between snapshots and send the controls
-  function clientFrame(now, dir, fire, alt) {
+  // turn: undefined for four directions, null when the stick is at rest, else the heading to drive on
+  function clientFrame(now, dir, fire, alt, turn) {
     const g = ui().game;
     g.glide(Math.min(1, (now - O.snapAt) / O.gap));
-    const key = dir + ',' + alt + ',' + (fire ? 1 : 0);
-    if (key !== O.sentInput || now - O.sentAt > 250) {
+    const step = turn === undefined ? undefined : turn === null ? -1 : ((Math.round(turn * STEPS / (2 * Math.PI)) % STEPS) + STEPS) % STEPS;
+    const free = step !== undefined, main = (free ? (step < 0 ? 'x' : 'g') : dir + ',' + alt) + (fire ? 1 : 0), key = main + ',' + step;
+    // a sweeping stick changes every frame: send that a few times a second less often than pressing, letting go or firing
+    if (main !== O.sentMain || (key !== O.sentInput && now - O.sentAt > 40) || now - O.sentAt > 250) {
+      O.sentMain = main;
       O.sentInput = key; O.sentAt = now;
-      send(O.conn, { t: 'in', d: dir, a: alt, f: fire ? 1 : 0 });
+      send(O.conn, { t: 'in', d: dir, a: alt, f: fire ? 1 : 0, g: step });
     }
   }
   function clientFalcon() { send(O.conn, { t: 'falcon' }); }

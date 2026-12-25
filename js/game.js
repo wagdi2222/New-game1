@@ -156,6 +156,20 @@
   const hit = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
   const solid = c => c === MUD || c === STONE || c === WATER;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  // Headings: 0 points right and they grow clockwise; ANG holds the four old directions (up, right, down, left)
+  const ANG = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const unit = a => { const c = Math.cos(a), q = Math.sin(a); return [Math.abs(c) < 1e-6 ? 0 : c, Math.abs(q) < 1e-6 ? 0 : q]; };
+  const toward = (a, want, step) => { const d = wrap(want - a); return Math.abs(d) <= step ? want : wrap(a + Math.sign(d) * step); };
+  // The nearest of the four directions; the old one holds on until the heading is well past the diagonal
+  const nearDir = (a, was) => {
+    if (was >= 0 && Math.abs(wrap(a - ANG[was])) < 0.92) return was;
+    return (Math.round(wrap(a) / (Math.PI / 2)) + 5) % 4;
+  };
+  // A heading as one small number for the effects: 0 to 3 are the four directions, 4 and up are 64 steps round the circle
+  const headCode = a => { for (let d = 0; d < 4; d++) if (Math.abs(wrap(a - ANG[d])) < 0.01) return d; return 4 + ((Math.round(a / (Math.PI / 32)) % 64) + 64) % 64; };
+  const ASSIST = 0.13; // how far (about 7 degrees) a shell may lean towards a foe the car is nearly facing
+  const TURN = 0.27; // how fast a car swings round, in radians a tick
   const TINT = { dawn: ['#FFE4D4', 'rgba(255,170,120,0.07)'], dusk: ['#F6C496', 'rgba(110,50,140,0.09)'] };
 
   class Game {
@@ -168,11 +182,12 @@
       this.dark = mk(); this.darkctx = this.dark.getContext('2d');
       // tyre tracks and scorch marks, painted by the effects layer and slowly fading
       this.decal = mk(); this.decalctx = this.decal.getContext('2d');
+      this.detail = 1;
       this.vq = []; this.vqNet = []; this.loadId = 0;
       this.map = new Uint8Array(NC * NC);
       this.road = new Uint8Array(NC * NC);
       this.fx = S.effects();
-      this.inputs = [0, 1, 2, 3].map(() => ({ dir: -1, alt: -1, fire: false }));
+      this.inputs = [0, 1, 2, 3].map(() => ({ dir: -1, alt: -1, ang: null, free: false, fire: false }));
       this.state = 'idle';
       this.region = 'desert';
       this.waterFrame = 0;
@@ -197,7 +212,17 @@
       else this.vfx('d', x, y);
     }
 
+    // Draw the field with k x k dots for each of its pixels, so that turned cars and small moves look smooth
+    setDetail(k) {
+      if (k === this.detail) return;
+      this.detail = k;
+      this.frame.width = this.frame.height = FIELD * k;
+      this.fctx.setTransform(k, 0, 0, k, 0, 0);
+      this.fctx.imageSmoothingEnabled = false;
+    }
+
     clearEntities() {
+      this.turns = new Map();
       this.tanks = []; this.bullets = []; this.shells = []; this.mines = []; this.towers = []; this.camels = [];
       this.skins = []; this.lanterns = []; this.dhows = []; this.effects = []; this.popups = []; this.spawns = []; this.birds = [];
       this.powerup = null; this.well = null; this.t = 0;
@@ -333,7 +358,7 @@
       if (extras) this.placeBarrels(this.mission === 'boss' ? 3 : 2 + ((st.level || 0) >= 6 ? 1 : 0) + ((st.level || 0) >= 12 ? 1 : 0));
       if (extras && this.region === 'pearl') this.placePearls(3);
       this.dropNext = extras ? Math.round(60 * (28 + Math.random() * 16)) : -1;
-      for (const inp of this.inputs) { inp.dir = -1; inp.fire = false; }
+      for (const inp of this.inputs) { inp.dir = -1; inp.ang = null; inp.fire = false; }
       this.state = 'intro';
     }
 
@@ -509,7 +534,10 @@
         sink: 0, sandFree: 0, dead: false, aiTimer: 0, stuck: 0, burst: 0, burstTimer: 0, special: 60 + Math.random() * 120,
       };
       t.max = t.hp;
-      return Object.assign(t, extra || {});
+      Object.assign(t, extra || {});
+      // a: the way it faces; diag: a second direction it drives in at the same time; ox, oy: a jump still being smoothed over
+      t.a = ANG[t.dir]; t.diag = -1; t.free = false; t.ox = t.oy = 0; t.aimT = 0; t.aimA = 0; t.aimCd = 120 + Math.random() * 200;
+      return t;
     }
 
     spawnPoint(pid) { return (this.duel === 'flag' ? FLAG_SPAWN : this.duel ? DUEL_SPAWN : P_SPAWN)[pid]; }
@@ -538,11 +566,13 @@
     tankBlocked(t, x, y) {
       const s = t.size;
       if (x < 0 || y < 0 || x > FIELD - s || y > FIELD - s) return true;
-      if (this.cellsIn(x, y, s, s, solid)) return true;
-      if (this.well && hit(x, y, s, s, this.well.x, this.well.y, 16, 16)) return true;
-      for (const tw of this.towers) if (!tw.dead && hit(x, y, s, s, tw.x, tw.y, 16, 16)) return true;
-      for (const c of this.cages) if (!c.open && hit(x, y, s, s, c.x, c.y, 16, 16)) return true;
-      for (const ba of this.barrels) if (!ba.dead && hit(x, y, s, s, ba.x, ba.y, 8, 8)) return true;
+      // a car steered freely is a hair slimmer against walls, so it needn't line up exactly with a gap
+      const i = t.free ? 1 : 0, bx = x + i, by = y + i, bs = s - i * 2;
+      if (this.cellsIn(bx, by, bs, bs, solid)) return true;
+      if (this.well && hit(bx, by, bs, bs, this.well.x, this.well.y, 16, 16)) return true;
+      for (const tw of this.towers) if (!tw.dead && hit(bx, by, bs, bs, tw.x, tw.y, 16, 16)) return true;
+      for (const c of this.cages) if (!c.open && hit(bx, by, bs, bs, c.x, c.y, 16, 16)) return true;
+      for (const ba of this.barrels) if (!ba.dead && hit(bx, by, bs, bs, ba.x, ba.y, 8, 8)) return true;
       const v = this.vip;
       if (v && t !== v && !v.dead && !v.arrived && v.x > -16 && hit(x, y, s, s, v.x, v.y, 16, 16) && !hit(t.x, t.y, s, s, v.x, v.y, 16, 16)) return true;
       for (const c of this.camels) {
@@ -567,10 +597,133 @@
         const near = Math.round(v / 8) * 8, far = near > v ? Math.floor(v / 8) * 8 : Math.ceil(v / 8) * 8;
         for (const c of [near, far]) {
           const nx = axis === 'x' ? c : t.x, ny = axis === 'y' ? c : t.y;
-          if (c === v || !this.tankBlocked(t, nx, ny)) { t[axis] = c; break; }
+          if (c === v || !this.tankBlocked(t, nx, ny)) { t[axis] = c; t[axis === 'x' ? 'ox' : 'oy'] += v - c; break; }
         }
       }
       t.dir = dir;
+    }
+
+    // ---------- driving at any angle ----------
+    // The way a vehicle faces as a unit vector: exact for cars steered freely or cutting across, else one of the four directions
+    headingOf(t) {
+      if (t.free) return t.a;
+      if (t.diag >= 0) return Math.atan2(DY[t.dir] + DY[t.diag], DX[t.dir] + DX[t.diag]);
+      return t.dir == null ? t.a || 0 : ANG[t.dir];
+    }
+    face(t) { return unit(this.headingOf(t)); }
+
+    // Move along any heading. Against a wall the car slides along it, and a gap just off to the side draws it in.
+    drive(t, a, dist) {
+      const [cx, cy] = unit(a), n = Math.max(1, Math.ceil(dist)), s = dist / n;
+      let moved = false;
+      t.hitX = t.hitY = t.blocked = false;
+      for (let i = 0; i < n; i++) {
+        const dx = cx * s, dy = cy * s;
+        if (!this.tankBlocked(t, t.x + dx, t.y + dy)) { t.x += dx; t.y += dy; moved = true; continue; }
+        const xMain = Math.abs(cx) >= Math.abs(cy), minor = xMain ? cy : cx;
+        const okX = dx !== 0 && !this.tankBlocked(t, t.x + dx, t.y), okY = dy !== 0 && !this.tankBlocked(t, t.x, t.y + dy);
+        if (!okX && dx) t.hitX = true;
+        if (!okY && dy) t.hitY = true;
+        if (xMain ? !okX : !okY) t.blocked = true;
+        // nearly straight into a wall: look for a gap within half a car to either side before anything else
+        if (t.blocked && Math.abs(minor) < 0.4) {
+          const side = this.gapBeside(t, xMain, Math.sign(xMain ? cx : cy), minor);
+          if (side) {
+            const k = Math.sign(side) * Math.min(s * 0.9, Math.abs(side)), nx = xMain ? t.x : t.x + k, ny = xMain ? t.y + k : t.y;
+            if (!this.tankBlocked(t, nx, ny)) { t.x = nx; t.y = ny; moved = true; t.blocked = false; continue; }
+          }
+        }
+        // slide along it, a little faster than that share of the push alone would give
+        if (okX && (xMain || !okY)) {
+          const full = Math.sign(dx) * Math.min(s, Math.abs(dx) * 1.3);
+          t.x += this.tankBlocked(t, t.x + full, t.y) ? dx : full; moved = true; continue;
+        }
+        if (okY) {
+          const full = Math.sign(dy) * Math.min(s, Math.abs(dy) * 1.3);
+          t.y += this.tankBlocked(t, t.x, t.y + full) ? dy : full; moved = true; continue;
+        }
+        break;
+      }
+      return moved;
+    }
+    // How far to step sideways to get past what is ahead (0: no gap close enough)
+    gapBeside(t, xMain, sign, lean) {
+      const near = lean < 0 ? [-1, 1] : [1, -1];
+      for (let k = 1; k <= 7; k++) for (const q of near) {
+        const o = k * q, x = xMain ? t.x : t.x + o, y = xMain ? t.y + o : t.y;
+        if (Math.abs(lean) > 0.26 && q !== near[0] && k > 3) continue;
+        if (!this.tankBlocked(t, xMain ? x + sign * 2 : x, xMain ? y : y + sign * 2) && !this.tankBlocked(t, x, y)) return o;
+      }
+      return 0;
+    }
+    // Back onto the 8px grid, for raiders after cutting across and for a car going back to four directions
+    straighten(t) {
+      t.diag = -1;
+      for (const axis of ['x', 'y']) {
+        const v = t[axis], near = Math.round(v / 8) * 8, far = near > v ? Math.floor(v / 8) * 8 : Math.ceil(v / 8) * 8;
+        for (const c of [near, far]) {
+          if (c === v) break;
+          if (this.tankBlocked(t, axis === 'x' ? c : t.x, axis === 'y' ? c : t.y)) continue;
+          t[axis] = c; t[axis === 'x' ? 'ox' : 'oy'] += v - c;
+          break;
+        }
+      }
+    }
+    // Every tick: hulls swing round to the way they are going, and grid jumps fade out
+    swing(t) {
+      t.ox = Math.abs(t.ox) < 0.05 ? 0 : t.ox * 0.72; t.oy = Math.abs(t.oy) < 0.05 ? 0 : t.oy * 0.72;
+      if (t.free) return;
+      if (t.aimT > 0) { t.a = toward(t.a, t.aimA, 0.2); return; }
+      if (t.kick > 0) { t.kick--; return; }
+      t.a = toward(t.a, this.headingOf(t), t.size > 16 ? 0.14 : 0.34);
+    }
+
+    // Nothing hard between two points
+    openLine(x0, y0, x1, y1, stop) {
+      const d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / (d || 1), uy = (y1 - y0) / (d || 1);
+      for (let k = 8; k < d - stop; k += 3) {
+        const x = x0 + ux * k, y = y0 + uy * k, c = this.cellAt(x, y);
+        if (c === MUD || c === STONE) return false;
+        if (this.well && !this.well.dead && hit(x - 2, y - 2, 4, 4, this.well.x, this.well.y, 16, 16)) return false;
+      }
+      return true;
+    }
+    // The foe a guardian is facing, within a narrow cone and with a clear line to it
+    aimAt(t, cone) {
+      const cx = t.x + 8, cy = t.y + 8, a = this.headingOf(t);
+      let best = null, bs = 1e9;
+      const consider = (x, y, r) => {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d < 4 || d > 150 || x < 0 || y < 0 || x > FIELD || y > FIELD) return;
+        const at = Math.atan2(y - cy, x - cx), off = Math.abs(wrap(at - a));
+        if (off > Math.atan2(r, d) + cone) return;
+        const score = d + off * 90;
+        if (score < bs && this.openLine(cx, cy, x, y, r)) { bs = score; best = { x, y, a: at, d }; }
+      };
+      for (const o of this.tanks) if (!o.dead && !(o.dig >= 2) && !o.faded && this.isFoe(t, o)) consider(o.x + o.size / 2, o.y + o.size / 2, o.size / 2);
+      for (const tw of this.towers) if (!tw.dead) consider(tw.x + 8, tw.y + 8, 8);
+      for (const c of this.cages) if (!c.open) consider(c.x + 8, c.y + 8, 7);
+      for (const w of this.wagons) if (!w.dead && !w.escaped && w.delay <= 0 && w.x >= 0) consider(w.x + 8, w.y + 8, 7);
+      if (this.train) for (const c of this.train.cars) if (!c.dead) consider(c.x + 16, c.y + 16, 14);
+      return best;
+    }
+    // The heading a guardian's shell leaves on: where the car points, leaning a little towards a foe it nearly faces
+    steer(t) {
+      if (!t.free || this.duel) return this.headingOf(t);
+      const tg = this.aimAt(t, ASSIST);
+      return tg ? toward(t.a, tg.a, ASSIST) : t.a;
+    }
+    // A boss turns its guns on the nearest guardian, as far as they reach round from the way it faces
+    bossAim(e, face, reach) {
+      const cx = e.x + e.size / 2, cy = e.y + e.size / 2;
+      let best = null, bd = 170;
+      for (const pl of this.players) {
+        const p = pl.tank;
+        if (!p || this.hidden(p) || this.unseen(p, e)) continue;
+        const d = Math.hypot(p.x + 8 - cx, p.y + 8 - cy), a = Math.atan2(p.y + 8 - cy, p.x + 8 - cx);
+        if (d < bd && Math.abs(wrap(a - face)) < reach) { bd = d; best = a; }
+      }
+      return best;
     }
 
     // Could the vehicle take a step that way, after the grid snap a turn would make?
@@ -630,10 +783,11 @@
         this.players[t.pid].loud = 50;
         const pl = this.players[t.pid], spec = PLAYER[pl.level], fury = pl.furyT > 0, triple = pl.triple > 0, veh = this.vehOf(t.pid);
         if (veh.lob) return this.lob(t, pl, spec, fury, triple);
+        const aim = this.steer(t);
         const offs = veh.twin ? (triple ? [-8, -3, 3, 8] : [-3, 3]) : triple ? [-5, 0, 5] : [0];
         if (t.bullets + offs.length > (spec.max + (fury ? 1 : 0)) * offs.length) return;
         for (const off of offs) {
-          const b = this.shoot(t, off, spec.bullet * veh.shell * (fury ? 1.15 : 1), spec.dmg + (fury ? 1 : 0) + this.mod(t.pid, 'power'), spec.power || fury);
+          const b = this.shoot(t, off, spec.bullet * veh.shell * (fury ? 1.15 : 1), spec.dmg + (fury ? 1 : 0) + this.mod(t.pid, 'power'), spec.power || fury, aim);
           if (fury) b.fury = true;
         }
         t.cooldown = Math.round((spec.max > 1 ? 10 : 6) * veh.reload * (1 - 0.17 * this.mod(t.pid, 'reload')) * (pl.coffee > 0 ? 0.5 : 1) * (fury ? 0.55 : 1));
@@ -648,7 +802,10 @@
         // the king snaps both claws; the chief fires a wider fan once he is angry
         const fan = (t.btype === 'chief' || t.btype === 'sultan') && t.phase >= 3;
         const offs = t.btype === 'king' ? [-12, 12] : t.btype === 'catapult' ? [0] : fan ? [-14, -7, 0, 7, 14] : [-10, 0, 10];
-        for (const off of offs) this.shoot(t, off, speed, 1, false);
+        // the guns follow a guardian who stands off to one side
+        const front = ANG[t.dir], seen = this.whirl > 0 || t.btype === 'train' ? null : this.bossAim(t, front, 0.9), aim = seen == null ? front : seen;
+        for (const off of offs) this.shoot(t, fan ? off * 0.7 : off, speed, 1, false, fan ? aim + off * 0.016 : aim);
+        if (seen != null) { t.a = aim; t.kick = 14; }
         t.cooldown = (t.btype === 'chief' || t.btype === 'sultan') && t.phase >= 2 ? 50 : 70;
       } else {
         if (t.bullets >= (spec.burst ? 2 : 1)) return;
@@ -659,27 +816,27 @@
       this.sound('eshoot');
     }
 
-    shoot(t, offset, speed, dmg, power) {
-      const half = t.size / 2, perpX = DY[t.dir] !== 0 ? offset : 0, perpY = DX[t.dir] !== 0 ? offset : 0;
-      this.bullets.push({
-        id: this.nextId++, x: t.x + half + DX[t.dir] * (half - 2) + perpX, y: t.y + half + DY[t.dir] * (half - 2) + perpY,
-        dir: t.dir, speed, dmg, power, owner: t, team: t.team, dead: false, age: 0,
-      });
+    shoot(t, offset, speed, dmg, power, angle) {
+      const half = t.size / 2, a = angle == null ? this.headingOf(t) : angle, [vx, vy] = unit(a);
+      const b = {
+        id: this.nextId++, x: t.x + half + vx * (half - 2) - vy * offset, y: t.y + half + vy * (half - 2) + vx * offset,
+        vx, vy, dir: nearDir(a, -1), speed, dmg, power, owner: t, team: t.team, dead: false, age: 0,
+      };
+      this.bullets.push(b);
       t.bullets++;
-      const b = this.bullets[this.bullets.length - 1];
-      this.vfx('M', Math.round(b.x), Math.round(b.y), t.dir, t.team === 'p' ? 1 : 0);
+      this.vfx('M', Math.round(b.x), Math.round(b.y), headCode(a), t.team === 'p' ? 1 : 0);
       t.recoil = 6;
       return b;
     }
 
     // The foe an archer would lob at: the nearest one in a cone ahead, walls or not
     lobTarget(t) {
-      const cx = t.x + 8, cy = t.y + 8, d = t.dir;
+      const cx = t.x + 8, cy = t.y + 8, [hx, hy] = this.face(t);
       let best = null, bd = 1e9;
       // a big target (a boss, a train car) is easier to find: a wider cone, a little further, and a little preferred
       const consider = (x, y, o, big) => {
         if (x < 0 || y < 0 || x > FIELD || y > FIELD) return;
-        const fwd = (x - cx) * DX[d] + (y - cy) * DY[d], side = Math.abs((x - cx) * DY[d] - (y - cy) * DX[d]);
+        const fwd = (x - cx) * hx + (y - cy) * hy, side = Math.abs((x - cx) * hy - (y - cy) * hx);
         if (fwd < 14 || fwd > 110 + (big ? 24 : 0) || side > 18 + fwd * 0.3 + (big ? 14 : 0)) return;
         const score = fwd + side * (big ? 1 : 1.5) - (big ? 10 : 0);
         if (score < bd) { bd = score; best = { x, y, o }; }
@@ -696,22 +853,23 @@
     lob(t, pl, spec, fury, triple) {
       const mine = this.shells.filter(x => x.pid === t.pid).length;
       if (mine >= spec.max + (fury ? 1 : 0) + (triple ? 2 : 0)) return;
-      const cx = t.x + 8, cy = t.y + 8, d = t.dir, best = this.lobTarget(t);
-      const tg = best || { x: cx + DX[d] * 64, y: cy + DY[d] * 64 };
+      const cx = t.x + 8, cy = t.y + 8, [hx, hy] = this.face(t), best = this.lobTarget(t);
+      const tg = best || { x: cx + hx * 64, y: cy + hy * 64 };
       // lead a moving foe by about half of where it will be when the shell comes down
       const o = tg.o;
       if (o && o.moving) {
         const v = o.team === 'p' ? PLAYER_SPEED : this.specOf(o).speed * this.diff.eSpeed, k = (34 + Math.hypot(tg.x - cx, tg.y - cy) * 0.22) * v * 0.55;
-        tg.x += DX[o.dir] * k; tg.y += DY[o.dir] * k;
+        const [ox, oy] = this.face(o);
+        tg.x += ox * k; tg.y += oy * k;
       }
       const fly = (ox, oy) => {
         const tx = Math.max(4, Math.min(FIELD - 4, tg.x + ox)), ty = Math.max(4, Math.min(FIELD - 4, tg.y + oy));
-        const sx = cx + DX[d] * 6, sy = cy + DY[d] * 6;
+        const sx = cx + hx * 6, sy = cy + hy * 6;
         this.shells.push({ sx, sy, tx, ty, t: 0, dur: Math.round(34 + Math.hypot(tx - sx, ty - sy) * 0.22), pid: t.pid, dmg: spec.dmg + 1 + (fury ? 1 : 0) + this.mod(t.pid, 'power'), power: spec.power || fury });
       };
       fly(0, 0);
-      if (triple) { fly(DY[d] * 12, DX[d] * 12); fly(-DY[d] * 12, -DX[d] * 12); }
-      this.vfx('M', Math.round(cx + DX[d] * 6), Math.round(cy + DY[d] * 6), d, 1);
+      if (triple) { fly(-hy * 12, hx * 12); fly(hy * 12, -hx * 12); }
+      this.vfx('M', Math.round(cx + hx * 6), Math.round(cy + hy * 6), headCode(this.headingOf(t)), 1);
       t.recoil = 6;
       t.cooldown = Math.round(24 * (1 - 0.17 * this.mod(t.pid, 'reload')) * (pl.coffee > 0 ? 0.5 : 1) * (fury ? 0.55 : 1));
       this.sound('mortar');
@@ -768,25 +926,54 @@
       if (this.sinking(p)) { p.moving = false; if (inp.fire) this.fire(p); return; }
       const veh = this.vehOf(pl.pid);
       const speed = PLAYER_SPEED * veh.speed * (1 + 0.1 * pl.upg.engine + 0.12 * this.mod(pl.pid, 'speed')) * (pl.coffee > 0 ? 1.6 : 1) * (pl.furyT > 0 ? 1.2 : 1) * (p.nitro > 0 ? 1.7 : 1) * this.terrainFactor(p);
+      if (inp.free) this.steerFree(pl, p, inp, veh, speed);
+      else this.steerFour(pl, p, inp, veh, speed);
+      if (p.moving) p.anim++;
+      if (this.mission === 'rescue') this.markTrail(pl, p);
+      if (inp.fire) this.fire(p);
+      this.pickUp(p);
+    }
+
+    // Free steering: the car goes wherever the stick points, at any angle, and its gun with it
+    steerFree(pl, p, inp, veh, speed) {
+      p.free = true;
+      const icy = this.cellAt(p.x + 8, p.y + 8) === SALT && this.perkOf(pl.pid, 'engine') !== 'tracks';
+      if (inp.ang != null) {
+        const off = Math.abs(wrap(inp.ang - p.a));
+        p.a = toward(p.a, inp.ang, TURN * Math.sqrt(veh.speed));
+        if (icy && off > 1.1 && p.slide > 12) this.vfx('d', Math.round(p.x + 8), Math.round(p.y + 8));
+        p.mv = inp.ang;
+        // a sharp turn costs a little speed until the hull has come round
+        p.moving = this.drive(p, inp.ang, speed * (icy ? 1.08 : 1) * (0.55 + 0.45 * Math.max(0, Math.cos(off))));
+        if (veh.ram && p.blocked) this.ram(p);
+        p.slide = icy && p.moving ? 26 : 0;
+      } else this.coast(p, icy, () => this.drive(p, p.mv == null ? p.a : p.mv, speed * (0.25 + p.slide / 34)));
+      p.dir = nearDir(p.a, p.dir);
+    }
+    // On the salt crust a car keeps sliding for a moment after the stick is let go
+    coast(p, icy, move) {
+      if (!icy || !(p.slide > 0)) { p.moving = false; p.slide = 0; return; }
+      p.slide--;
+      p.moving = move();
+      if (!p.moving) p.slide = 0;
+      else if (p.slide === 24) { this.sound('slide'); if (!this.stats.slid) { this.stats.slid = 1; this.vfx('T', Math.round(p.x + 8), Math.round(p.y - 2), 'زلق!', '#DDF2FF'); } }
+    }
+
+    steerFour(pl, p, inp, veh, speed) {
+      if (p.free) { p.free = false; this.straighten(p); }
       let dir = inp.dir;
       // Stick pushed between two directions: while the main way is blocked, slide along the other one
       if (dir >= 0 && inp.alt >= 0 && (inp.alt & 1) !== (dir & 1) && !this.canGo(p, dir) && this.canGo(p, inp.alt)) dir = inp.alt;
-      // On the salt crust a car keeps sliding for a moment after the stick is let go
       const icy = this.cellAt(p.x + 8, p.y + 8) === SALT && this.perkOf(pl.pid, 'engine') !== 'tracks';
       if (dir >= 0) {
         if (dir !== p.dir) { this.turn(p, dir); if (icy && p.slide > 12) this.vfx('d', Math.round(p.x + 8), Math.round(p.y + 8)); }
         p.moving = this.moveTank(p, speed * (icy ? 1.08 : 1));
         if (veh.ram && p.blocked) this.ram(p);
         p.slide = icy && p.moving ? 26 : 0;
-      } else if (icy && p.slide > 0) {
-        p.slide--;
-        p.moving = this.moveTank(p, speed * (0.25 + p.slide / 34));
-        if (!p.moving) p.slide = 0;
-        else if (p.slide === 24) { this.sound('slide'); if (!this.stats.slid) { this.stats.slid = 1; this.vfx('T', Math.round(p.x + 8), Math.round(p.y - 2), 'زلق!', '#DDF2FF'); } }
-      } else { p.moving = false; p.slide = 0; }
-      if (p.moving) p.anim++;
-      if (this.mission === 'rescue') this.markTrail(pl, p);
-      if (inp.fire) this.fire(p);
+      } else this.coast(p, icy, () => this.moveTank(p, speed * (0.25 + p.slide / 34)));
+    }
+
+    pickUp(p) {
       for (const q of this.pearls) {
         if (q.taken || !hit(p.x + 1, p.y + 1, 14, 14, q.x, q.y, 10, 10)) continue;
         q.taken = true;
@@ -811,6 +998,15 @@
     // The mountain pushes into a mud wall and crumbles it, a strip at a time
     ram(p) {
       if ((p.ramT = (p.ramT || 0) + 1) % 10) return;
+      if (p.free) {
+        const [hx, hy] = this.face(p), x = p.x + 2 + hx * 6, y = p.y + 2 + hy * 6;
+        let broke = false;
+        for (let cy = Math.max(0, Math.floor(y / 4)); cy <= Math.min(NC - 1, Math.floor((y + 11.99) / 4)); cy++) for (let cx = Math.max(0, Math.floor(x / 4)); cx <= Math.min(NC - 1, Math.floor((x + 11.99) / 4)); cx++) {
+          if (this.map[cy * NC + cx] === MUD) { this.setCell(cx, cy, EMPTY); broke = true; }
+        }
+        if (broke) { this.vfx('W', Math.round(p.x + 8 + hx * 9), Math.round(p.y + 8 + hy * 9), headCode(p.a), 0); this.sound('mud'); }
+        return;
+      }
       const d = p.dir, x = d === 1 ? p.x + 16 : d === 3 ? p.x - 4 : p.x, y = d === 2 ? p.y + 16 : d === 0 ? p.y - 4 : p.y;
       const w = d & 1 ? 4 : 16, h = d & 1 ? 16 : 4;
       let broke = false;
@@ -1220,6 +1416,7 @@
     }
 
     think(e) {
+      if (e.diag >= 0) this.straighten(e);
       let target = e.elite === 'bomber' && !(this.whirl > 0) ? this.nearestGuardian(e) : null;
       if (!target && !(this.whirl > 0)) {
         const list = this.targetsFor(e);
@@ -1250,6 +1447,12 @@
       }
       if (e.blocked && dir === e.dir && !this.brickAhead(e)) dir = (dir + (Math.random() < 0.5 ? 1 : 3)) % 4;
       this.turn(e, dir);
+      // when the target lies off to one side, cut across the open sand towards it
+      if (target && e.size === 16 && Math.abs(target.x - e.x) > 20 && Math.abs(target.y - e.y) > 20 && Math.random() < (e.elite === 'bomber' ? 0.9 : 0.6)) {
+        const side = dir & 1 ? (target.y > e.y ? 2 : 0) : target.x > e.x ? 1 : 3;
+        const ahead = dir & 1 ? target.x > e.x === (dir === 1) : target.y > e.y === (dir === 2);
+        if (ahead && !this.tankBlocked(e, e.x + (DX[dir] + DX[side]) * 4, e.y + (DY[dir] + DY[side]) * 4)) e.diag = side;
+      }
       e.aiTimer = 40 + Math.floor(Math.random() * 120);
       e.stuck = 0;
     }
@@ -1263,6 +1466,11 @@
       if (this.vip && !this.vip.dead && !this.vip.arrived) targets.push(this.vip);
       if (this.carpet) targets.push(this.carpet);
       const half = e.size / 2 - 8;
+      if (e.diag >= 0) {
+        const [hx, hy] = this.face(e);
+        return targets.some(t => { const dx = t.x - e.x, dy = t.y - e.y; return dx * hx + dy * hy > 0 && Math.abs(dx * hy - dy * hx) < 11; });
+      }
+      if (e.kind < 0 && Math.random() < 0.5 && this.bossAim(e, ANG[e.dir], 0.9) != null) return true;
       for (const t of targets) {
         const ax = Math.abs(t.x - e.x - half) < 10 + half, ay = Math.abs(t.y - e.y - half) < 10 + half;
         if ((e.dir === 0 && ax && t.y < e.y) || (e.dir === 2 && ax && t.y > e.y) ||
@@ -1292,10 +1500,19 @@
         if (e.hold > 0) { e.hold--; e.moving = false; return; }
       }
       if (spec.mines && --e.special <= 0) { this.dropMine(e); e.special = 240 + Math.random() * 140; }
+      if (e.aimT > 0 || (!confused && this.takeAim(e, spec))) { this.holdAim(e, spec); return; }
       e.aiTimer--;
       if (e.aiTimer <= 0 || (e.blocked && (e.stuck > 12 || Math.random() < 0.04))) this.think(e);
       if (confused && Math.random() < 0.02) this.think(e);
-      e.moving = this.moveTank(e, speed);
+      if (e.diag >= 0) {
+        e.moving = this.drive(e, this.headingOf(e), speed);
+        // met a wall: carry on straight along the side that is still open
+        if (e.hitX || e.hitY) {
+          const across = (e.dir & 1) === 1, stop = across ? e.hitX : e.hitY, keep = stop ? e.diag : e.dir;
+          this.straighten(e);
+          e.dir = keep; e.blocked = e.hitX && e.hitY;
+        }
+      } else e.moving = this.moveTank(e, speed);
       e.stuck = e.blocked ? e.stuck + 1 : 0;
       if (e.moving) e.anim++;
       if (!spec.fire || e.elite === 'bomber' || e.faded) return;
@@ -1305,6 +1522,29 @@
       if (confused) chance *= 0.3;
       if (this.storm > 60) chance *= 0.55;
       if (Math.random() < chance) this.fire(e);
+    }
+
+    // A raider that spots a guardian off to one side stops, turns its gun on them and fires: the turn is the warning
+    takeAim(e, spec) {
+      if (e.size !== 16 || !spec.fire || spec.mortar || e.elite === 'bomber' || e.faded || this.mission === 'tutorial') return false;
+      if (--e.aimCd > 0 || e.cooldown > 0 || e.bullets > 0) return false;
+      e.aimCd = 20;
+      if (this.lvl() < 2) return false;
+      const p = this.nearestGuardian(e), cx = e.x + 8, cy = e.y + 8;
+      if (!p || this.unseen(p, e)) return false;
+      const d = Math.hypot(p.x + 8 - cx, p.y + 8 - cy);
+      if (d < 26 || d > 112 || !this.openLine(cx, cy, p.x + 8, p.y + 8, 8)) return false;
+      e.aimCd = (170 + Math.random() * 190) / Math.max(0.5, this.diff.eFire * (1 + Math.min(0.6, this.lvl() * 0.02)));
+      e.aimA = Math.atan2(p.y + 8 - cy, p.x + 8 - cx);
+      e.aimT = 32;
+      return true;
+    }
+    holdAim(e, spec) {
+      e.moving = false;
+      if (--e.aimT > 0) return;
+      this.shoot(e, 0, spec.bullet * this.diff.eBullet, 1, false, e.aimA);
+      this.sound('eshoot');
+      e.a = e.aimA; e.kick = 8; e.cooldown = 30;
     }
 
     specOf(t) { return t.kind < 0 ? BOSSES[t.btype] || BOSS : ENEMY[t.kind]; }
@@ -1443,11 +1683,9 @@
       for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank) && (!tg || dist(pl.tank, e) < dist(tg, e))) tg = pl.tank;
       const side = e.x === SUB_SIDE[0] ? 1 : e.x === SUB_SIDE[1] ? 3 : tg && tg.y < e.y ? 0 : 2;
       const level = tg && Math.abs(side & 1 ? tg.y - 8 - e.y : tg.x - 8 - e.x) < 26;
-      if (e.cooldown > 0 || e.bullets > 0 || Math.random() > (level ? 0.09 : 0.012) * this.diff.eFire) return;
-      const d0 = e.dir;
-      e.dir = side;
-      for (const off of angry ? [-14, -5, 5, 14] : [-10, 0, 10]) this.shoot(e, off, spec.bullet * this.diff.eBullet, 1, false);
-      e.dir = d0;
+      const seen = this.bossAim(e, ANG[side], 0.75), aim = seen == null ? ANG[side] : seen;
+      if (e.cooldown > 0 || e.bullets > 0 || Math.random() > (level ? 0.09 : seen != null ? 0.03 : 0.012) * this.diff.eFire) return;
+      for (const off of angry ? [-14, -5, 5, 14] : [-10, 0, 10]) this.shoot(e, off, spec.bullet * this.diff.eBullet, 1, false, aim);
       e.cooldown = angry ? 48 : 62;
       this.sound('mortar');
     }
@@ -1526,11 +1764,11 @@
 
     broadside(e) {
       if (e.bullets > 0 || e.cooldown > 0) return;
-      const speed = this.specOf(e).bullet * this.diff.eBullet;
+      const speed = this.specOf(e).bullet * this.diff.eBullet, seen = this.bossAim(e, 0, 0.6), aim = seen == null ? 0 : seen, [vx, vy] = unit(aim);
       for (const oy of [6, 16, 26]) {
-        this.bullets.push({ id: this.nextId++, x: e.x + 34, y: e.y + oy, dir: 1, speed, dmg: 1, power: false, owner: e, team: e.team, dead: false, age: 0 });
+        this.bullets.push({ id: this.nextId++, x: e.x + 34, y: e.y + oy, vx, vy, dir: 1, speed, dmg: 1, power: false, owner: e, team: e.team, dead: false, age: 0 });
         e.bullets++;
-        this.vfx('M', Math.round(e.x + 34), Math.round(e.y + oy), 1, 0);
+        this.vfx('M', Math.round(e.x + 34), Math.round(e.y + oy), headCode(aim), 0);
       }
       e.cooldown = 80;
       this.addEffect({ x: e.x + 34, y: e.y + 16, kind: 'dust', t: 0 });
@@ -1716,7 +1954,7 @@
       for (const ba of this.barrels) if (!ba.dead && Math.hypot(ba.x + 4 - cx, ba.y + 4 - cy) < 34) this.igniteBarrel(ba, null, 8);
       // a ring of shells in every direction
       const d0 = e.dir, speed = BOSSES.driller.bullet * this.diff.eBullet;
-      for (const d of [0, 1, 2, 3]) { e.dir = d; this.shoot(e, -8, speed, 1, false); this.shoot(e, 8, speed, 1, false); }
+      for (const d of [0, 1, 2, 3]) { e.dir = d; this.shoot(e, -8, speed, 1, false); this.shoot(e, 8, speed, 1, false); if (angry) this.shoot(e, 0, speed, 1, false, ANG[d] + Math.PI / 4).soft = true; }
       e.dir = d0;
       e.cooldown = 60;
       if (angry && !e.called) {
@@ -1938,7 +2176,7 @@
         b.age++;
         const steps = Math.ceil(b.speed / 2), s = b.speed / steps;
         for (let i = 0; i < steps && !b.dead; i++) {
-          b.x += DX[b.dir] * s; b.y += DY[b.dir] * s;
+          b.x += b.vx * s; b.y += b.vy * s;
           this.bulletStep(b);
         }
       }
@@ -1947,16 +2185,17 @@
 
     bulletStep(b) {
       if (b.x - 2 < 0 || b.y - 2 < 0 || b.x + 2 > FIELD || b.y + 2 > FIELD) {
+        const ex = b.x - 2 < 0 || b.x + 2 > FIELD, ey = b.y - 2 < 0 || b.y + 2 > FIELD;
         b.x = Math.max(2, Math.min(FIELD - 2, b.x)); b.y = Math.max(2, Math.min(FIELD - 2, b.y));
-        if (this.bounces(b)) { this.bounce(b); return; }
+        if (this.bounces(b)) { this.bounce(b, ex, ey); return; }
         this.killBullet(b, true);
         if (b.team === 'p') this.sound('wall');
         return;
       }
       const terrain = this.bulletTerrain(b);
       if (terrain) {
-        this.vfx('W', Math.round(b.x), Math.round(b.y), b.dir, b.mat || 0);
-        if (terrain === 'stone' && this.bounces(b)) { this.bounce(b); return; }
+        this.vfx('W', Math.round(b.x), Math.round(b.y), headCode(Math.atan2(b.vy, b.vx)), b.mat || 0);
+        if (terrain === 'stone' && this.bounces(b)) { this.bounce(b, ...this.wallSide(b)); return; }
         this.killBullet(b, true, terrain === 'mud', true);
         return;
       }
@@ -1964,7 +2203,7 @@
       if (this.well && hit(bx, by, 4, 4, this.well.x, this.well.y, 16, 16)) {
         this.killBullet(b, true);
         // The players' own shells never hurt the well
-        if (!this.well.dead && b.team !== 'p') this.damageWell(1);
+        if (!this.well.dead && b.team !== 'p' && !b.soft) this.damageWell(1);
         return;
       }
       for (const c of this.cages) {
@@ -2080,6 +2319,7 @@
 
     // A shell checks the cells under its nose; on impact it clears a 16px-wide band of mud
     bulletTerrain(b) {
+      if (b.vx && b.vy) return this.slantTerrain(b);
       const vertical = (b.dir & 1) === 0;
       const lead = b.dir === 0 ? b.y - 2 : b.dir === 2 ? b.y + 1.999 : b.dir === 1 ? b.x + 1.999 : b.x - 2;
       const lc = Math.floor(lead / 4), perp = vertical ? b.x : b.y;
@@ -2114,14 +2354,46 @@
       return stone && !brokeStone ? 'stone' : 'mud';
     }
 
+    // The same for a shell flying at an angle: it bites a band out of the mud square to its path
+    slantTerrain(b) {
+      const inside = (x, y, r) => {
+        const list = [];
+        for (let cy = Math.max(0, Math.floor((y - r) / 4)); cy <= Math.min(NC - 1, Math.floor((y + r - 0.001) / 4)); cy++)
+          for (let cx = Math.max(0, Math.floor((x - r) / 4)); cx <= Math.min(NC - 1, Math.floor((x + r - 0.001) / 4)); cx++) list.push([cx, cy, this.map[cy * NC + cx]]);
+        return list;
+      };
+      const met = inside(b.x, b.y, 2).filter(c => c[2] === MUD || c[2] === STONE);
+      if (!met.length) return false;
+      const stone = met.some(c => c[2] === STONE);
+      let broke = false, brokeStone = false;
+      for (const [cx, cy, c] of inside(b.x, b.y, 12)) {
+        if (c !== MUD && !(c === STONE && b.power)) continue;
+        const rx = cx * 4 + 2 - b.x, ry = cy * 4 + 2 - b.y, fwd = rx * b.vx + ry * b.vy;
+        if (fwd < -6 || fwd > (b.power ? 9 : 5.7) || Math.abs(rx * b.vy - ry * b.vx) > 8) continue;
+        if (c === MUD) { this.setCell(cx, cy, EMPTY); broke = true; continue; }
+        const bx = cx & ~1, by = cy & ~1;
+        for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (this.map[(by + oy) * NC + bx + ox] === STONE) this.setCell(bx + ox, by + oy, EMPTY);
+        brokeStone = true;
+      }
+      if (b.team === 'p') this.sound(stone && !brokeStone ? 'stone' : 'mud');
+      else if (broke) this.sound('wall');
+      b.mat = brokeStone ? 2 : stone ? 1 : 0;
+      return stone && !brokeStone ? 'stone' : 'mud';
+    }
+    // Which side of the stone a shell met: whether its sideways and its up-and-down travel are stopped
+    wallSide(b) {
+      const k = 3, wall = (x, y) => this.cellsIn(x - 2, y - 2, 4, 4, c => c === STONE) > 0;
+      const x = !!b.vx && wall(b.x, b.y - b.vy * k), y = !!b.vy && wall(b.x - b.vx * k, b.y);
+      return x || y ? [x, y] : [true, true];
+    }
+
     hitTank(t, b) {
-      this.vfx('A', Math.round(b.x), Math.round(b.y), b.dir);
+      this.vfx('A', Math.round(b.x), Math.round(b.y), headCode(Math.atan2(b.vy, b.vx)));
       if (t.team === 'p') {
         if (t.shield > 0) { this.sound('stone'); return; }
         // the reflecting armour sends one shell in three straight back where it came from
         if (b.team === 'e' && this.perkOf(t.pid, 'armor') === 'reflect' && Math.random() < 0.34) {
-          const back = (b.dir + 2) % 4;
-          this.bullets.push({ id: this.nextId++, x: b.x + DX[back] * 4, y: b.y + DY[back] * 4, dir: back, speed: Math.max(2.6, b.speed * 1.2), dmg: 1, power: false,
+          this.bullets.push({ id: this.nextId++, x: b.x - b.vx * 4, y: b.y - b.vy * 4, vx: -b.vx, vy: -b.vy, dir: (b.dir + 2) % 4, speed: Math.max(2.6, b.speed * 1.2), dmg: 1, power: false,
             owner: { team: 'p', pid: t.pid, bullets: 1, size: 16, x: t.x, y: t.y, proxy: true }, team: 'p', dead: false, age: 0 });
           this.vfx('T', Math.round(t.x + 8), Math.round(t.y - 2), 'ارتدّت!', '#FFE27A');
           this.sound('stone');
@@ -2145,17 +2417,21 @@
       }
     }
 
-    // A shell from a cannon with the bouncing skill turns back once instead of bursting
+    // A shell from a cannon with the bouncing skill springs off once instead of bursting
     bounces(b) {
       if (b.team !== 'p' || b.bounced || !b.owner || b.owner.pid == null || b.owner.vip) return false;
       return this.perkOf(b.owner.pid, 'cannon') === 'bounce';
     }
-    bounce(b) {
+    bounce(b, flipX, flipY) {
       b.bounced = true;
-      b.dir = (b.dir + 2) % 4;
-      b.x += DX[b.dir] * 3; b.y += DY[b.dir] * 3;
+      this.vfx('A', Math.round(b.x), Math.round(b.y), headCode(Math.atan2(b.vy, b.vx)));
+      // step back out of the wall, then off it like a ball
+      b.x -= b.vx * 2; b.y -= b.vy * 2;
+      if (flipX) b.vx = -b.vx || 0;
+      if (flipY) b.vy = -b.vy || 0;
+      b.dir = nearDir(Math.atan2(b.vy, b.vx), -1);
+      b.x += b.vx * 2; b.y += b.vy * 2;
       b.hits = null;
-      this.vfx('A', Math.round(b.x), Math.round(b.y), (b.dir + 2) % 4);
       this.sound('stone');
     }
 
@@ -2500,12 +2776,8 @@
         for (const e of this.tanks) {
           if (e.team !== 'e' || e.dead) continue;
           const dx = e.x + e.size / 2 - v.x - 8, dy = e.y + e.size / 2 - v.y - 8;
-          let dir = -1;
-          if (Math.abs(dx) < e.size / 2 + 2 && Math.abs(dy) < 110) dir = dy < 0 ? 0 : 2;
-          else if (Math.abs(dy) < e.size / 2 + 2 && Math.abs(dx) < 110) dir = dx < 0 ? 3 : 1;
-          if (dir < 0) continue;
-          const heading = v.dir;
-          v.dir = dir; this.shoot(v, 0, 2.6, 1, false); v.dir = heading;
+          if (Math.hypot(dx, dy) > 96 || e.dig >= 2 || !this.openLine(v.x + 8, v.y + 8, e.x + e.size / 2, e.y + e.size / 2, e.size / 2)) continue;
+          this.shoot(v, 0, 2.6, 1, false, Math.atan2(dy, dx));
           v.cooldown = 80;
           this.sound('shoot');
           break;
@@ -2847,7 +3119,8 @@
 
     layTrap(p) {
       if (this.traps.length >= 5) { this.toast('ألغامك كثيرة في الميدان'); return false; }
-      let x = Math.round(p.x + 8 - DX[p.dir] * 13 - 4), y = Math.round(p.y + 8 - DY[p.dir] * 13 - 4);
+      const [hx, hy] = this.face(p);
+      let x = Math.round(p.x + 8 - hx * 13 - 4), y = Math.round(p.y + 8 - hy * 13 - 4);
       if (x < 0 || y < 0 || x > FIELD - 8 || y > FIELD - 8 || this.cellsIn(x, y, 8, 8, solid)) { x = Math.round(p.x + 4); y = Math.round(p.y + 4); }
       this.traps.push({ id: this.nextId++, x, y, t: 0, pid: p.pid });
       this.stats.traps++;
@@ -2911,12 +3184,12 @@
     }
 
     fireMissile(p) {
-      const x = p.x + 8 + DX[p.dir] * 9, y = p.y + 8 + DY[p.dir] * 9;
+      const a = this.headingOf(p), [hx, hy] = unit(a), x = p.x + 8 + hx * 9, y = p.y + 8 + hy * 9;
       const tgt = this.missileTarget(x, y);
       if (!tgt) { this.toast('لا هدف للصاروخ'); return false; }
-      this.missiles.push({ id: this.nextId++, x, y, a: Math.atan2(DY[p.dir], DX[p.dir]), t: 0, tgt, pid: p.pid });
+      this.missiles.push({ id: this.nextId++, x, y, a, t: 0, tgt, pid: p.pid });
       this.stats.missiles++;
-      this.vfx('M', Math.round(x), Math.round(y), p.dir, 1);
+      this.vfx('M', Math.round(x), Math.round(y), headCode(a), 1);
       this.sound('missile');
       return true;
     }
@@ -2981,7 +3254,7 @@
         if (pl.tank) { pl.tank.dead = true; pl.tank = null; }
         pl.respawn = 0;
         this.dropPrisoners(pl);
-        this.inputs[pid].dir = -1; this.inputs[pid].alt = -1; this.inputs[pid].fire = false;
+        this.inputs[pid].dir = -1; this.inputs[pid].alt = -1; this.inputs[pid].ang = null; this.inputs[pid].fire = false;
         if (this.state === 'play' && this.duel) { this.dropFlag(pid); if (this.duel === 'duel' && this.players.filter(q => q.lives > 0 && !q.away).length <= 1) this.endDuel(); }
         else if (this.state === 'play' && this.players.every(q => q.lives <= 0 || q.away)) this.lose('lives');
       } else if (pl.lives > 0 && !pl.tank) pl.respawn = 30;
@@ -3053,6 +3326,7 @@
       this.updateSpawns();
       for (const pl of this.players) this.updatePlayer(pl);
       for (const t of this.tanks) if (t.team === 'e' && !t.dead) this.updateEnemy(t);
+      for (const t of this.tanks) this.swing(t);
       if (this.camels.length && this.state === 'play') this.updateCamels();
       if (this.prisoners.length && this.state === 'play') this.updatePrisoners();
       if (this.vip && this.state === 'play') this.updateVip();
@@ -3357,13 +3631,14 @@
       if (c.kind === 'gun') {
         // a guardian roughly in line below (or above) the car: fire straight at them
         let tgt = null;
-        for (const pl of this.players) { const p = pl.tank; if (p && !this.hidden(p) && Math.abs(p.x + 8 - (c.x + 16)) < 13) tgt = p; }
+        for (const pl of this.players) { const p = pl.tank; if (p && !this.hidden(p) && Math.abs(p.x + 8 - (c.x + 16)) < Math.max(13, Math.abs(p.y - c.y) * 0.45)) tgt = p; }
         if (!tgt && this.well && !this.well.dead && Math.abs(this.well.x + 8 - (c.x + 16)) < 10 && Math.random() < 0.3) tgt = this.well;
         if (!tgt && Math.random() > 0.004) return;
         const d = tgt && tgt.y < c.y ? 0 : 2;
         c.aim = d;
-        const speed = BOSSES.train.bullet * this.diff.eBullet;
-        this.bullets.push({ id: this.nextId++, x: c.x + 16, y: d === 2 ? c.y + 34 : c.y - 2, dir: d, speed, dmg: 1, power: false, owner: c, team: 'e', dead: false, age: 0 });
+        const speed = BOSSES.train.bullet * this.diff.eBullet, gy = d === 2 ? c.y + 34 : c.y - 2;
+        const [vx, vy] = tgt ? unit(Math.atan2(tgt.y + 8 - gy, tgt.x + 8 - c.x - 16)) : [0, DY[d]];
+        this.bullets.push({ id: this.nextId++, x: c.x + 16, y: gy, vx, vy, dir: d, speed, dmg: 1, power: false, owner: c, team: 'e', dead: false, age: 0 });
         c.bullets++;
         this.vfx('M', Math.round(c.x + 16), Math.round(d === 2 ? c.y + 32 : c.y), d, 0);
         this.sound('eshoot');
@@ -3618,8 +3893,8 @@
         rw: this.train ? [this.train.dir, this.train.wait, this.train.over ? 1 : 0, this.train.cars.map(c => [q(c.x), q(c.y), c.hp, c.max, TRAIN_CARS.indexOf(c.kind), c.flash, c.dead ? 1 : 0, c.aim])] : null,
         mc: this.carpet ? [q(this.carpet.x), q(this.carpet.y), this.carpet.hp, this.carpet.max, this.carpet.dir, this.carpet.flash, this.carpet.t] : null,
         fl: this.flags.map(f => [f.x, f.y, f.carrier, f.home ? 1 : 0]), cp: this.caps, wn: this.winner,
-        tk: this.tanks.map(t => [t.id, t.team === 'p' ? 1 : 0, t.kind, t.pid == null ? -1 : t.pid, q(t.x), q(t.y), t.dir, t.hp, t.max,
-          t.anim & 255, t.shield > 0 ? 1 : 0, t.flash, t.bonus ? 1 : 0, t.stun, t.sink, t.moving ? 1 : 0, t.btype || 0, t.windup > 0 || t.rage > 0 ? 1 : 0, t.phase || 0, t.recoil || 0, t.fury ? 1 : 0, t.dig || 0, t.digT || 0, t.nitro > 0 ? 1 : 0, t.elite ? ELITE_ORDER.indexOf(t.elite) + 1 : 0, t.ghostT || 0]),
+        tk: this.tanks.map(t => [t.id, t.team === 'p' ? 1 : 0, t.kind, t.pid == null ? -1 : t.pid, q(t.x + t.ox), q(t.y + t.oy), t.dir, t.hp, t.max,
+          t.anim & 255, t.shield > 0 ? 1 : 0, t.flash, t.bonus ? 1 : 0, t.stun, t.sink, t.moving ? 1 : 0, t.btype || 0, t.windup > 0 || t.rage > 0 ? 1 : 0, t.phase || 0, t.recoil || 0, t.fury ? 1 : 0, t.dig || 0, t.digT || 0, t.nitro > 0 ? 1 : 0, t.elite ? ELITE_ORDER.indexOf(t.elite) + 1 : 0, t.ghostT || 0, Math.round(t.a * 100) / 100, t.aimT > 0 ? 1 : 0]),
         bu: this.bullets.map(b => [b.id, q(b.x), q(b.y), b.dir, b.team === 'p' ? 1 : 0, b.age, b.fury ? 1 : 0]),
         ba: this.barrels.map(b => [b.x, b.y, b.fuse, b.dead ? 1 : 0]),
         dr: this.drop ? [this.drop.x, this.drop.y, this.drop.phase, this.drop.t, Math.round(this.drop.px), this.drop.pdir, this.drop.plane ? 1 : 0] : null,
@@ -3693,6 +3968,10 @@
       this.tanks = s.tk.map(a => {
         const t = moved({ id: a[0], team: a[1] ? 'p' : 'e', kind: a[2], pid: a[3] < 0 ? undefined : a[3], dir: a[6], hp: a[7], max: a[8],
           anim: a[9], shield: a[10], flash: a[11], bonus: !!a[12], stun: a[13], sink: a[14], moving: !!a[15], btype: a[16] || undefined, windup: a[17] || 0, phase: a[18] || 0, recoil: a[19] || 0, fury: !!a[20], dig: a[21] || 0, digT: a[22] || 0, nitro: a[23] || 0, elite: a[24] ? ELITE_ORDER[a[24] - 1] : undefined, ghostT: a[25] || 0 }, a[4], a[5], 't' + a[0]);
+        // on a guest's phone every car carries its exact heading, turned smoothly from the last one
+        const was = before('t' + t.id);
+        t.na = typeof a[26] === 'number' ? a[26] : ANG[t.dir]; t.pa = was && was[2] != null ? was[2] : t.na; t.a = t.na;
+        t.aimT = a[27] || 0; t.free = true; t.diag = -1; t.ox = t.oy = 0;
         if (t.elite === 'ghost') t.faded = t.ghostT >= GHOST_OFF;
         t.size = t.team === 'e' && t.kind < 0 ? 32 : 16;
         if (t.team === 'p' && this.players[t.pid]) this.players[t.pid].tank = t;
@@ -3741,7 +4020,7 @@
     // Positions of moving things in the last snapshot, so the next one can glide from them
     positions() {
       const m = new Map();
-      for (const t of this.tanks) m.set('t' + t.id, [t.nx, t.ny]);
+      for (const t of this.tanks) m.set('t' + t.id, [t.nx, t.ny, t.na]);
       for (const b of this.bullets) m.set('b' + b.id, [b.nx, b.ny]);
       for (const b of this.birds) m.set('f' + b.id, [b.nx, b.ny]);
       for (const x of this.missiles) m.set('m' + x.id, [x.nx, x.ny]);
@@ -3754,6 +4033,7 @@
 
     glide(k) {
       const g = o => { if (o.nx == null) return; o.x = o.px + (o.nx - o.px) * k; o.y = o.py + (o.ny - o.py) * k; };
+      for (const t of this.tanks) if (t.na != null) t.a = t.pa + wrap(t.na - t.pa) * k;
       this.tanks.forEach(g); this.bullets.forEach(g); this.birds.forEach(g); this.missiles.forEach(g); this.camels.forEach(g); this.prisoners.forEach(g); this.wagons.forEach(g);
       if (this.vip) g(this.vip);
     }
@@ -3827,7 +4107,7 @@
       if (this.vip && !this.vip.dead && !this.vip.arrived) this.drawStops(g);
       for (const l of this.lanterns) g.drawImage(fx.lantern, l.x, l.y);
       g.globalAlpha = 0.28;
-      for (const t of this.tanks) if (!(t.dig >= 2) && t.btype !== 'sub') g.drawImage(S.shadow(this.designOf(t), t.dir), Math.round(t.x) + 1, Math.round(t.y) + 2);
+      for (const t of this.tanks) if (!(t.dig >= 2) && t.btype !== 'sub') { const design = this.designOf(t); this.drawTurned(g, d => S.shadow(design, d), t.a, this.fine(t.x + t.ox) + 1, this.fine(t.y + t.oy) + 2); }
       g.globalAlpha = 1;
       if (this.mission === 'intercept' && this.waypoints && this.state === 'play') {
         // where the loot would leave the field: red arrows at the end of the road
@@ -3839,9 +4119,9 @@
       }
       for (const w of this.wagons) {
         if (w.dead || w.escaped || w.delay > 0 || w.x < -16) continue;
-        const x = Math.round(w.x), y = Math.round(w.y);
-        g.globalAlpha = 0.28; g.drawImage(S.shadow('wagon', w.dir), x + 1, y + 2); g.globalAlpha = 1;
-        g.drawImage(S.vehicle('wagon', w.flash > 0 && (w.flash >> 1) & 1 ? 'hit' : 'enemy', (w.anim >> 3) & 1, w.dir), x, y);
+        const x = this.fine(w.x), y = this.fine(w.y), a = this.turned(this.wagons.indexOf(w), w.dir);
+        g.globalAlpha = 0.28; this.drawTurned(g, d => S.shadow('wagon', d), a, x + 1, y + 2); g.globalAlpha = 1;
+        this.drawTurned(g, d => S.vehicle('wagon', w.flash > 0 && (w.flash >> 1) & 1 ? 'hit' : 'enemy', (w.anim >> 3) & 1, d), a, x, y);
         g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x + 2, y - 3, 12, 2);
         g.fillStyle = '#FFC94A'; g.fillRect(x + 2, y - 3, Math.max(1, Math.round(12 * w.hp / w.max)), 2);
       }
@@ -3864,8 +4144,9 @@
       }
       const v = this.vip;
       if (v && !v.dead && !v.arrived && v.x > -16) {
-        g.globalAlpha = 0.28; g.drawImage(S.shadow('vip', v.dir), Math.round(v.x) + 1, Math.round(v.y) + 2); g.globalAlpha = 1;
-        g.drawImage(S.vehicle('vip', v.flash > 0 && (v.flash >> 1) & 1 ? 'hit' : 'vip', (v.anim >> 3) & 1, v.dir), Math.round(v.x), Math.round(v.y));
+        const va = this.turned('vip', v.dir), vx = this.fine(v.x), vy = this.fine(v.y);
+        g.globalAlpha = 0.28; this.drawTurned(g, d => S.shadow('vip', d), va, vx + 1, vy + 2); g.globalAlpha = 1;
+        this.drawTurned(g, d => S.vehicle('vip', v.flash > 0 && (v.flash >> 1) & 1 ? 'hit' : 'vip', (v.anim >> 3) & 1, d), va, vx, vy);
         if (v.hp < v.max) {
           g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(Math.round(v.x) + 2, Math.round(v.y) - 3, 12, 2);
           g.fillStyle = '#5BD17A'; g.fillRect(Math.round(v.x) + 2, Math.round(v.y) - 3, Math.max(1, Math.round(12 * v.hp / v.max)), 2);
@@ -3882,7 +4163,7 @@
         g.drawImage(fx.flags[f.team][frame], Math.round(f.x) + (carried ? 6 : 0), Math.round(f.y) - (carried ? 9 : 0));
       }
       for (const b of this.bullets) {
-        const x = Math.round(b.x), y = Math.round(b.y);
+        const x = this.fine(b.x), y = this.fine(b.y);
         g.fillStyle = '#1B140C';
         g.fillRect(x - 2, y - 2, 4, 4);
         g.fillStyle = b.team === 'p' ? '#FFE27A' : '#FF6B4A';
@@ -4052,6 +4333,24 @@
       if ((this.t >> 3) & 1) { g.strokeStyle = '#E0442E'; g.lineWidth = 1; g.strokeRect(s.tx - 9.5, s.ty - 17.5, 19, 35); }
     }
 
+    // A vehicle or its shadow, turned to any heading; the four old directions keep their hand-made pixels
+    drawTurned(g, pic, a, x, y) {
+      for (let d = 0; d < 4; d++) if (Math.abs(wrap(a - ANG[d])) < 0.012) { g.drawImage(pic(d), x, y); return; }
+      const img = pic(0), h = img.width / 2;
+      g.save();
+      g.translate(x + h, y + h);
+      g.rotate(a + Math.PI / 2);
+      g.drawImage(img, -h, -h);
+      g.restore();
+    }
+    // The heading to draw something that only knows four directions at, swinging round when it turns
+    turned(key, dir) {
+      const was = this.turns.get(key), a = was == null ? ANG[dir] : toward(was, ANG[dir], 0.16);
+      this.turns.set(key, a);
+      return a;
+    }
+    fine(v) { return Math.round(v * this.detail) / this.detail; }
+
     drawTank(g, t) {
       if (t.btype === 'sub' && t.dig >= 2) return this.drawDeep(g, t);
       if (t.dig >= 2) return this.drawTunnel(g, t);
@@ -4063,7 +4362,7 @@
       // a boss winding up for a charge shakes before it goes
       const shake = t.windup > 0 || t.rage > 0 ? ((this.t >> 1) & 1) * 2 - 1 : 0;
       const kick = t.recoil > 3 ? 1 : 0;
-      const x = Math.round(t.x) + shake - DX[t.dir] * kick, y = Math.round(t.y) + (t.sink > 0 ? 1 : 0) - DY[t.dir] * kick;
+      const [hx, hy] = unit(t.a), x = this.fine(t.x + t.ox - hx * kick) + shake, y = this.fine(t.y + t.oy - hy * kick) + (t.sink > 0 ? 1 : 0);
       const el = t.elite && ELITES[t.elite];
       if (el) {
         // an elite's aura: brackets at its corners, pulsing in its colour; the kamikaze blinks faster
@@ -4080,7 +4379,13 @@
         const gt = t.ghostT || 0, fade = 16;
         g.globalAlpha = gt < GHOST_OFF - fade ? 1 : gt < GHOST_OFF ? 1 - 0.82 * (gt - GHOST_OFF + fade) / fade : gt < GHOST_CYCLE - fade ? 0.18 + 0.06 * ((this.t >> 2) & 1) : 0.18 + 0.82 * (gt - GHOST_CYCLE + fade) / fade;
       }
-      g.drawImage(S.vehicle(design, el && t.elite === 'gold' && pal === 'enemy' ? 'gold' : pal, (t.anim >> 2) & 1, t.dir), x, y);
+      if (t.aimT > 0) {
+        // taking aim: a red line grows out of the gun, so there is time to dodge
+        g.fillStyle = (this.t >> 1) & 1 ? 'rgba(255,70,50,0.75)' : 'rgba(255,150,110,0.5)';
+        for (let k = 10; k < 46; k += 5) g.fillRect(this.fine(x + 8 + hx * k) - 0.5, this.fine(y + 8 + hy * k) - 0.5, 1, 1);
+      }
+      const paint = el && t.elite === 'gold' && pal === 'enemy' ? 'gold' : pal, step = (t.anim >> 2) & 1;
+      this.drawTurned(g, d => S.vehicle(design, paint, step, d), t.a, x, y);
       g.globalAlpha = 1;
       if (t.shield > 0) g.drawImage((t.size === 32 ? fx.shieldBig : fx.shield)[(this.t >> 1) & 1], x, y);
       if (t.team === 'e' && this.whirl > 0) g.drawImage(fx.swirl[(this.t >> 2) & 3], x + (t.size - 16) / 2, y + (t.size - 16) / 2);
@@ -4334,7 +4639,7 @@
         if (!t) { this.lampA[pl.pid] = null; continue; }
         light(t.x + 8, t.y + 8, pl.lights ? 34 : 24);
         // the beam swings round after the car instead of jumping
-        const want = [-Math.PI / 2, 0, Math.PI / 2, Math.PI][t.dir], was = this.lampA[pl.pid];
+        const want = t.a, was = this.lampA[pl.pid];
         this.lampA[pl.pid] = was == null ? want : was + Math.atan2(Math.sin(want - was), Math.cos(want - was)) * 0.22;
         if (pl.lights) beams.push(this.beam(t.x + 8, t.y + 8, this.lampA[pl.pid]));
       }
@@ -4345,7 +4650,7 @@
         d.beginPath(); d.moveTo(b.x, b.y); for (const [px, py] of wide) d.lineTo(px, py); d.closePath(); d.fill();
       }
       // the gang's own small lamps
-      for (const e of this.tanks) if (e.team === 'e' && !e.faded && !(e.dig >= 2)) light(e.x + e.size / 2 + DX[e.dir] * e.size / 2, e.y + e.size / 2 + DY[e.dir] * e.size / 2, 9);
+      for (const e of this.tanks) if (e.team === 'e' && !e.faded && !(e.dig >= 2)) light(e.x + e.size / 2 + Math.cos(e.a) * e.size / 2, e.y + e.size / 2 + Math.sin(e.a) * e.size / 2, 9);
       for (const b of this.builds) light(b.x + 8, b.y + 8, 16);
       for (const q of this.pearls) if (!q.taken) light(q.x + 5, q.y + 5, 9);
       for (const l of this.lanterns) light(l.x + 5, l.y + 5, 30 + Math.sin(this.t / 7 + l.x) * 2);
