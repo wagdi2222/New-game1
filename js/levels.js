@@ -55,7 +55,8 @@
 
   // tune: small corrections where playing every stage many times (tests/play.js balance) showed one far harder or
   // easier than its neighbours. well: extra health for the well; spawn: longer (above 1)
-  // or shorter waits between raiders; fewer: that many fewer on the field at once; the rest replaces the mission's usual numbers
+  // or shorter waits between raiders; fewer: that many fewer on the field at once;
+  // spare: prisoners who may be lost beyond the usual; tough: extra health for each prisoner; the rest replaces the mission's usual numbers
   const CAMPAIGN = [
     { region: 'desert', mission: 'defend', time: 'day', seed: 11, name: 'طلائع العقارب', brief: 'وصلت طلائع عصابة العقارب إلى أطراف الصحراء. احمِ بئر الواحة ودمّر المركبات المهاجمة.' },
     { region: 'desert', mission: 'collect', time: 'dawn', seed: 23, name: 'قِرَب الفجر', brief: 'بعثرت العاصفة قِرَب الماء في الرمال. اجمعها قبل أن يسرقها الجوّالون.' },
@@ -85,7 +86,7 @@
     // ---------- the second chapter: the sultan's vizier flees across the salt flats with the treasure ----------
     { region: 'salt', mission: 'defend', time: 'day', seed: 263, name: 'حافة السبخة', brief: 'هرب وزير السلطان بكنز الواحات نحو البحر عبر سبخة الملح. القشرة البيضاء اللامعة زلقة: إذا تركت الأزرار انزلقت عربتك قليلاً. احمِ البئر من بقايا العصابة.' },
     { region: 'salt', mission: 'intercept', time: 'dawn', seed: 271, name: 'عربات الكنز', brief: 'عربات الوزير تحمل الكنز على طريق الملح. أوقفها قبل أن تفلت، واحذر الانزلاق عند المنعطفات.' },
-    { region: 'salt', mission: 'rescue', time: 'day', seed: 277, tune: { well: 4, cageHp: 4, spawn: 1.6, fewer: 1 }, name: 'أسرى الملّاحات', brief: 'سخّر الوزير الأسرى في جمع الملح. حطّم الأقفاص وقُدهم إلى البئر. وفي حرّ الظهيرة قد يخدعك السراب بمركبات لا وجود لها!' },
+    { region: 'salt', mission: 'rescue', time: 'day', seed: 277, tune: { well: 4, cageHp: 4, spawn: 1.6, fewer: 2, spare: 1, tough: 1 }, name: 'أسرى الملّاحات', brief: 'سخّر الوزير الأسرى في جمع الملح. حطّم الأقفاص وقُدهم إلى البئر. وفي حرّ الظهيرة قد يخدعك السراب بمركبات لا وجود لها!' },
     { region: 'salt', mission: 'survive', time: 'night', seed: 283, tune: { well: 2 }, name: 'ليلة البحيرة الوردية', brief: 'ليلة على شاطئ البحيرة الوردية، والعصابة تهاجم من كل جهة. اصمد حتى الفجر.' },
     { region: 'salt', mission: 'escort', time: 'day', seed: 293, name: 'قافلة الملح', brief: 'قافلة الملح تعود إلى الواحات بعد أن طردنا العصابة من الملّاحات. رافقها حتى الطرف الآخر.' },
     { region: 'salt', mission: 'boss', time: 'dusk', seed: 307, tune: { bossHp: 140 }, final: true, epilogue: 'end2', name: 'القطار المدرّع', brief: 'آخر ما بقي للوزير: قطار مدرّع يعبر السبخة على سكّته ويقصف كل ما حوله. لا تقف على السكة حين تسمع صفّارته! دمّر عرباته المسلّحة ثم القاطرة.' },

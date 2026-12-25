@@ -286,7 +286,7 @@
       }
       if (this.mission === 'rescue') {
         for (const c of this.cages) c.hp = c.max = p.cageHp || 3;
-        this.need = Math.max(1, this.cages.length - (this.difficulty === 'hard' || this.difficulty === 'nightmare' ? 0 : 1));
+        this.need = Math.max(1, this.cages.length - (this.difficulty === 'hard' || this.difficulty === 'nightmare' ? 0 : 1) - (p.spare || 0));
       }
       if (this.mission === 'intercept') {
         this.waypoints = st.waypoints.map(([x, y]) => [x * 16, y * 16]);
@@ -2692,7 +2692,8 @@
       if (c.hp > 0) return;
       c.open = true;
       this.stats.cagesOpened++;
-      this.prisoners.push({ x: c.x, y: c.y, hp: 3, max: 3, follow: -1, ti: 0, dead: false, saved: false, anim: 0, left: false, flash: 0 });
+      const tough = 3 + ((this.stage.params || {}).tough || 0);
+      this.prisoners.push({ x: c.x, y: c.y, hp: tough, max: tough, follow: -1, ti: 0, dead: false, saved: false, anim: 0, left: false, flash: 0 });
       this.addEffect({ x: c.x + 8, y: c.y + 8, kind: 'dust', t: 0 });
       this.addScore(300, c.x + 8, c.y);
       this.sound('freed');
@@ -4007,7 +4008,7 @@
       if (s.we && this.well) { this.well.hp = s.we[0]; this.well.max = s.we[1]; this.well.dead = !!s.we[2]; this.well.flash = s.we[3]; }
       if (Array.isArray(s.cg)) s.cg.forEach((a, i) => { const c = this.cages[i]; if (c) { c.hp = a[0]; c.open = !!a[1]; c.flash = a[2]; } });
       if (Array.isArray(s.pr)) {
-        this.prisoners = s.pr.map((a, i) => moved({ dead: a[2] === 2, saved: a[2] === 3, follow: a[2] === 1 ? 0 : -1, anim: a[3], left: !!a[4], hp: a[5] || 3, max: 3, flash: a[6] || 0 }, a[0], a[1], 'r' + i));
+        this.prisoners = s.pr.map((a, i) => moved({ dead: a[2] === 2, saved: a[2] === 3, follow: a[2] === 1 ? 0 : -1, anim: a[3], left: !!a[4], hp: a[5] || 3, max: 3 + ((this.stage.params || {}).tough || 0), flash: a[6] || 0 }, a[0], a[1], 'r' + i));
       }
       if (Array.isArray(s.vp) && this.vip) {
         const v = moved(this.vip, s.vp[0], s.vp[1], 'v');

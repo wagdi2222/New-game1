@@ -568,7 +568,7 @@
       case 'escort': return 'أوصل ' + fmt(Math.min(p.camels || 3, d.camels)) + ' من ' + fmt(p.camels || 3) + ' جمال إلى الطرف الآخر';
       case 'survive': return 'اصمد ' + fmt(Math.round((p.seconds || 90) * d.timeMul)) + ' ثانية حتى يطلع الفجر';
       case 'boss': return 'دمّر ' + TB.consts.BOSSES[bossOf(st)].name + ' واحمِ البئر';
-      case 'rescue': { const total = count('C'); return 'حطّم ' + fmt(total) + ' أقفاص وأوصل ' + fmt(Math.max(1, total - (settings.difficulty === 'hard' || settings.difficulty === 'nightmare' ? 0 : 1))) + ' أسرى على الأقل إلى البئر'; }
+      case 'rescue': { const total = count('C'), need = Math.max(1, total - (settings.difficulty === 'hard' || settings.difficulty === 'nightmare' ? 0 : 1) - (p.spare || 0)); return 'حطّم ' + fmt(total) + ' أقفاص وأوصل ' + (need === 1 ? 'أسيراً' : need === 2 ? 'أسيرين' : fmt(need) + ' أسرى') + ' على الأقل إلى البئر'; }
       case 'vip': return 'احمِ عربة القائد سالم حتى تمرّ بـ' + fmt((st.stops || []).length) + ' مواقع وتخرج من الطرف الآخر';
       case 'arena': return 'اصمد أطول ما تستطيع، وبعد كل موجة اختر بطاقة وابنِ دفاعاتك';
       case 'intercept': { const n = p.wagons || 4; return 'أوقف ' + fmt(Math.max(1, n - d.loot)) + ' من ' + fmt(n) + ' عربات غنيمة قبل أن تهرب'; }
