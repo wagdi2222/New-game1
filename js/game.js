@@ -267,7 +267,7 @@
       this.loadId++;
       this.whirl = 0; this.mason = 0;
       // The hardest missions give the well a little more to withstand
-      const wellHp = this.diff.wellHp + (this.mission === 'boss' || this.mission === 'survive' ? 2 : this.mission === 'arena' ? 3 : 0);
+      const wellHp = this.diff.wellHp + (this.mission === 'boss' || this.mission === 'survive' ? 2 : this.mission === 'arena' ? 3 : 0) + (p.well || 0);
       this.well = st.well ? { x: WELL.x, y: WELL.y, hp: wellHp, max: wellHp, dead: false, flash: 0, calm: 0 } : null;
       this.parse(st.rows, st.waypoints, !!st.well);
       const coop = 1 + 0.3 * (this.nPlayers - 1);
@@ -324,7 +324,7 @@
         this.rocks = 0;
       }
       this.spawnTimer = 40;
-      this.spawnInterval = Math.round(Math.max(60, 175 - (st.level || 0) * 4) * this.diff.spawnMul);
+      this.spawnInterval = Math.round(Math.max(60, 175 - (st.level || 0) * 4) * this.diff.spawnMul * (p.spawn || 1));
       this.stats = {
         kills: [0, 0, 0, 0, 0], boss: 0, towers: 0, falconUses: 0, deaths: 0, hpLost: 0, wellDamaged: false,
         camelsLost: 0, camelsArrived: 0, skinsCollected: 0, skinsStolen: 0, combo: false, recentKills: [],
@@ -436,6 +436,11 @@
           }
         }
       }
+      this.refreshGround();
+    }
+
+    // After the whole map changes: list the cells that move, and paint everything again
+    refreshGround() {
       this.animCells = [];
       for (let i = 0; i < this.map.length; i++) if (this.map[i] === WATER || this.map[i] === QUICK || this.map[i] === BRIDGE) this.animCells.push(i);
       this.redrawTerrain();
@@ -1269,7 +1274,7 @@
       const queued = this.mission === 'defend' || this.mission === 'tutorial' || this.mission === 'arena';
       const spawning = queued ? this.queue.length > 0 : this.state === 'play';
       if (!spawning) return;
-      let cap = this.diff.maxOn + this.nPlayers - 1;
+      let cap = Math.max(2, this.diff.maxOn + this.nPlayers - 1 - ((this.stage.params || {}).fewer || 0));
       if (this.mission === 'boss') cap = Math.max(1, cap - 2);
       if (this.mission === 'towers') cap = Math.min(cap, this.towers.filter(t => !t.dead).length + 2);
       const onField = this.tanks.filter(t => t.team === 'e' && !t.dead && t.kind >= 0).length + this.spawns.filter(s => s.team === 'e' && !s.big).length;

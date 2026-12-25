@@ -221,7 +221,13 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 /* a stage won in the nightmare */
 .node .moon{position:absolute;top:-4px;inset-inline-end:2px;width:24px;height:24px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
 .set-note{margin:-4px 0 2px;font-size:.78rem;line-height:1.6;color:var(--muted)}
-.set-note:empty{display:none}
+.set-note:empty,.set-note[hidden]{display:none}
+.btn.keep{background:linear-gradient(180deg,#1F7A45,#0F4A28);border-color:#5BD17A;color:#EFFFF3}
+.btn.keep small{display:block;font-size:.8rem;font-weight:400;opacity:.9}
+.update{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--gold,#F2B134);border-radius:12px;background:rgba(20,30,48,.9);font-size:.92rem;line-height:1.6;text-align:center}
+.update[hidden]{display:none}
+.update .row{display:flex;gap:8px}
+.update .row .btn{flex:1;min-width:0}
 #s-nightmare[aria-pressed="true"]{background:#C22A2A;color:#FFF3E0}
 #s-nightmare.locked{opacity:.45}
 .tag.nightmare{background:#7A1420;color:#FFE1C8;border-color:#C22A2A}
@@ -624,6 +630,8 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
       <div class="purse"><span class="pill"><i class="coin"></i><b id="m-coins">٠</b> درهم</span><span class="pill"><i class="star"></i><b id="m-stars">٠</b></span><span class="pill rank" id="m-rank"><img id="m-rank-ico" alt=""><b id="m-rank-name"></b><i class="xpbar"><i id="m-xp"></i></i></span></div>
     </div>
     <div class="menu-btns">
+      <div class="update" id="update" hidden><span id="upd-text"></span><div class="row"><button class="btn" id="b-upd">حدّث الآن</button><button class="btn ghost" id="upd-later">لاحقاً</button></div></div>
+      <button class="btn keep" id="b-keep" hidden><span>أكمل معركتك<small id="b-keep-name"></small></span></button>
       <button class="btn" id="b-journey"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg><span id="b-journey-label">ابدأ الرحلة</span></button>
       <button class="btn wa" id="b-online">العب مع أصدقائك عبر الإنترنت</button>
       <button class="btn arena" id="b-arena">ساحة الصمود: موجات وبطاقات</button>
@@ -747,8 +755,8 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
     <div class="set-row"><label>صوت المحرك</label><button class="toggle" id="s-engine" aria-label="صوت المحرك"></button></div>
     <div class="set-row"><label>الاهتزاز</label><button class="toggle" id="s-vibrate" aria-label="الاهتزاز"></button></div>
     <div class="set-row"><label>اهتزاز الشاشة<small>عند الانفجارات والإصابات</small></label><button class="toggle" id="s-shake" aria-label="اهتزاز الشاشة"></button></div>
-    <div class="set-row"><label>المؤثرات المرئية<small>اختر «خفيفة» إن كان جوالك بطيئاً</small></label>
-      <div class="seg" id="s-fx"><button data-v="full">كاملة</button><button data-v="lite">خفيفة</button></div></div>
+    <div class="set-row"><label>المؤثرات المرئية<small>«تلقائية» تخفّفها وحدها إن أبطأ جوالك</small></label>
+      <div class="seg" id="s-fx"><button data-v="auto">تلقائية</button><button data-v="full">كاملة</button><button data-v="lite">خفيفة</button></div></div>
     <div class="set-row"><label>الأرقام</label>
       <div class="seg" id="s-digits"><button data-v="arabic">١٢٣</button><button data-v="latin">123</button></div></div>
     <div class="set-row"><label>التحريك</label>
@@ -763,6 +771,7 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
     <div class="set-row"><label>إطلاق تلقائي<small>يطلق مدفعك وحده حين يكون عدو أمامك</small></label><button class="toggle" id="s-auto" aria-label="إطلاق تلقائي"></button></div>
     <div class="set-row"><label>نقل التقدّم<small>انقل نجومك ودراهمك إلى جوال آخر</small></label><div class="row"><button class="btn ghost small" id="s-export">انسخ رمزي</button><button class="btn ghost small" id="s-import">أدخل رمزاً</button></div></div>
     <div class="set-row"><label>ملء الشاشة عند اللعب</label><button class="toggle" id="s-full" aria-label="ملء الشاشة"></button></div>
+    <p class="set-note" id="s-version"></p>
     <button class="btn" data-close>تم</button>
   </div>
 </section>
@@ -784,6 +793,7 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
         <div class="tags" id="br-best"></div>
       </div>
     </div>
+    <p class="set-note" id="br-kept" hidden></p>
     <div class="col">
       <button class="btn" id="br-start"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>انطلق!</button>
       <button class="btn ghost" id="br-back">رجوع</button>
@@ -955,6 +965,7 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
 <script src="js/share.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
+<script src="js/resume.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/net.js"></script>
 <script src="js/online.js"></script>

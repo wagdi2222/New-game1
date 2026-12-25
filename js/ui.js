@@ -18,7 +18,9 @@
     get(k, d) { try { const v = localStorage.getItem('waha.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('waha.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
   };
-  const settings = Object.assign({ difficulty: 'normal', sound: true, music: true, engine: true, vibrate: true, digits: 'arabic', pad: 'm', lefty: false, full: true, name: '', move: 'pad', turn: 'free', tiltSens: 'mid', autofire: false, shake: true, fx: 'full' }, store.get('settings', {}));
+  const settings = Object.assign({ difficulty: 'normal', sound: true, music: true, engine: true, vibrate: true, digits: 'arabic', pad: 'm', lefty: false, full: true, name: '', move: 'pad', turn: 'free', tiltSens: 'mid', autofire: false, shake: true, fx: 'auto' }, store.get('settings', {}));
+  // 'full' used to be what everyone had without choosing it: from now on the phone decides, unless told otherwise
+  if (!store.get('fxAuto', false)) { store.set('fxAuto', true); if (settings.fx === 'full') { settings.fx = 'auto'; store.set('settings', settings); } }
   // A save from any version, or one brought from another phone, filled out with everything it lacks
   function fillSave(s) {
     s = Object.assign({ unlocked: 1, stars: {}, best: {}, dirhams: 0, falcons: 1, medals: {}, dailyBest: {}, xp: 0, gift: {}, skins: [], skin: '' }, s);
@@ -253,7 +255,8 @@
     if (screen !== 'menu') history.pushState({ tb: 1 }, '');
   });
   TB.appPaused = () => {
-    if (screen === 'play' && !paused && game.state === 'play') pause(true);
+    if (screen === 'play' && (!paused || resuming) && game.state === 'play') pause(true);
+    else keepBattle();
     TB.audio.suspend();
   };
   TB.appResumed = () => TB.audio.resume();
@@ -286,6 +289,9 @@
     const old = $('b-journey').querySelector('.ribbon');
     if (old) old.remove();
     if (fresh) $('b-journey').append(el('em', 'ribbon', fresh));
+    const kept = keptBattle();
+    $('b-keep').hidden = !kept;
+    if (kept) $('b-keep-name').textContent = battleName(kept);
     const rank = myRank();
     $('m-rank-ico').src = V('rank:' + rank.index);
     $('m-rank-name').textContent = rank.name;
@@ -419,8 +425,32 @@
       if (apk) { $('b-apk').href = apk.browser_download_url; $('b-apk').hidden = false; }
     }).catch(() => {});
   }
+  // The app asks once in a few hours whether a newer APK was published (its number is in the release's title)
+  const offerUpdate = (text, act) => { $('upd-text').textContent = text; $('b-upd').onclick = act; $('update').hidden = false; };
+  $('upd-later').onclick = () => { $('update').hidden = true; };
+  const build = isApp && window.TankApp.build ? +window.TankApp.build() || 0 : 0;
+  if (build) {
+    $('s-version').textContent = 'النسخة ' + fmt('1.0.' + build);
+    const tell = u => {
+      if (!u || !(u.build > build)) return;
+      offerUpdate('صدرت نسخة جديدة من اللعبة (' + fmt('1.0.' + u.build) + '). تقدّمك يبقى كما هو.', () => { location.href = u.url; });
+    };
+    const known = store.get('update', null);
+    if (known && Date.now() - known.at < 6 * 36e5) tell(known);
+    else {
+      fetch(APK_RELEASE).then(r => (r.ok ? r.json() : null)).then(rel => {
+        const n = rel && /1\.0\.(\d+)/.exec(rel.name || ''), apk = rel && (rel.assets || []).find(a => /\.apk$/.test(a.name));
+        if (!n || !apk) return;
+        const u = { at: Date.now(), build: +n[1], url: apk.browser_download_url };
+        store.set('update', u);
+        tell(u);
+      }).catch(() => tell(known));
+    }
+  }
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !isApp) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    // in the browser the new version downloads itself; it only needs the page to open again
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => offerUpdate('نسخة جديدة من اللعبة جاهزة.', () => location.reload()));
   }
 
   // ---------- journey ----------
@@ -579,6 +609,9 @@
     }
     renderPlayers();
     $('br-players').hidden = NET.active;
+    const kept = !NET.active && keptBattle();
+    $('br-kept').hidden = !kept;
+    if (kept) $('br-kept').textContent = 'لديك معركة لم تكتمل (' + battleName(kept) + ')، وبدء معركة جديدة يلغيها.';
     if (NET.active) $('br-goal').textContent = goalText(stage) + ' · ' + fmt(NET.players.length) + ' لاعبين';
     $('briefing').hidden = false;
   }
@@ -614,6 +647,29 @@
   $('br-start').onclick = () => { $('briefing').hidden = true; if (hosting()) NET.hostStart(pending); else startStage(pending); };
   $('briefing').addEventListener('click', e => { if (e.target === $('briefing')) $('briefing').hidden = true; });
 
+  // ---------- effects that follow the phone's strength ----------
+  // On 'auto' the battle starts with everything. If the phone can't keep up for several seconds the effects
+  // are lightened, and the phone is remembered as a slow one for three days before trying again.
+  const SLOW_FOR = 3 * 864e5, SLOW_MS = 25, FX_WINDOW = 3000;
+  let slowPhone = Date.now() - store.get('fxSlow', 0) < SLOW_FOR;
+  const liteFx = () => settings.fx === 'lite' || (settings.fx === 'auto' && slowPhone);
+  const pace = { ms: 0, n: 0, bad: 0, skip: 0 };
+  function resetPace() { pace.ms = pace.n = pace.bad = 0; pace.skip = 2000; }
+  function watchPace(dt) {
+    if (settings.fx !== 'auto' || slowPhone || document.hidden) return;
+    if (dt >= 200) { resetPace(); return; } // the phone was busy with something else
+    if (pace.skip > 0) { pace.skip -= dt; return; }
+    pace.ms += dt; pace.n++;
+    if (pace.ms < FX_WINDOW) return;
+    pace.bad = pace.ms / pace.n > SLOW_MS ? pace.bad + 1 : 0;
+    pace.ms = pace.n = 0;
+    if (pace.bad < 2) return;
+    slowPhone = true;
+    store.set('fxSlow', Date.now());
+    applySettings(); layout();
+    toast('خفّفنا المؤثرات لتبقى اللعبة سلسة');
+  }
+
   // ---------- settings ----------
   const SEGS = [['s-diff', 'difficulty'], ['s-pad', 'pad'], ['s-digits', 'digits'], ['s-move', 'move'], ['s-turn', 'turn'], ['s-tiltsens', 'tiltSens'], ['s-fx', 'fx']];
   const TOGGLES = [['s-sound', 'sound'], ['s-music', 'music'], ['s-engine', 'engine'], ['s-vibrate', 'vibrate'], ['s-lefty', 'lefty'], ['s-full', 'full'], ['s-auto', 'autofire'], ['s-shake', 'shake']];
@@ -633,7 +689,7 @@
     document.documentElement.style.setProperty('--fire', Math.round(pad * 0.72) + 'px');
     $('play').classList.toggle('lefty', settings.lefty);
     vfx.shake = !!settings.shake;
-    vfx.lite = settings.fx === 'lite';
+    vfx.lite = liteFx();
   }
   function openSettings() { renderSettings(); $('settings').hidden = false; }
   function closeSettings() {
@@ -975,6 +1031,30 @@
   // The "turn the phone sideways" hint for two players on one phone shows for a few seconds only
   let rotateHint = false, rotateTimer = 0;
   $('rotate').addEventListener('pointerdown', e => { e.stopPropagation(); rotateHint = false; $('rotate').hidden = true; });
+  // An unfinished battle is kept on the phone, so a call or a closed app doesn't lose it: when it pauses, and
+  // every few seconds while it runs. One battle is kept; a finished one, or the start of another, clears it.
+  const KEEP_EVERY = 10000;
+  let keepT = 0, resuming = false;
+  const keepable = () => screen === 'play' && !NET.active && !game.remote && run && run.mode !== 'tutorial' && game.state === 'play';
+  function keepBattle() {
+    keepT = 0;
+    if (!keepable()) return;
+    const data = TB.resume.pack(game);
+    if (data) store.set('battle', { mode: run.mode, assist: run.assist || null, falcons: save.falcons, stage: game.stage.name, n: game.stage.n, wave: game.arena ? game.arena.wave : 0, data });
+  }
+  const dropBattle = () => { try { localStorage.removeItem('waha.battle'); } catch (e) { /* private mode */ } };
+  function keptBattle() {
+    const b = store.get('battle', null);
+    return b && b.data && b.data.v === TB.resume.FORMAT ? b : null;
+  }
+  const battleName = b => (b.mode === 'arena' ? 'ساحة الصمود' + (b.wave ? ' · الموجة ' + fmt(b.wave) : '') : b.mode === 'daily' ? 'تحدي اليوم' : b.mode === 'custom' ? 'خريطتي' : b.mode === 'endless' ? 'الساحة ' + fmt(b.n - L.count) : 'المرحلة ' + fmt(b.n) + ': ' + b.stage);
+  function resumeBattle() {
+    const b = keptBattle();
+    if (!b) { refreshMenu(); return; }
+    startStage({ mode: b.mode, assist: b.assist, stage: null }, { kept: b });
+  }
+  $('b-keep').onclick = resumeBattle;
+
   function startStage(p, extra) {
     extra = extra || {};
     tut = null;
@@ -986,7 +1066,7 @@
     clearTimeout(rotateTimer);
     rotateTimer = setTimeout(() => { rotateHint = false; $('rotate').hidden = true; }, 6000);
     // the difficulty may have changed since the briefing or the last try
-    if (!extra.remote) p.stage = facing(p.stage, p.mode);
+    if (!extra.remote && !extra.kept) p.stage = facing(p.stage, p.mode);
     applySettings();
     if (settings.full && touch && !standalone) enterFullscreen();
     // once: tell whoever still drives with the buttons that the car now turns any way
@@ -997,18 +1077,35 @@
     run = p;
     myPid = extra.myPid || 0;
     names = extra.names || null;
-    game.start({
-      stage: p.stage, difficulty: extra.difficulty || settings.difficulty, players: extra.players || playersWanted,
-      upgrades: myGear(), playerUpgrades: extra.playerUpgrades, falcons: extra.falcons || save.falcons,
-      paints: extra.skins || [save.skin || ''],
-      vehicles: extra.vehicles || [save.veh, save.veh2],
-      assist: extra.remote ? null : p.assist || null,
-    });
+    if (extra.kept) {
+      try { TB.resume.unpack(game, extra.kept.data); } catch (e) {
+        dropBattle(); goMenu();
+        gtoast(ICON.lantern, 'تعذّر فتح المعركة', 'المعركة المحفوظة لم تعد صالحة');
+        return;
+      }
+      p.stage = game.stage;
+      playersWanted = game.nPlayers;
+      // falcons bought or given since then join the battle
+      game.falcons = Math.max(0, game.falcons + save.falcons - extra.kept.falcons);
+    } else {
+      if (!NET.active) dropBattle();
+      game.start({
+        stage: p.stage, difficulty: extra.difficulty || settings.difficulty, players: extra.players || playersWanted,
+        upgrades: myGear(), playerUpgrades: extra.playerUpgrades, falcons: extra.falcons || save.falcons,
+        paints: extra.skins || [save.skin || ''],
+        vehicles: extra.vehicles || [save.veh, save.veh2],
+        assist: extra.remote ? null : p.assist || null,
+      });
+    }
     game.remote = !!extra.remote;
     game.logCells = hosting();
     vfx.mine = NET.active ? [myPid] : null;
     hideOverlays();
-    paused = false;
+    // a resumed battle stands still until the curtain opens
+    resuming = !!extra.kept;
+    paused = resuming;
+    keepT = 0;
+    resetPace();
     configureControls();
     resetInput();
     hud = {};
@@ -1029,7 +1126,8 @@
     curtainTimer = setTimeout(() => {
       c.classList.add('open');
       calibrate();
-      if (!game.remote) game.begin();
+      if (resuming) { resuming = false; if (document.hidden) pause(true); else if (!open('pause')) paused = false; }
+      else if (!game.remote) game.begin();
       curtainTimer = setTimeout(() => { c.hidden = true; }, 500);
     }, 1500);
   }
@@ -1045,6 +1143,7 @@
     $('b-quit').textContent = guest() ? 'اخرج من الغرفة' : hosting() ? 'عُد إلى الغرفة' : 'الخروج إلى الرحلة';
     if (hosting()) NET.setPause(on);
     if (on) {
+      keepBattle();
       TB.audio.play('pause');
       if (!guest()) { TB.audio.engine('off'); TB.audio.stopMusic(); musicKey = ''; }
       $('pause-info').textContent = guest() ? 'المعركة مستمرة عند أصدقائك' : game.stage.name + ' · النقاط ' + fmt(game.score);
@@ -1079,6 +1178,7 @@
   const powerupToast = type => { if (TOAST[type]) toast(TOAST[type], ICON.pu[type]); };
   function onGameEvent(name, data) {
     if (hosting() && ['dying', 'toast', 'powerup'].includes(name)) NET.capture(name, data);
+    if (['dying', 'gameover', 'clear'].includes(name) && !NET.active) dropBattle();
     if (name === 'dying') dyingBanner(data);
     else if (name === 'gameover' || name === 'clear') {
       if (hosting()) { data.online = true; NET.hostEnd(data); }
@@ -1765,7 +1865,7 @@
   document.addEventListener('fullscreenchange', layout);
 
   // How finely the field is drawn: close to the screen's own dots, a little coarser with light effects
-  const frameDetail = () => game.setDetail(settings.fx === 'lite' ? 2 : Math.max(2, Math.min(5, Math.round($('cv').width / 224))));
+  const frameDetail = () => game.setDetail(liteFx() ? 2 : Math.max(2, Math.min(5, Math.round($('cv').width / 224))));
   const cvx = $('cv').getContext('2d');
   function draw() {
     const c = $('cv'), s = c.width / 224;
@@ -2328,6 +2428,7 @@
     if (gamepads) pollGamepads();
     if (screen === 'menu') menuSand(dt);
     if (screen !== 'play') return;
+    if (!paused && game.state === 'play') watchPace(dt); else resetPace();
     if (game.remote) {
       // A guest only draws what the host sends, and sends back its stick and fire button
       if (guest()) NET.clientFrame(now, dirOf(0), fireOf(0), altOf(0), angOf(0));
@@ -2345,6 +2446,7 @@
         n++;
       }
       if (n === 5) acc = 0;
+      if ((keepT += dt) >= KEEP_EVERY) keepBattle();
       if (hosting()) NET.hostFrame();
     } else acc = 0;
     tutorialTick();

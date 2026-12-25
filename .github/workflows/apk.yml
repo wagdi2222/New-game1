@@ -6,6 +6,7 @@ on:
   push:
     paths-ignore:
       - 'README.md'
+      - 'tests/**'
   workflow_dispatch:
 
 permissions:
@@ -16,6 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Play every stage
+        run: node tests/play.js
 
       - uses: actions/setup-java@v4
         with:
@@ -53,3 +57,5 @@ jobs:
               --notes "حمّل tank-battle.apk على جوال أندرويد وثبّته (اسمح بالتثبيت من مصادر غير معروفة عند السؤال)."
           fi
           gh release upload apk tank-battle.apk --repo "$GITHUB_REPOSITORY" --clobber
+          # The app reads the build number from this title to offer the update, so it changes only after the upload
+          gh release edit apk --repo "$GITHUB_REPOSITORY" --title "حُرّاس الواحة 1.0.$GITHUB_RUN_NUMBER"

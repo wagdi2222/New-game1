@@ -53,6 +53,9 @@
     hill: { name: 'السيطرة على البئر', well: false },
   };
 
+  // tune: small corrections where playing every stage many times (tests/play.js balance) showed one far harder or
+  // easier than its neighbours. well: extra health for the well; spawn: longer (above 1)
+  // or shorter waits between raiders; fewer: that many fewer on the field at once; the rest replaces the mission's usual numbers
   const CAMPAIGN = [
     { region: 'desert', mission: 'defend', time: 'day', seed: 11, name: 'طلائع العقارب', brief: 'وصلت طلائع عصابة العقارب إلى أطراف الصحراء. احمِ بئر الواحة ودمّر المركبات المهاجمة.' },
     { region: 'desert', mission: 'collect', time: 'dawn', seed: 23, name: 'قِرَب الفجر', brief: 'بعثرت العاصفة قِرَب الماء في الرمال. اجمعها قبل أن يسرقها الجوّالون.' },
@@ -60,7 +63,7 @@
     { region: 'desert', mission: 'boss', time: 'dusk', seed: 41, name: 'ملك العقارب', brief: 'ملك العقارب بنفسه يزحف نحو البئر مع الغروب. إذا وقفت في طريقه اندفع نحوك بكلّابتيه، فابتعد عن خطّه حين يرتجف!' },
     { region: 'oasis', mission: 'escort', time: 'dawn', seed: 53, name: 'قافلة التمر', brief: 'قافلة التمر تعبر الواحة مع الفجر. احمِ الجمال حتى تصل إلى الطرف الآخر.' },
     { region: 'oasis', mission: 'rescue', time: 'day', seed: 67, name: 'أسرى الواحة', brief: 'أسر العقارب بعض أهل الواحة وحبسوهم في أقفاص. حطّم الأقفاص، ثم اقترب من كل أسير ليمشي خلفك حتى البئر.' },
-    { region: 'oasis', mission: 'survive', time: 'night', seed: 71, name: 'ليلة النخيل', brief: 'هجوم ليلي بين النخيل. لا ترى إلا ما يضيئه مصباحك والفوانيس. اصمد حتى الفجر.' },
+    { region: 'oasis', mission: 'survive', time: 'night', seed: 71, tune: { well: 1 }, name: 'ليلة النخيل', brief: 'هجوم ليلي بين النخيل. لا ترى إلا ما يضيئه مصباحك والفوانيس. اصمد حتى الفجر.' },
     { region: 'oasis', mission: 'boss', time: 'dusk', seed: 83, name: 'قلعة البحيرة', brief: 'قلعة متحركة أخرى عند البحيرة، ومعها حرّاسها. أطلق عليها كل ما لديك.' },
     { region: 'mountains', mission: 'towers', time: 'day', seed: 97, name: 'أبراج الجبل', brief: 'تحصّن العقارب بين الصخور. اهدم أبراجهم في الممرات الجبلية.' },
     { region: 'mountains', mission: 'vip', time: 'dawn', seed: 101, name: 'موكب القائد', brief: 'سأخرج بنفسي لأتفقّد مواقعنا في الجبال. احمِ عربتي البيضاء حتى أنهي جولتي، وسأطلق بنفسي على من يعترض طريقي.' },
@@ -69,30 +72,30 @@
     { region: 'coast', mission: 'defend', time: 'day', seed: 131, name: 'المرفأ', brief: 'المراكب في المرفأ والعقارب على الساحل. احمِ البئر وأهل الساحل.' },
     { region: 'coast', mission: 'survive', time: 'night', seed: 149, name: 'ليلة الساحل', brief: 'هجوم ليلي على الشاطئ. الفوانيس دليلك حتى يطلع الفجر.' },
     { region: 'coast', mission: 'escort', time: 'dusk', seed: 157, name: 'قافلة اللؤلؤ', brief: 'قافلة تحمل اللؤلؤ من المرفأ إلى المدينة. أوصلها سالمة.' },
-    { region: 'coast', mission: 'boss', time: 'dusk', seed: 163, name: 'سفينة القراصنة', brief: 'سفينة قراصنة حالفت العقارب وتقصف الساحل من البحر. أطلق عليها من الشاطئ، وابتعد عن مستوى مدافعها الجانبية.' },
+    { region: 'coast', mission: 'boss', time: 'dusk', seed: 163, tune: { bossHp: 72 }, name: 'سفينة القراصنة', brief: 'سفينة قراصنة حالفت العقارب وتقصف الساحل من البحر. أطلق عليها من الشاطئ، وابتعد عن مستوى مدافعها الجانبية.' },
     { region: 'oldcity', mission: 'towers', time: 'day', seed: 173, name: 'أسوار المدينة', brief: 'نصب العقارب أبراجهم في أزقة المدينة القديمة. حرّر المدينة منها.' },
     { region: 'oldcity', mission: 'collect', time: 'dawn', seed: 181, name: 'سقاية الحي', brief: 'أهل الحي عطشى. اجمع القِرَب من الأزقة قبل أن يأخذها العقارب.' },
-    { region: 'oldcity', mission: 'survive', time: 'night', seed: 191, name: 'ليلة السوق', brief: 'آخر هجوم ليلي على سوق المدينة. اصمد حتى الفجر.' },
+    { region: 'oldcity', mission: 'survive', time: 'night', seed: 191, tune: { seconds: 105, well: 1 }, name: 'ليلة السوق', brief: 'آخر هجوم ليلي على سوق المدينة. اصمد حتى الفجر.' },
     { region: 'oldcity', mission: 'boss', time: 'dusk', seed: 199, name: 'القلعة الكبرى', brief: 'زعيم العقارب بنفسه في القلعة الكبرى. كلما أصبته غضب أكثر: يستدعي رجاله ثم يندفع نحوك. انتصر عليه لتتحرّر المدينة!' },
     { region: 'wadi', mission: 'defend', time: 'day', seed: 211, name: 'مدخل الوادي', brief: 'فرّ من بقي من العقارب إلى وادي السيول. احذر: حين تسمع هدير الماء ابتعد عن مجرى الوادي، فالسيل يجرف كل ما فيه… وقد يجرف العقارب أيضاً!' },
     { region: 'wadi', mission: 'intercept', time: 'dawn', seed: 223, name: 'الغنيمة المسروقة', brief: 'عربات العقارب تهرب بما نهبوه من المدينة. دمّرها قبل أن تخرج من الوادي، وقف في طريقها لتوقفها.' },
-    { region: 'wadi', mission: 'survive', time: 'night', seed: 227, name: 'ليلة السيل', brief: 'ليلة ممطرة في أعالي الجبال، والسيول تنحدر إلى الوادي. اصمد حتى الفجر، وراقب المجرى.' },
-    { region: 'wadi', mission: 'boss', time: 'dusk', seed: 239, name: 'الحفّار العملاق', brief: 'آخر أسلحة العقارب: حفّار عملاق يغوص تحت الرمل ثم يخرج من تحتك! إذا تشقّقت الأرض حولك فابتعد فوراً، واضربه حين يظهر. بعده لا يبقى إلا سلطان العقارب نفسه!' },
-    { region: 'harra', mission: 'boss', time: 'dusk', seed: 251, final: true, epilogue: 'end', name: 'الملحمة الأخيرة', brief: 'هنا في حرّة العقارب السوداء ينتظر سلطانهم. تعلّم حيل كل زعمائه: يندفع كالملك، ويقصف كالقلعة، ويرمي الصخور كالمنجنيق، ويطلق من جانبيه كالسفينة، ويستدعي رجاله كالزعيم، ثم يغوص كالحفّار. انتصر عليه لتكتمل الرحلة!' },
+    { region: 'wadi', mission: 'survive', time: 'night', seed: 227, tune: { well: 1 }, name: 'ليلة السيل', brief: 'ليلة ممطرة في أعالي الجبال، والسيول تنحدر إلى الوادي. اصمد حتى الفجر، وراقب المجرى.' },
+    { region: 'wadi', mission: 'boss', time: 'dusk', seed: 239, tune: { well: 3, bossHp: 115 }, name: 'الحفّار العملاق', brief: 'آخر أسلحة العقارب: حفّار عملاق يغوص تحت الرمل ثم يخرج من تحتك! إذا تشقّقت الأرض حولك فابتعد فوراً، واضربه حين يظهر. بعده لا يبقى إلا سلطان العقارب نفسه!' },
+    { region: 'harra', mission: 'boss', time: 'dusk', seed: 251, tune: { bossHp: 135, well: 3 }, final: true, epilogue: 'end', name: 'الملحمة الأخيرة', brief: 'هنا في حرّة العقارب السوداء ينتظر سلطانهم. تعلّم حيل كل زعمائه: يندفع كالملك، ويقصف كالقلعة، ويرمي الصخور كالمنجنيق، ويطلق من جانبيه كالسفينة، ويستدعي رجاله كالزعيم، ثم يغوص كالحفّار. انتصر عليه لتكتمل الرحلة!' },
     // ---------- the second chapter: the sultan's vizier flees across the salt flats with the treasure ----------
     { region: 'salt', mission: 'defend', time: 'day', seed: 263, name: 'حافة السبخة', brief: 'هرب وزير السلطان بكنز الواحات نحو البحر عبر سبخة الملح. القشرة البيضاء اللامعة زلقة: إذا تركت الأزرار انزلقت عربتك قليلاً. احمِ البئر من بقايا العصابة.' },
     { region: 'salt', mission: 'intercept', time: 'dawn', seed: 271, name: 'عربات الكنز', brief: 'عربات الوزير تحمل الكنز على طريق الملح. أوقفها قبل أن تفلت، واحذر الانزلاق عند المنعطفات.' },
-    { region: 'salt', mission: 'rescue', time: 'day', seed: 277, name: 'أسرى الملّاحات', brief: 'سخّر الوزير الأسرى في جمع الملح. حطّم الأقفاص وقُدهم إلى البئر. وفي حرّ الظهيرة قد يخدعك السراب بمركبات لا وجود لها!' },
-    { region: 'salt', mission: 'survive', time: 'night', seed: 283, name: 'ليلة البحيرة الوردية', brief: 'ليلة على شاطئ البحيرة الوردية، والعصابة تهاجم من كل جهة. اصمد حتى الفجر.' },
+    { region: 'salt', mission: 'rescue', time: 'day', seed: 277, tune: { well: 4, cageHp: 4, spawn: 1.6, fewer: 1 }, name: 'أسرى الملّاحات', brief: 'سخّر الوزير الأسرى في جمع الملح. حطّم الأقفاص وقُدهم إلى البئر. وفي حرّ الظهيرة قد يخدعك السراب بمركبات لا وجود لها!' },
+    { region: 'salt', mission: 'survive', time: 'night', seed: 283, tune: { well: 2 }, name: 'ليلة البحيرة الوردية', brief: 'ليلة على شاطئ البحيرة الوردية، والعصابة تهاجم من كل جهة. اصمد حتى الفجر.' },
     { region: 'salt', mission: 'escort', time: 'day', seed: 293, name: 'قافلة الملح', brief: 'قافلة الملح تعود إلى الواحات بعد أن طردنا العصابة من الملّاحات. رافقها حتى الطرف الآخر.' },
-    { region: 'salt', mission: 'boss', time: 'dusk', seed: 307, final: true, epilogue: 'end2', name: 'القطار المدرّع', brief: 'آخر ما بقي للوزير: قطار مدرّع يعبر السبخة على سكّته ويقصف كل ما حوله. لا تقف على السكة حين تسمع صفّارته! دمّر عرباته المسلّحة ثم القاطرة.' },
+    { region: 'salt', mission: 'boss', time: 'dusk', seed: 307, tune: { bossHp: 140 }, final: true, epilogue: 'end2', name: 'القطار المدرّع', brief: 'آخر ما بقي للوزير: قطار مدرّع يعبر السبخة على سكّته ويقصف كل ما حوله. لا تقف على السكة حين تسمع صفّارته! دمّر عرباته المسلّحة ثم القاطرة.' },
     // ---------- the third chapter: the vizier slips away to the pearl islands and hides under the sea ----------
     { region: 'pearl', mission: 'defend', time: 'day', seed: 311, name: 'مرفأ المحّار', brief: 'أفلت الوزير من قطاره إلى جزر اللؤلؤ. الجسور الخشبية طريقك بين الجزر، لكن القنابل تغرقها ساعة ثم يصلحها الغوّاصون. احمِ بئر المرفأ، والتقط المحّار فيه لؤلؤ!' },
-    { region: 'pearl', mission: 'towers', time: 'day', seed: 337, name: 'أبراج المنارة', brief: 'حوّل رجال الوزير منارات الجزر إلى أبراج. اعبر الجسور واهدمها كلها لتعود السفن آمنة.' },
+    { region: 'pearl', mission: 'towers', time: 'day', seed: 337, tune: { well: 3 }, name: 'أبراج المنارة', brief: 'حوّل رجال الوزير منارات الجزر إلى أبراج. اعبر الجسور واهدمها كلها لتعود السفن آمنة.' },
     { region: 'pearl', mission: 'collect', time: 'dawn', seed: 347, name: 'قِرَب الجزر', brief: 'أهل الجزر بلا ماء عذب، والقِرَب مبعثرة على الشواطئ. اجمعها قبل أن يسبقك الجوّالون فوق الجسور.' },
     { region: 'pearl', mission: 'vip', time: 'day', seed: 353, name: 'موكب الجسور', brief: 'سأعبر الجسور بنفسي لأطمئن على الغوّاصين. احمِ عربتي من جزيرة إلى جزيرة حتى أنهي جولتي.' },
-    { region: 'pearl', mission: 'survive', time: 'night', seed: 367, name: 'ليلة المنارة', brief: 'انطفأت المنارة، والعصابة تعبر الجسور في الظلام. أضواء عربتك تكشف ما أمامك وتكشفك أيضاً، فأطفئها حين تريد أن تختبئ. اصمد حتى الفجر.' },
-    { region: 'pearl', mission: 'boss', time: 'dusk', seed: 373, final: true, epilogue: 'end3', name: 'الغوّاصة العملاقة', brief: 'الوزير في غوّاصة عملاقة تحت الماء! لا تصيبها وهي غاطسة. راقب الفقاعات لتعرف أين تصعد، واضربها وهي على السطح، وابتعد عن الجسر حين ترى طوربيدها قادماً.' },
+    { region: 'pearl', mission: 'survive', time: 'night', seed: 367, tune: { well: 3 }, name: 'ليلة المنارة', brief: 'انطفأت المنارة، والعصابة تعبر الجسور في الظلام. أضواء عربتك تكشف ما أمامك وتكشفك أيضاً، فأطفئها حين تريد أن تختبئ. اصمد حتى الفجر.' },
+    { region: 'pearl', mission: 'boss', time: 'dusk', seed: 373, tune: { well: 1 }, final: true, epilogue: 'end3', name: 'الغوّاصة العملاقة', brief: 'الوزير في غوّاصة عملاقة تحت الماء! لا تصيبها وهي غاطسة. راقب الفقاعات لتعرف أين تصعد، واضربها وهي على السطح، وابتعد عن الجسر حين ترى طوربيدها قادماً.' },
   ];
 
   function rng(seed) {
@@ -422,7 +425,7 @@
       case 'rescue': return { cageHp: 3 + Math.floor(regionIdx / 2) };
       case 'vip': return { vipHp: 8 };
       case 'intercept': return { wagons: 4 + (regionIdx >= 3 ? 1 : 0), wagonHp: 4 + Math.floor(regionIdx / 2) };
-      case 'survive': return { seconds: 60 + regionIdx * 15 };
+      case 'survive': return { seconds: Math.min(120, 60 + regionIdx * 15) };
       case 'boss': return { bossHp: region === FINALE ? 150 : region === CHAPTER2 ? 100 : region === CHAPTER3 ? 120 : Math.min(110, 50 + regionIdx * 15), boss: BOSS_OF[region] };
     }
     return {};
@@ -436,7 +439,7 @@
       n, name: def.name, region: def.region, mission: def.mission, time: def.time, brief: def.brief,
       rows: map.rows, waypoints: map.waypoints, stops: map.stops, wadi: map.wadi, rails: map.rails, lagoon: map.lagoon, level, regionIdx,
       well: MISSIONS[def.mission].well, mix: REGIONS[def.region].mix,
-      params: params(def.mission, regionIdx, level, def.region), final: !!def.final, epilogue: def.epilogue || null,
+      params: Object.assign(params(def.mission, regionIdx, level, def.region), def.tune), final: !!def.final, epilogue: def.epilogue || null,
     };
   }
 

@@ -346,7 +346,7 @@
         TB.audio.play('coin');
         break;
       case 'full': leave(true); fail('الغرفة ممتلئة: أربعة لاعبين كحد أقصى.'); break;
-      case 'old': leave(true); fail('نسختك من اللعبة أقدم من نسخة المضيف. أعد تحميل الصفحة.'); break;
+      case 'old': leave(true); fail(window.TankApp ? 'نسخة المضيف مختلفة عن نسختك. حدّثا التطبيق إلى آخر نسخة ثم أعيدا المحاولة.' : 'نسخة المضيف مختلفة عن نسختك. أعد تحميل الصفحة، وليحدّث المضيف لعبته أيضاً.'); break;
       case 'lobby':
         O.players = Array.isArray(d.players) ? d.players.slice(0, MAX) : [];
         O.slot = d.you;

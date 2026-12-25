@@ -126,6 +126,17 @@ public class MainActivity extends Activity {
             return "android";
         }
 
+        // The number of this build, which the page compares with the latest published one
+        @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public int build() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+                return 0;
+            }
+        }
+
         // Keeps the screen from turning while the player steers by tilting the phone
         @JavascriptInterface
         public void holdOrientation(boolean hold) {
