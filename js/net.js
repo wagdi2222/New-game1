@@ -33,7 +33,7 @@
   }
 
   const makeCode = (n = 5) => Array.from({ length: n }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
-  const cleanCode = text => String(text || '').toUpperCase().replace(/^.*[?&]room=/i, '').replace(/[^A-Z0-9]/g, '').slice(0, 5);
+  const cleanCode = text => String(text || '').toUpperCase().replace(/^[^]*[?&]room=/i, '').replace(/[^A-Z0-9]/g, '').slice(0, 5);
 
   function close() {
     if (peer) { try { peer.destroy(); } catch (e) { /* already gone */ } }
@@ -64,7 +64,8 @@
           conn.on('open', () => h.onOpen(conn));
           wire(conn, h);
         });
-        p.on('disconnected', () => { if (peer === p && !p.destroyed) p.reconnect(); });
+        // back to the server, so that friends can still come in; a breath between tries while the network is down
+        p.on('disconnected', () => setTimeout(() => { if (peer === p && !p.destroyed && p.disconnected) p.reconnect(); }, 2000));
         return code;
       }
       p.destroy();
@@ -81,13 +82,15 @@
     const p = new window.Peer('waha-guest-' + makeCode(12), options());
     peer = p;
     return new Promise((resolve, reject) => {
+      let joined = false;
       const fail = err => { if (peer === p) close(); reject(err); };
       const timer = setTimeout(() => fail(new Error('timeout')), 30000);
-      p.on('error', err => { clearTimeout(timer); fail(err); });
+      // once the phones are linked they no longer need the server that introduced them: losing it must not end the battle
+      p.on('error', err => { if (joined) return; clearTimeout(timer); fail(err); });
       p.on('open', () => {
         const conn = p.connect(PREFIX + code, { reliable: true, serialization: 'json' });
         wire(conn, h);
-        conn.on('open', () => { clearTimeout(timer); resolve(conn); });
+        conn.on('open', () => { joined = true; clearTimeout(timer); resolve(conn); });
       });
     });
   }

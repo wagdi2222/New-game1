@@ -71,7 +71,7 @@
       const code = await TB.net.host({ onOpen: () => {}, onData: hostData, onClose: hostClose });
       if (my !== O.attempt) { TB.net.close(); return; }
       Object.assign(O, { active: true, role: 'host', code, me: 0, inGame: false, hostPaused: false });
-      O.players = [{ name, upg: TB.gear(), falcons: u.save.falcons, conn: null, ping: 0, gamePid: 0, rank: TB.progress.rankOf(u.save.xp || 0).index, veh: u.save.veh }];
+      O.players = [{ name, upg: TB.gear(), falcons: u.save.falcons, conn: null, ping: 0, gamePid: 0, skin: u.save.skin || '', rank: TB.progress.rankOf(u.save.xp || 0).index, veh: u.save.veh }];
       renderRoom();
       view('room');
     } catch (e) {
@@ -187,6 +187,7 @@
     if (O.inGame && p.gamePid != null && O.pending) {
       u.game.setAway(p.gamePid, false);
       sendStart(p, true);
+      if (O.hostPaused) send(conn, { t: 'pause', on: true });
       u.gtoast(u.ICON.players[p.gamePid] || u.ICON.p2, 'عاد ' + p.name, 'رجع إلى المعركة');
     }
   }
@@ -294,7 +295,7 @@
           prisonersSaved: st.prisonersSaved, prisonersLost: st.prisonersLost, vipHit: st.vipHit, storms: st.storms,
           maxCombo: st.maxCombo, furies: st.furies, crates: st.crates, barrelBest: st.barrelBest,
           wagonsStopped: st.wagonsStopped, wagonsEscaped: st.wagonsEscaped, floods: st.floods, drowned: st.drowned, smokes: st.smokes, traps: st.traps, missiles: st.missiles, weaponKills: st.weaponKills,
-          pearls: st.pearls || 0, built: st.built || 0 },
+          pearls: st.pearls || 0, built: st.built || 0, banks: st.banks || 0, fooled: st.fooled || 0, barrels: st.barrels || 0 },
       },
     }, true);
     O.inGame = false;
@@ -317,7 +318,8 @@
 
   // ---------- joining ----------
   async function join() {
-    const name = rememberName(), code = TB.net.cleanCode($('on-code').value), u = ui();
+    rememberName();
+    const code = TB.net.cleanCode($('on-code').value), u = ui();
     if (code.length !== 5) { ui().gtoast(ui().ICON.foe, 'رمز الغرفة ناقص', 'الرمز خمسة أحرف أو أرقام'); return; }
     const my = ++O.attempt;
     busy('ندخل الغرفة ' + code + '…');
@@ -351,6 +353,8 @@
       case 'lobby':
         O.players = Array.isArray(d.players) ? d.players.slice(0, MAX) : [];
         O.slot = d.you;
+        // back in the room after the battle it was in ended without it
+        if (!d.playing && O.inGame) { O.inGame = false; u.hideOverlays(); open(); }
         if (u.screen() === 'online') renderRoom();
         if (d.playing && !O.inGame && u.screen() === 'online') $('on-wait').textContent = 'المعركة جارية الآن، ستدخل في الجولة القادمة…';
         break;
@@ -364,7 +368,7 @@
           vehicles: (Array.isArray(d.veh) ? d.veh : []).map(v => (TB.consts.VEHICLES[v] ? v : 'guard')),
         });
         const g = u.game;
-        if (Array.isArray(d.map) && d.map.length === g.map.length) { g.map.set(d.map.map(v => clamp(v, 0, 8, 0))); g.redrawTerrain(); }
+        if (Array.isArray(d.map) && d.map.length === g.map.length) { g.map.set(d.map.map(v => clamp(v, 0, 10, 0))); g.refreshGround(); }
         break;
       }
       case 'chat':

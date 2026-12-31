@@ -895,7 +895,7 @@
         const score = fwd + side * (big ? 1 : 1.5) - (big ? 10 : 0);
         if (score < bd) { bd = score; best = { x, y, o }; }
       };
-      for (const o of this.tanks) if (!o.dead && !(o.dig >= 2) && this.isFoe(t, o)) consider(o.x + o.size / 2, o.y + o.size / 2, o, o.size > 16);
+      for (const o of this.tanks) if (!o.dead && !(o.dig >= 2) && !o.faded && this.isFoe(t, o)) consider(o.x + o.size / 2, o.y + o.size / 2, o, o.size > 16);
       if (this.train) for (const c of this.train.cars) if (!c.dead) consider(c.x + 16, c.y + 16, null, true);
       for (const tw of this.towers) if (!tw.dead) consider(tw.x + 8, tw.y + 8);
       for (const c of this.cages) if (!c.open) consider(c.x + 8, c.y + 8);
@@ -1091,9 +1091,9 @@
       }
       // choosing cards: those who haven't picked when time runs out get a random one
       const waiting = this.players.filter(pl => !a.picks[pl.pid]);
-      for (const pl of waiting) if (pl.away && a.offers[pl.pid]) this.pickCard(pl.pid, a.offers[pl.pid][0]);
+      for (const pl of waiting) if (pl.away && a.offers[pl.pid].length) this.pickCard(pl.pid, a.offers[pl.pid][0]);
       if (--a.t <= 0) {
-        for (const pl of this.players) if (!a.picks[pl.pid] && a.offers[pl.pid]) this.pickCard(pl.pid, a.offers[pl.pid][Math.floor(Math.random() * 3)]);
+        for (const pl of this.players) { const of = a.offers[pl.pid]; if (!a.picks[pl.pid] && of.length) this.pickCard(pl.pid, of[Math.floor(Math.random() * of.length)]); }
         this.startBuilding();
       }
     }
@@ -1136,8 +1136,11 @@
         return can.slice(0, 3);
       });
       a.picks = this.players.map(() => null);
-      this.vfx('C', 'صمدتم!', 'اختاروا بطاقة', '124,242,154');
+      const some = a.offers.some(o => o.length);
+      this.vfx('C', 'صمدتم!', some ? 'اختاروا بطاقة' : '', '124,242,154');
       this.sound('clear');
+      // everyone holds every card there is: straight to building
+      if (!some) { this.startBuilding(); return; }
       this.emit('cards', { wave: a.wave });
     }
     pickCard(pid, id) {
@@ -1156,7 +1159,7 @@
       if (p) this.vfx('T', Math.round(p.x + 8), Math.round(p.y - 2), CARDS[id].name, '#FFE27A');
       this.sound('appear');
       // everyone chose: on to the next wave after a short pause
-      if (this.players.every(q => a.picks[q.pid] || !a.offers[q.pid])) this.startBuilding();
+      if (this.players.every(q => a.picks[q.pid] || !a.offers[q.pid].length)) this.startBuilding();
       return true;
     }
 
@@ -1435,6 +1438,8 @@
       const pl = this.players[p.pid];
       return !!pl && pl.lights === false && !(pl.loud > 0) && Math.hypot(p.x + 8 - e.x - e.size / 2, p.y + 8 - e.y - e.size / 2) > 44 + e.size / 2;
     }
+    // Neither smoke nor the dark hides this guardian from that raider
+    sees(e, p) { return !this.hidden(p) && !this.unseen(p, e); }
     toggleLights(pid) {
       const pl = this.players[pid];
       if (!pl || this.time !== 'night' || this.state !== 'play') return false;
@@ -1487,7 +1492,7 @@
       if (this.well && !this.well.dead) list.push({ x: this.well.x, y: this.well.y, w: boss ? 0.1 : 0.35 });
       const chase = boss ? 0.75 : Math.min(0.45, 0.15 + this.lvl() * 0.02) * this.diff.chase;
       // headlights draw the gang in the dark
-      for (const pl of this.players) if (pl.tank && !this.hidden(pl.tank) && !this.unseen(pl.tank, e)) list.push({ x: pl.tank.x, y: pl.tank.y, w: chase * (this.time === 'night' && pl.lights ? 1.25 : 1) / this.nPlayers });
+      for (const pl of this.players) if (pl.tank && this.sees(e, pl.tank)) list.push({ x: pl.tank.x, y: pl.tank.y, w: chase * (this.time === 'night' && pl.lights ? 1.25 : 1) / this.nPlayers });
       if (this.builds.length && !boss) {
         const gun = this.builds.reduce((a, b) => (b.type === 'gun' && (!a || dist(b, e) < dist(a, e)) ? b : a), null);
         if (gun) list.push({ x: gun.x, y: gun.y, w: 0.15 });
@@ -1575,7 +1580,9 @@
     updateEnemy(e) {
       if (e.flash > 0) e.flash--;
       if (e.dummy) { e.moving = false; return; }
+      if (e.shield > 0) e.shield--;
       if (e.cooldown > 0) e.cooldown--;
+      if (e.stun > 0) { e.stun--; e.moving = false; return; }
       if (e.burst && --e.burstTimer <= 0) { e.burst = 0; this.shoot(e, 0, ENEMY[1].bullet * this.diff.eBullet, 1, false); this.sound('eshoot'); }
       if (this.sinking(e)) { e.moving = false; return; }
       if (e.elite && !this.eliteAct(e)) return;
@@ -2129,7 +2136,7 @@
     // The giant catapult throws three boulders around a guardian; some stay where they land as rocks
     launchVolley(e) {
       const options = [];
-      for (const pl of this.players) if (pl.tank) options.push(pl.tank);
+      for (const pl of this.players) if (pl.tank && this.sees(e, pl.tank)) options.push(pl.tank);
       for (const c of this.camels) if (!c.dead && !c.arrived && c.x >= 0) options.push(c);
       if (!options.length) return false;
       const tg = options[Math.floor(Math.random() * options.length)];
@@ -2435,7 +2442,7 @@
     // ---------- mortar shells and mines ----------
     launchShell(e) {
       const options = [];
-      for (const pl of this.players) if (pl.tank) options.push(pl.tank, pl.tank, pl.tank);
+      for (const pl of this.players) if (pl.tank && this.sees(e, pl.tank)) options.push(pl.tank, pl.tank, pl.tank);
       // Shells fly over walls, so only ordinary mortars aim at the well, and not often; the boss aims at tanks
       if (this.well && !this.well.dead && e.kind >= 0) options.push(this.well);
       for (const c of this.camels) if (!c.dead && !c.arrived && c.x >= 0) options.push(c, c);
@@ -2778,14 +2785,16 @@
         this.addScore(50);
         this.vfx('T', Math.round(t.x + t.size / 2), Math.round(t.y - 6), 'ضربة مرآة! +٥٠', '#FFE27A');
       }
+      // whoever this hit splits into starts whole: the shrapnel reaches only those already there
+      const near = this.tanks.slice();
       this.damageEnemy(t, b.dmg, by);
-      if (by != null && this.perkOf(by, 'cannon') === 'shrapnel') this.splinter(b.x, b.y, by, t);
+      if (by != null && this.perkOf(by, 'cannon') === 'shrapnel') this.splinter(b.x, b.y, by, t, near);
     }
 
     // Shrapnel: a light hit on every other raider close to the blast
-    splinter(x, y, by, except) {
+    splinter(x, y, by, except, near) {
       this.vfx('b', Math.round(x), Math.round(y));
-      for (const o of this.tanks) {
+      for (const o of near) {
         if (o === except || o.team !== 'e' || o.dead || o.dig >= 2) continue;
         if (Math.hypot(o.x + o.size / 2 - x, o.y + o.size / 2 - y) > 12 + o.size / 2) continue;
         this.damageEnemy(o, 1, by);
@@ -2812,6 +2821,8 @@
 
     damageEnemy(e, dmg, by) {
       if (e.dead) return;
+      // a raider that stole the supplies: its bubble takes the hits while it lasts
+      if (e.shield > 0) { this.sound('stone'); return; }
       if (e.bonus) { e.bonus = false; this.spawnPowerup(); }
       e.hp -= dmg;
       if (e.hp > 0) {
@@ -2899,7 +2910,7 @@
     }
 
     damagePlayer(p, dmg, by) {
-      if (p.dead || p.shield > 0) return;
+      if (p.dead || p.shield > 0 || this.state === 'won') return;
       p.hp -= dmg;
       p.flash = 14;
       p.calm = 0;
@@ -2948,6 +2959,8 @@
 
     damageWell(n) {
       const w = this.well;
+      // a battle already won can't be spoiled by what is still in the air
+      if (this.state === 'won') return;
       w.hp -= n;
       w.flash = 16;
       w.calm = 0;
@@ -2963,6 +2976,7 @@
     }
 
     damageCamel(c, n) {
+      if (this.state === 'won') return;
       c.hp -= n;
       c.flash = 14;
       this.sound('camel');
@@ -3136,7 +3150,7 @@
     }
 
     damagePrisoner(r) {
-      if (r.dead || r.saved) return;
+      if (r.dead || r.saved || this.state === 'won') return;
       r.flash = 14;
       if (--r.hp > 0) { this.sound('camel'); if (r.hp === 1) this.toast('أسير مصاب! أوصله بسرعة'); return; }
       r.dead = true;
@@ -3204,7 +3218,7 @@
 
     damageVip(n) {
       const v = this.vip;
-      if (!v || v.dead || v.arrived) return;
+      if (!v || v.dead || v.arrived || this.state === 'won') return;
       v.hp -= n;
       v.flash = 14;
       this.stats.vipHit = true;
@@ -3529,7 +3543,7 @@
 
     // A blast that hurts every raider (and loot wagon) close by
     blast(x, y, reach, dmg, pid, direct) {
-      for (const e of this.tanks) {
+      for (const e of this.tanks.slice()) {
         if (e.team !== 'e' || e.dead || e.dig >= 2) continue;
         const d = Math.hypot(e.x + e.size / 2 - x, e.y + e.size / 2 - y);
         if (d > reach + e.size / 2) continue;
@@ -3647,6 +3661,7 @@
       if (away) {
         if (pl.tank) { pl.tank.dead = true; pl.tank = null; }
         pl.respawn = 0;
+        this.spawns = this.spawns.filter(s => !(s.team === 'p' && s.pid === pid));
         this.dropPrisoners(pl);
         this.inputs[pid].dir = -1; this.inputs[pid].alt = -1; this.inputs[pid].ang = null; this.inputs[pid].fire = false;
         if (this.state === 'play' && this.duel) { this.dropFlag(pid); if (this.duel === 'duel' && this.players.filter(q => q.lives > 0 && !q.away).length <= 1) this.endDuel(); }
@@ -3814,7 +3829,7 @@
       this.vfx('S', 4);
       this.sound('thunder');
       this.addEffect({ x: b.x, y: b.y, kind: 'big', t: 0, light: true });
-      for (const t of this.tanks) {
+      for (const t of this.tanks.slice()) {
         if (t.dead || t.dig >= 2 || Math.hypot(t.x + t.size / 2 - b.x, t.y + t.size / 2 - b.y) > 10 + t.size / 2) continue;
         if (t.team === 'e') this.damageEnemy(t, 2, null);
         else if (!(t.shield > 0)) this.damagePlayer(t, 1);

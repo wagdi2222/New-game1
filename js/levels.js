@@ -535,9 +535,10 @@
   }
   function decodeMap(code) {
     try {
-      const clean = String(code).trim().replace(/^.*[?&]map=/, '').replace(/\s+/g, '');
-      if (!clean.startsWith('W1')) return null;
-      const bin = atob(clean.slice(2).replace(/-/g, '+').replace(/_/g, '/'));
+      // the code alone, a link, or a whole message with the link somewhere in it
+      const text = String(code).trim(), found = /(?:^|[?&]map=)(W1[\w-]+)/.exec(text.startsWith('W1') ? text.replace(/\s+/g, '') : text);
+      if (!found) return null;
+      const clean = found[1], bin = atob(clean.slice(2).replace(/-/g, '+').replace(/_/g, '/'));
       let flat = '';
       for (let i = 0; i < bin.length; i++) {
         const b = bin.charCodeAt(i);

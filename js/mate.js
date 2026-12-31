@@ -136,7 +136,7 @@
     const ai = pl.ai, inp = g.inputs[pl.pid], p = pl.tank, r = Math.random;
     inp.free = true; inp.ang = null; inp.fire = false; inp.dir = -1; inp.alt = -1;
     const a = g.arena;
-    if (a && a.phase === 'cards' && !a.picks[pl.pid] && a.offers[pl.pid] && --ai.card <= 0) { ai.card = 40; g.pickCard(pl.pid, a.offers[pl.pid][Math.floor(r() * a.offers[pl.pid].length)]); }
+    if (a && a.phase === 'cards' && !a.picks[pl.pid] && a.offers[pl.pid].length && --ai.card <= 0) { ai.card = 40; g.pickCard(pl.pid, a.offers[pl.pid][Math.floor(r() * a.offers[pl.pid].length)]); }
     if (!p || g.state !== 'play') { ai.plan = null; ai.path = null; return; }
     const me = mid(p);
     // a shell coming straight at the car: step out of its way, if it was noticed

@@ -22,7 +22,7 @@ function fakeCanvas() {
 }
 
 function load() {
-  const win = { document: { createElement: fakeCanvas }, console, Math: Object.create(Math) };
+  const win = { document: { createElement: fakeCanvas }, console, atob, btoa, Math: Object.create(Math) };
   win.window = win;
   // the engine rolls dice with Math.random: give it a seed so that every run can be repeated
   let s = 1;

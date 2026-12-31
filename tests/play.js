@@ -207,6 +207,80 @@ function check() {
       if (save.dirhams !== 3 * Q.REWARD + Q.BONUS || save.falcons !== 2) throw new Error('day ' + d + ' paid ' + save.dirhams);
     }
   });
+  // mistakes found by reading the code through, each kept from coming back
+  attempt('split jeeps', () => {
+    const g = field(), e = put(g, 0, 96, 60, { elite: 'split', dir: 2 }), near = put(g, 2, 112, 60, { dummy: true });
+    g.blast(104, 68, 30, 3, 0, null);
+    const jeeps = g.tanks.filter(t => t.team === 'e' && t !== e && t !== near);
+    if (!e.dead || jeeps.length !== 2) throw new Error('it split into ' + jeeps.length);
+    if (jeeps.some(j => j.dead || j.hp !== j.max)) throw new Error('the blast that split it hit the jeeps too');
+    for (let i = 0; i < 25; i++) { g.players[0].tank.shield = 999; g.update(); }
+    if (jeeps.some(j => j.stun)) throw new Error('still dazed');
+    const j = jeeps[0]; j.cooldown = 0; j.bullets = 0; g.fire(j);
+    if (!j.bullets) throw new Error('never fires');
+  });
+  attempt('stolen shield', () => {
+    const g = field(), e = put(g, 0, 96, 60, { dummy: false, shield: 40, bonus: true }), hp = e.hp;
+    g.damageEnemy(e, 5, 0);
+    if (e.dead || e.hp !== hp || !e.bonus) throw new Error('the bubble let it through');
+    for (let i = 0; i < 45; i++) g.update();
+    if (e.shield) throw new Error('the bubble never bursts');
+    g.damageEnemy(e, 5, 0);
+    if (!e.dead || !g.powerup) throw new Error('no prize');
+  });
+  attempt('after the victory', () => {
+    const g = field(), p = g.players[0].tank, was = [g.well.hp, p.hp, g.players[0].lives];
+    g.state = 'won'; p.shield = 0;
+    g.damageWell(1); g.damagePlayer(p, 99);
+    if (g.stats.wellDamaged || g.stats.deaths || p.dead || String([g.well.hp, p.hp, g.players[0].lives]) !== String(was)) throw new Error('a won battle was spoiled');
+  });
+  attempt('cards run out', () => {
+    for (const left of [0, 1]) {
+      const g = battle(L.survival(3), { seed: 5 }), a = g.arena, C = TB.consts.CARDS;
+      for (let i = 0; i < 400 && a.phase !== 'fight'; i++) g.update();
+      g.queue = []; g.tanks = g.tanks.filter(t => t.team === 'p'); g.spawns = g.spawns.filter(s => s.team === 'p');
+      for (const id of TB.consts.CARD_ORDER.slice(left)) g.players[0].mods[id] = C[id].max;
+      g.waveCleared();
+      if (left && a.offers[0].length !== 1) throw new Error('offered ' + a.offers[0]);
+      if (left) a.t = 1;
+      g.update();
+      if (a.phase !== 'build') throw new Error('with ' + left + ' left it stays at ' + a.phase);
+      if (left && !a.picks[0]) throw new Error('time ran out and nothing was given');
+    }
+  });
+  attempt('out of sight', () => {
+    const g = field(), p = g.players[0].tank, e = put(g, 3, 96, 30), arch = { x: 96, y: 150, dir: 0, a: -Math.PI / 2, team: 'p', pid: 0, size: 16 };
+    g.well.dead = true;
+    g.clouds.push({ x: p.x + 8, y: p.y + 8, r: 40, t: 20, life: 9999 });
+    if (!g.hidden(p)) throw new Error('the smoke hides nobody');
+    if (g.launchShell(e) || g.launchVolley(e)) throw new Error('shelled through the smoke');
+    g.clouds = [];
+    if (!g.launchShell(e)) throw new Error('blind without smoke');
+    e.x = 96; e.y = 80;
+    if (!g.lobTarget(arch)) throw new Error('the archer sees nothing');
+    e.faded = true;
+    if (g.lobTarget(arch)) throw new Error('the archer sees a ghost');
+  });
+  attempt('dropped connection', () => {
+    const g = battle(L.get(1), { players: 2 });
+    g.bots = [];
+    for (let i = 0; i < 5; i++) g.update();
+    if (!g.spawns.some(s => s.pid === 1)) { const t = g.players[1].tank; t.dead = true; g.players[1].tank = null; g.spawns.push({ team: 'p', pid: 1, x: 128, y: 192, t: 40 }); }
+    g.setAway(1, true);
+    for (let i = 0; i < 120; i++) g.update();
+    if (g.players[1].tank) throw new Error('a car without a driver');
+    g.setAway(1, false);
+    for (let i = 0; i < 200; i++) g.update();
+    if (g.tanks.filter(t => t.pid === 1 && t.team === 'p').length !== 1) throw new Error('came back as ' + g.tanks.filter(t => t.pid === 1).length);
+  });
+  attempt('map codes', () => {
+    const rows = Array.from({ length: 26 }, (_, y) => Array.from({ length: 26 }, (_, x) => '.#@~%-*'[(x * y + y) % 7]).join('')), code = L.encodeMap(rows);
+    for (const text of [code, ' ' + code + '\n', code.slice(0, 20) + '\n' + code.slice(20), 'https://x.io/?map=' + code, 'جرّب الخريطة!\nhttps://x.io/?a=1&map=' + code + '\nهيا']) {
+      const back = L.decodeMap(text);
+      if (!back || back.join() !== rows.join()) throw new Error('not read: ' + text.slice(0, 40));
+    }
+    for (const text of ['', 'W1', 'hello', 'https://x.io/?map=W2abc']) if (L.decodeMap(text)) throw new Error('read ' + text);
+  });
   attempt('damaged save', () => {
     const g = battle(L.get(1)), d = JSON.parse(JSON.stringify(R.pack(g)));
     for (const bad of [null, {}, Object.assign({}, d, { v: 0 }), Object.assign({}, d, { map: 'x' }), Object.assign({}, d, { table: [] })]) {

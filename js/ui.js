@@ -473,14 +473,14 @@
   $('m-quests').onclick = openQuests;
   $('q-close').onclick = () => { $('quests').hidden = true; };
   $('quests').addEventListener('click', e => { if (e.target === $('quests')) $('quests').hidden = true; });
-  // After a battle is banked: what it did for today's tasks, told once the medals have been shown
+  // After a battle is banked: what it did for today's tasks
   function countQuests(r) {
     if (r.tutorial) return;
     const mine = game.players[myPid] && game.players[myPid].veh;
     const got = TB.quests.count(save, L.dayKey(), { s: r.stats || {}, won: r.duel ? !!r.iWon : !!r.won, duel: !!r.duel, waves: r.waves || 0, mode: run.mode, veh: mine, together: !!(r.mate || r.online || r.players > 1) });
     const say = got.done.map(q => [questIcon(q.icon), 'مهمة اليوم تمّت', q.text(fmt((TB.quests.POOL.find(x => x.text === q.text) || {}).n)) + ' (+' + fmt(q.reward) + ' درهماً)']);
     if (got.all) say.push([ICON.pu.dates, 'أنجزت مهام اليوم كلها!', '+' + fmt(TB.quests.BONUS) + ' درهماً وصقر هدية']);
-    say.forEach((a, i) => setTimeout(() => { gtoast(...a); TB.audio.play('coin'); }, 1500 + i * 2600));
+    for (const a of say) tell('coin', ...a);
   }
 
   // ---------- install ----------
@@ -663,7 +663,7 @@
     const p = st.params || {}, d = TB.consts.DIFF[settings.difficulty] || TB.consts.DIFF.normal;
     const count = ch => st.rows.join('').split(ch).length - 1;
     switch (st.mission) {
-      case 'defend': return 'دمّر ' + fmt(Math.round((p.enemies || 20) * (playersWanted === 2 ? 1.25 : mateWanted() ? 1.2 : 1))) + ' مركبة واحمِ البئر';
+      case 'defend': return 'دمّر ' + fmt(Math.round((p.enemies || 20) * (1 + 0.25 * (NET.active ? NET.players.length - 1 : playersWanted === 2 ? 1 : mateWanted() ? 0.8 : 0)))) + ' مركبة واحمِ البئر';
       case 'collect': { const total = count('Q'); return 'اجمع ' + fmt(Math.max(1, total - d.skinAllow)) + ' من ' + fmt(total) + ' قِرَب قبل العقارب'; }
       case 'towers': return 'اهدم ' + fmt(count('T')) + ' أبراج للعقارب';
       case 'escort': return 'أوصل ' + fmt(Math.min(p.camels || 3, d.camels)) + ' من ' + fmt(p.camels || 3) + ' جمال إلى الطرف الآخر';
@@ -853,6 +853,9 @@
     for (const k of Object.keys(save)) delete save[k];
     Object.assign(save, fresh);
     persist();
+    // the unfinished battle belonged to the progress that was replaced
+    dropBattle();
+    if (settings.difficulty === 'nightmare' && !nightmareOpen()) { settings.difficulty = 'normal'; store.set('settings', settings); renderSettings(); }
     refreshMenu();
     gtoast(myTankIcon(), 'انتقل تقدّمك!', fmt(totalStars()) + ' نجمة و' + fmt(save.dirhams) + ' درهم، ' + myRank().name);
     TB.audio.play('medal');
@@ -1122,7 +1125,7 @@
     }
     if (fresh.length) {
       persist();
-      fresh.forEach((m, i) => setTimeout(() => { gtoast(m.icon, 'وسام جديد: ' + m.name, m.desc, true); TB.audio.play('medal'); }, 600 + i * 2600));
+      for (const m of fresh) tell('medal', m.icon, 'وسام جديد: ' + m.name, m.desc, true);
     }
     return fresh;
   }
@@ -1141,6 +1144,18 @@
     $('medal-count').textContent = fmt(n) + ' / ' + fmt(MEDALS.length);
   }
   let gtTimer = 0;
+  // Medals, daily tasks, a promotion and pieces of the map can all come out of one battle: each waits for the one before it
+  const news = [];
+  let newsTimer = 0;
+  function tell(sound, ...toast) {
+    news.push([sound, toast]);
+    if (!newsTimer) newsTimer = setTimeout(nextNews, 600);
+  }
+  function nextNews() {
+    const n = news.shift();
+    newsTimer = n ? setTimeout(nextNews, 2600) : 0;
+    if (n) { gtoast(...n[1]); TB.audio.play(n[0]); }
+  }
   function gtoast(icon, title, text, badge) {
     const t = $('gtoast');
     t.textContent = '';
@@ -1430,7 +1445,7 @@
     const medals = $('r-medals');
     medals.textContent = '';
     for (const m of fresh) medals.append(medalEl(m, false));
-    showXP('r-xp', r, fresh.length);
+    showXP('r-xp', r);
     $('r-next').hidden = true;
     $('r-retry').hidden = guest();
     $('r-retry').textContent = 'مبارزة أخرى';
@@ -1469,7 +1484,7 @@
     const fresh = checkMedals(r);
     r.freshMedals = fresh;
     lastResult = r;
-    showXP('r-xp', r, fresh.length);
+    showXP('r-xp', r);
     $('r-share').hidden = !!r.duel;
     $('r-title').textContent = mode !== 'campaign' ? 'انتصار!' : n === L.count ? 'اكتمل الجزء الرابع! أنت سيّد النحاس' : n === L.chapter4[0] - 1 ? 'اكتمل الجزء الثالث! أنت سيّد اللؤلؤ' : n === L.chapter3[0] - 1 ? 'اكتمل الجزء الثاني! أنت سيّد السبخة' : n === L.chapter2[0] - 1 ? 'اكتملت الرحلة! أنت بطل الواحة' : 'انتصار!';
     const perfect = r.mission === 'escort' ? 'القافلة كاملة' : r.mission === 'collect' ? 'كل القِرَب' : 'البئر سليم';
@@ -1504,11 +1519,11 @@
     for (const old of $('result').querySelectorAll('.confetti')) old.remove();
     setTimeout(() => confetti($('result').querySelector('.card')), 180);
     countUp($('r-score'), r.score, 900);
-    for (let i = 0; i < r.stars; i++) { await wait(320); stars[i].classList.add('on'); TB.audio.play('coin'); }
+    for (let i = 0; i < r.stars; i++) { await wait(320); if (lastResult !== r || !open('result')) return; stars[i].classList.add('on'); TB.audio.play('coin'); }
   }
   // Experience from the battle, the rank bar, and a word when it brings a promotion
   let lastResult = null;
-  function showXP(id, r, medals) {
+  function showXP(id, r) {
     const box = $(id);
     box.textContent = '';
     if (!r.xpGained) return;
@@ -1517,12 +1532,7 @@
     box.append(img(V('rank:' + rank.index)), el('span', null, '+' + fmt(r.xpGained) + ' خبرة'), bar);
     fill.style.width = '0%';
     setTimeout(() => { fill.style.width = Math.round(rank.progress * 100) + '%'; }, 60);
-    if (r.promoted) {
-      setTimeout(() => {
-        gtoast(V('rank:' + r.promoted.index), 'ترقية! أنت الآن ' + r.promoted.name, 'واصل القتال لتبلغ رتبة أعلى', true);
-        TB.audio.play('medal');
-      }, 700 + (medals || 0) * 2600);
-    }
+    if (r.promoted) tell('medal', V('rank:' + r.promoted.index), 'ترقية! أنت الآن ' + r.promoted.name, 'واصل القتال لتبلغ رتبة أعلى', true);
   }
   const myPaint = () => (save.skin && S.SKINS[save.skin] ? 'sk_' + save.skin : 'p1');
   const myTankIcon = () => vehIcon(save.veh, myPaint());
@@ -1584,7 +1594,8 @@
     TB.audio.play('over');
     bank(r);
     persist();
-    showXP('o-xp', r, checkMedals(r).length);
+    checkMedals(r);
+    showXP('o-xp', r);
     $('o-reason').textContent = { well: 'سقط البئر في يد العقارب.', lives: NET.active ? 'نفدت دباباتكم.' : 'نفدت دباباتك.', camels: 'لم تصل القافلة.', skins: 'سرق العقارب القِرَب.',
       prisoners: 'لم يبقَ من الأسرى ما يكفي.', vip: 'أُصيبت عربة القائد سالم.', loot: 'هرب العقارب بالغنيمة.' }[r.reason] || '';
     $('o-score').textContent = fmt(r.score);
@@ -1726,7 +1737,7 @@
       coins.append(el('i', 'coin'), document.createTextNode('+' + fmt(q.coins) + ' درهم')); earned.append(coins);
       $('r-medals').textContent = '';
       for (const m of fresh) $('r-medals').append(medalEl(m, false));
-      showXP('r-xp', r, fresh.length);
+      showXP('r-xp', r);
       $('r-share').hidden = false; $('r-next').hidden = true; $('r-retry').hidden = false;
       $('r-retry').textContent = 'من الزعيم الأول'; $('r-map').textContent = 'القائمة';
       $('result').hidden = false;
@@ -1801,7 +1812,7 @@
     const got = before + 1, k = L.secrets.findIndex(s => s.need === got), next = L.secrets.find(s => s.need > got);
     if (k >= 0) gtoast(V('treasure'), 'انفتحت مرحلة سرّية!', L.secrets[k].name + ' تنتظرك في شاشة الرحلة', true);
     else gtoast(V('treasure'), 'قطعة من خريطة الكنوز!', PIECE_WORD(got) + ' معك' + (next ? '، والسرّ التالي عند ' + fmt(next.need) : ''));
-    setTimeout(() => checkMedals(null), 2600);
+    if (checkMedals(null).length) { clearTimeout(newsTimer); newsTimer = setTimeout(nextNews, 2600); }
   }
 
   // ---------- the player's own oasis ----------
@@ -1965,7 +1976,7 @@
   const pickedCard = (a, pid) => a.picks[pid] || (guest() && pid === myPid && myCardPick && myCardPick.wave === a.wave ? myCardPick.id : null);
   function chooseCard(pid, id) {
     const a = game.arena;
-    if (!a || a.phase !== 'cards' || pickedCard(a, pid)) return;
+    if (!a || a.phase !== 'cards' || !id || pickedCard(a, pid)) return;
     vibrate(20);
     if (guest()) { myCardPick = { wave: a.wave, id }; NET.clientCard(id); } else game.pickCard(pid, id);
     updateCards();
@@ -2859,6 +2870,8 @@
   const emptyMap = () => Array.from({ length: 26 }, () => '.'.repeat(26));
   let edMap = store.get('custom', null);
   if (!Array.isArray(edMap) || edMap.length !== 26) edMap = emptyMap();
+  // only what the brushes can lay: maps drawn at random before could hold cages and mirrors
+  edMap = edMap.map(r => String(r).replace(/[^.#@~%*T-]/g, '.').padEnd(26, '.').slice(0, 26));
   let brush = '#', brushSize = 2, painting = null;
   const protectedBlock = (bx, by) => (by <= 1 && (bx <= 1 || bx === 12 || bx === 13 || bx >= 24)) || (by >= 24 && (bx === 8 || bx === 9 || bx === 16 || bx === 17)) || (by >= 23 && bx >= 11 && bx <= 14);
   const setBlock = (x, y, ch) => { edMap[y] = edMap[y].slice(0, x) + ch + edMap[y].slice(x + 1); };
@@ -2871,8 +2884,9 @@
         let ch = rows[y >> 1][x >> 1];
         const h = half[ch], sx = x & 1, sy = y & 1;
         if (ch === 'T') ch = sx || sy ? '.' : 'T';
-        else if (ch === 'Q' || ch === 'L' || ch === '=' || ch === ':' || 'rhubv'.includes(ch)) ch = '.';
-        else if (ch === 'B') ch = '~';
+        else if ('QLC=:rhubv'.includes(ch)) ch = '.';
+        else if (ch === 'B' || ch === 'w') ch = '~';
+        else if (ch === 'm' || ch === 'n') ch = '@';
         if (!h) row += ch;
         else row += (h[1] === 'l' && !sx) || (h[1] === 'r' && sx) || (h[1] === 't' && !sy) || (h[1] === 'b' && sy) ? h[0] : '.';
       }
@@ -2900,6 +2914,7 @@
     const r = ecv.getBoundingClientRect();
     return [Math.floor((e.clientX - r.left) / r.width * 26), Math.floor((e.clientY - r.top) / r.height * 26)];
   }
+  const towerAt = (x, y) => !!edMap[y & ~1] && edMap[y & ~1][x & ~1] === 'T';
   function paintAt(e) {
     let [bx, by] = blockAt(e);
     if (bx < 0 || by < 0 || bx > 25 || by > 25) return;
@@ -2915,6 +2930,8 @@
       if (brushSize === 2) { bx &= ~1; by &= ~1; }
       for (let y = by; y < by + brushSize; y++) {
         for (let x = bx; x < bx + brushSize; x++) {
+          // a tower fills its whole tile: painting on any part of it takes it away
+          if (towerAt(x, y)) { setBlock(x & ~1, y & ~1, '.'); changed = true; }
           if (protectedBlock(x, y) || edMap[y][x] === painting) continue;
           setBlock(x, y, painting);
           changed = true;
@@ -2928,7 +2945,7 @@
     try { ecv.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events */ }
     const [bx, by] = blockAt(e);
     // Tapping a block that already holds the brush erases it, so mistakes are quick to undo
-    painting = edMap[by] && edMap[by][bx] === brush && brush !== '.' ? '.' : brush;
+    painting = edMap[by] && (brush === 'T' ? towerAt(bx, by) : edMap[by][bx] === brush) && brush !== '.' ? '.' : brush;
     paintAt(e);
   });
   ecv.addEventListener('pointermove', e => { if (painting && painting !== 'T') paintAt(e); });
