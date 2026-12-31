@@ -20,7 +20,7 @@ class Bot {
       let c = 1;
       for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
         const t = g.map[(y * 2 + j) * NC + x * 2 + i];
-        if (t === STONE || t === WATER) c = Infinity; else if (t === MUD) c = Math.max(c, 5); else if (t === QUICK) c = Math.max(c, 4); else if (t === DUNE) c = Math.max(c, 1.7);
+        if (t === STONE || t === WATER) c = Infinity; else if (t === MUD) c = Math.max(c, g.well && Math.hypot(x * 8 - g.well.x, y * 8 - g.well.y) < 44 ? 40 : 5); else if (t === QUICK) c = Math.max(c, 4); else if (t === DUNE) c = Math.max(c, 1.7);
       }
       for (const s of solids) if (x * 8 < s.x + 16 && x * 8 + 16 > s.x && y * 8 < s.y + 16 && y * 8 + 16 > s.y) c = Infinity;
       cost[y * N + x] = c;

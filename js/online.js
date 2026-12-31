@@ -28,7 +28,8 @@
     const P = (TB.consts && TB.consts.PERKS) || {}, k = u.perks && typeof u.perks === 'object' ? u.perks : {}, a = u.ammo && typeof u.ammo === 'object' ? u.ammo : {};
     const perks = {};
     for (const line of ['armor', 'cannon', 'engine']) perks[line] = typeof k[line] === 'string' && P[k[line]] && P[k[line]].line === line ? k[line] : '';
-    return { armor: clamp(u.armor, 0, 3, 0), cannon: clamp(u.cannon, 0, 2, 0), engine: clamp(u.engine, 0, 3, 0), perks, ammo: { smoke: clamp(a.smoke, 0, 1, 0), missile: clamp(a.missile, 0, 1, 0) } };
+    return { armor: clamp(u.armor, 0, 3, 0), cannon: clamp(u.cannon, 0, 2, 0), engine: clamp(u.engine, 0, 3, 0), perks, ammo: { smoke: clamp(a.smoke, 0, 1, 0), missile: clamp(a.missile, 0, 1, 0) },
+      oasis: { shield: clamp((u.oasis || {}).shield, 0, 3, 0), mend: clamp((u.oasis || {}).mend, 0, 3, 0) } };
   }
   const cleanName = n => String(n || '').replace(/[<>\n\r\t]/g, '').trim().slice(0, 12) || 'حارس';
 

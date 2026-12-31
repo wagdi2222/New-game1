@@ -56,6 +56,7 @@
   // tune: small corrections where playing every stage many times (tests/play.js balance) showed one far harder or
   // easier than its neighbours. well: extra health for the well; spawn: longer (above 1)
   // or shorter waits between raiders; fewer: that many fewer on the field at once;
+  // elite: every raider comes as this kind of elite; barrels: how many oil barrels stand about;
   // spare: prisoners who may be lost beyond the usual; tough: extra health for each prisoner; the rest replaces the mission's usual numbers
   const CAMPAIGN = [
     { region: 'desert', mission: 'defend', time: 'day', seed: 11, name: 'طلائع العقارب', brief: 'وصلت طلائع عصابة العقارب إلى أطراف الصحراء. احمِ بئر الواحة ودمّر المركبات المهاجمة.' },
@@ -97,6 +98,16 @@
     { region: 'pearl', mission: 'vip', time: 'day', seed: 353, name: 'موكب الجسور', brief: 'سأعبر الجسور بنفسي لأطمئن على الغوّاصين. احمِ عربتي من جزيرة إلى جزيرة حتى أنهي جولتي.' },
     { region: 'pearl', mission: 'survive', time: 'night', seed: 367, tune: { well: 3 }, name: 'ليلة المنارة', brief: 'انطفأت المنارة، والعصابة تعبر الجسور في الظلام. أضواء عربتك تكشف ما أمامك وتكشفك أيضاً، فأطفئها حين تريد أن تختبئ. اصمد حتى الفجر.' },
     { region: 'pearl', mission: 'boss', time: 'dusk', seed: 373, tune: { well: 1 }, final: true, epilogue: 'end3', name: 'الغوّاصة العملاقة', brief: 'الوزير في غوّاصة عملاقة تحت الماء! لا تصيبها وهي غاطسة. راقب الفقاعات لتعرف أين تصعد، واضربها وهي على السطح، وابتعد عن الجسر حين ترى طوربيدها قادماً.' },
+  ];
+
+  // Stages that no road leads to: each opens when enough pieces of the treasure map have been dug up
+  const SECRETS = [
+    { need: 12, reward: 600, level: 12, region: 'oasis', mission: 'defend', time: 'night', seed: 401, tune: { elite: 'ghost', enemies: 18, well: 3 }, name: 'واحة الأشباح',
+      brief: 'قادتنا الخريطة إلى واحة منسية لا يعيش فيها إلا الأشباح! كل من يهاجمك هنا يختفي ويظهر، فلا تطلق إلا حين تراه.' },
+    { need: 24, reward: 1200, level: 18, region: 'mountains', mission: 'survive', time: 'dusk', seed: 409, tune: { barrels: 14, seconds: 110, well: 2, spawn: 0.8 }, name: 'مخزن البارود',
+      brief: 'هنا خبّأ العقارب براميلهم كلها. اتركهم يقتربون منها ثم أطلق… وابتعد أنت عنها!' },
+    { need: 37, reward: 2500, level: 24, region: 'oldcity', mission: 'towers', time: 'dusk', seed: 419, tune: { elite: 'gold', well: 3, towerHp: 22 }, name: 'مدينة الذهب المفقودة',
+      brief: 'اكتملت الخريطة! هذه مدينة الذهب التي حكى عنها الأجداد. حرّاسها مدرّعون بالذهب، وكل واحد منهم يساوي كيساً من الدراهم.' },
   ];
 
   function rng(seed) {
@@ -529,6 +540,21 @@
       if (n <= CAMPAIGN.length) return stageFrom(CAMPAIGN[n - 1], n, n - 1);
       const i = n - CAMPAIGN.length - 1, region = ROTATION[i % ROTATION.length], mission = MISSION_CYCLE[i % MISSION_CYCLE.length];
       return generated(n, n * 7919 + 13, region, mission, Math.min(30, n - 1), REGIONS[region].name + ' · ' + (n - CAMPAIGN.length));
+    },
+    // The secret stages (k from 0) and how many map pieces each needs
+    secrets: SECRETS.map(d => ({ need: d.need, reward: d.reward, name: d.name })),
+    secret(k) {
+      const d = SECRETS[k], st = stageFrom(d, 0, d.level);
+      st.secret = k + 1; st.reward = d.reward;
+      return st;
+    },
+    // Every boss of the journey in turn, a little lighter than at home since there is no rest between them
+    rush: CAMPAIGN.map((d, i) => (d.mission === 'boss' ? i + 1 : 0)).filter(Boolean),
+    rushStage(i) {
+      const st = this.get(this.rush[i]);
+      st.params = Object.assign({}, st.params, { bossHp: Math.round(st.params.bossHp * 0.65), well: (st.params.well || 0) + 2 });
+      st.rush = i + 1; st.n = 0; st.final = false; st.epilogue = null;
+      return st;
     },
     daily(key) {
       const k = key || dayKey(), seed = seedOf('waha' + k);

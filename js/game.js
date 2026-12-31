@@ -232,7 +232,7 @@
       this.clouds = []; this.traps = []; this.missiles = [];
       this.rain = 0; this.bolts = []; this.flashT = 0; this.quake = 0; this.carpet = null; this.evNext = -1;
       this.mirages = []; this.train = null;
-      this.pearls = []; this.broken = []; this.builds = []; this.lampA = [];
+      this.pearls = []; this.chest = null; this.broken = []; this.builds = []; this.lampA = [];
       this.vq.length = 0; this.vqNet.length = 0;
       this.decalctx.clearRect(0, 0, FIELD, FIELD);
     }
@@ -241,7 +241,10 @@
     start(opts) {
       this.difficulty = DIFF[opts.difficulty] ? opts.difficulty : 'normal';
       this.diff = DIFF[this.difficulty];
-      this.nPlayers = Math.max(1, Math.min(4, opts.players || 1));
+      // people first, then those the phone drives; a helper counts as a little less than a player in how much stronger the gang comes
+      const people = Math.max(1, Math.min(4, opts.players || 1)), mates = (opts.mates || []).slice(0, 4 - people);
+      this.nPlayers = people + mates.length;
+      this.extra = people - 1 + mates.length * 0.8;
       // Falcons: one shared pool on a single phone, or each online player's own
       this.sharedFalcons = !Array.isArray(opts.falcons);
       this.falcons = this.sharedFalcons ? opts.falcons || 0 : 0;
@@ -254,6 +257,9 @@
         const veh = opts.vehicles && VEHICLES[opts.vehicles[i]] ? opts.vehicles[i] : 'guard';
         this.players.push({ pid: i, upg, veh, lives: opts.stage && opts.stage.mission === 'tutorial' ? 9 : this.diff.lives, level: Math.min(3, upg.cannon), tank: null, respawn: 0, coffee: 0, falcons: this.sharedFalcons ? 0 : opts.falcons[i] || 0 });
       }
+      mates.forEach((m, i) => { this.players[people + i].ai = TB.mate.make(m); });
+      this.chestFor = opts.chest || null;
+      this.carry = opts.carry || null;
       // Commander Salem's help after a few losses: a sturdier car, or a falcon
       this.assist = opts.assist === 'shield' || opts.assist === 'falcon' ? opts.assist : null;
       if (this.assist === 'falcon') { if (this.sharedFalcons) this.falcons++; else for (const pl of this.players) pl.falcons++; }
@@ -270,9 +276,9 @@
       const wellHp = this.diff.wellHp + (this.mission === 'boss' || this.mission === 'survive' ? 2 : this.mission === 'arena' ? 3 : 0) + (p.well || 0);
       this.well = st.well ? { x: WELL.x, y: WELL.y, hp: wellHp, max: wellHp, dead: false, flash: 0, calm: 0 } : null;
       this.parse(st.rows, st.waypoints, !!st.well);
-      const coop = 1 + 0.3 * (this.nPlayers - 1);
+      const coop = 1 + 0.3 * this.extra;
       this.queue = []; this.spawnCount = 0; this.need = 0; this.timer = 0; this.boss = null; this.waveSent = false;
-      if (this.mission === 'defend') this.queue = this.makeQueue(Math.round((p.enemies || 20) * (1 + 0.25 * (this.nPlayers - 1))));
+      if (this.mission === 'defend') this.queue = this.makeQueue(Math.round((p.enemies || 20) * (1 + 0.25 * this.extra)));
       if (this.mission === 'collect') this.need = Math.max(1, this.skins.length - this.diff.skinAllow);
       if (this.mission === 'towers') for (const tw of this.towers) { tw.hp = tw.max = Math.round((p.towerHp || 6) * coop); }
       if (this.mission === 'survive') this.timer = this.timerMax = Math.round((p.seconds || 90) * 60 * this.diff.timeMul);
@@ -313,7 +319,8 @@
       this.evNext = !st.duel && this.mission !== 'tutorial' && (st.level || 0) >= 3 ? Math.round(60 * (28 + Math.random() * 30)) : -1;
       if (this.evNext > 0 && this.region === 'salt' && st.time === 'day') this.evNext = Math.round(60 * (12 + Math.random() * 10));
       if (this.mission === 'boss') {
-        this.bossHp = Math.round((p.bossHp || 24) * this.diff.bossMul * coop);
+        // two cars on one boss tell more than anywhere else, so a companion makes it tougher too
+        this.bossHp = Math.round((p.bossHp || 24) * this.diff.bossMul * (coop + 0.3 * this.players.filter(pl => pl.ai).length));
         this.bossType = BOSSES[p.boss] ? p.boss : 'fort';
         // The ship needs open water down the left edge; any other map gets the fort instead
         if (this.bossType === 'ship' && !this.shipLane()) this.bossType = 'fort';
@@ -355,8 +362,10 @@
       }
       // Oil barrels on the field, and now and then a supply plane, outside duels and the lesson
       const extras = !this.duel && this.mission !== 'tutorial';
-      if (extras) this.placeBarrels(this.mission === 'boss' ? 3 : 2 + ((st.level || 0) >= 6 ? 1 : 0) + ((st.level || 0) >= 12 ? 1 : 0));
+      if (extras) this.placeBarrels(p.barrels ? p.barrels : this.mission === 'boss' ? 3 : 2 + ((st.level || 0) >= 6 ? 1 : 0) + ((st.level || 0) >= 12 ? 1 : 0));
       if (extras && this.region === 'pearl') this.placePearls(3);
+      if (extras && this.chestFor) this.placeChest(this.chestFor);
+      if (this.carry) this.takeCarry(this.carry);
       this.dropNext = extras ? Math.round(60 * (28 + Math.random() * 16)) : -1;
       for (const inp of this.inputs) { inp.dir = -1; inp.ang = null; inp.fire = false; }
       this.state = 'intro';
@@ -366,6 +375,7 @@
       if (this.state !== 'intro') return;
       this.state = 'play';
       for (const pl of this.players) this.spawnPlayer(pl);
+      if (this.carry && this.well && this.players.some(pl => pl.mods.mason)) { this.mason = 900; this.setFortress(STONE); }
       if (this.mission === 'boss') {
         const at = this.bossType === 'ship' ? { x: 0, y: 64 } : this.bossType === 'train' ? { x: FIELD + 8, y: this.stage.rails * 16 } : this.bossType === 'sub' ? { x: SUB_MID[0], y: SUB_ROW } : { x: 88, y: 0 };
         this.spawns.push({ team: 'e', kind: -1, x: at.x, y: at.y, t: 90, big: true, btype: this.bossType });
@@ -1025,13 +1035,14 @@
 
     // How far into the journey the battle feels: the arena climbs with its waves
     lvl() { return this.arena ? Math.min(30, 2 + this.arena.wave * 2) : this.stage.level || 0; }
+    oasis(pid, k) { const o = ((this.players[pid] || {}).upg || {}).oasis; return (o && o[k]) || 0; }
     mod(pid, k) { const pl = this.players[pid]; return (pl && pl.mods && pl.mods[k]) || 0; }
 
     // ---------- the survival arena ----------
     updateArena() {
       const a = this.arena;
       if (a.phase === 'build') {
-        if (--a.t <= 0 || this.players.every(pl => pl.away || a.ready[pl.pid] || (!pl.tank && pl.respawn <= 0))) { a.phase = 'rest'; a.t = ARENA_REST; }
+        if (--a.t <= 0 || this.players.every(pl => pl.away || pl.ai || a.ready[pl.pid] || (!pl.tank && pl.respawn <= 0))) { a.phase = 'rest'; a.t = ARENA_REST; }
         return;
       }
       if (a.phase === 'rest') { if (--a.t <= 0) this.startWave(); return; }
@@ -1048,7 +1059,7 @@
       }
     }
     startWave() {
-      const a = this.arena, coop = 1 + 0.35 * (this.nPlayers - 1);
+      const a = this.arena, coop = 1 + 0.35 * this.extra;
       a.wave++; a.phase = 'fight';
       const boss = a.wave % 5 === 0;
       this.queue = this.makeQueue(Math.round((boss ? 3 + a.wave : 4 + a.wave * 2) * coop));
@@ -1274,7 +1285,7 @@
       const queued = this.mission === 'defend' || this.mission === 'tutorial' || this.mission === 'arena';
       const spawning = queued ? this.queue.length > 0 : this.state === 'play';
       if (!spawning) return;
-      let cap = Math.max(2, this.diff.maxOn + this.nPlayers - 1 - ((this.stage.params || {}).fewer || 0));
+      let cap = Math.max(2, this.diff.maxOn + Math.floor(this.extra) - ((this.stage.params || {}).fewer || 0));
       if (this.mission === 'boss') cap = Math.max(1, cap - 2);
       if (this.mission === 'towers') cap = Math.min(cap, this.towers.filter(t => !t.dead).length + 2);
       const onField = this.tanks.filter(t => t.team === 'e' && !t.dead && t.kind >= 0).length + this.spawns.filter(s => s.team === 'e' && !s.big).length;
@@ -1306,13 +1317,16 @@
           const pl = this.players[s.pid], p = this.makeTank('p', 0, s.x, s.y, { pid: s.pid, dir: s.y < 96 ? 2 : 0 });
           p.hp = p.max = Math.max(2, 3 + pl.upg.armor + this.vehOf(s.pid).hp) + this.mod(s.pid, 'armor') + (this.assist === 'shield' ? 1 : 0);
           p.shield = this.diff.shield * (this.assist === 'shield' ? 2 : 1);
+          // the watchtower of the player's own oasis keeps the shield up a little longer; so does a card carried between bosses
+          p.shield += 60 * this.oasis(s.pid, 'shield');
+          if (this.carry && this.mod(s.pid, 'guard')) p.shield = Math.max(p.shield, 360);
           p.fury = pl.furyT > 0;
           pl.tank = p;
           this.tanks.push(p);
         } else {
           const e = this.makeTank('e', s.kind, s.x, s.y);
           e.bonus = s.bonus;
-          if (s.kind >= 0 && (s.elite || Math.random() < this.eliteChance())) this.makeElite(e, s.elite || ELITE_ORDER[Math.floor(Math.random() * ELITE_ORDER.length)]);
+          if (s.kind >= 0 && (s.elite || (this.stage.params || {}).elite || Math.random() < this.eliteChance())) this.makeElite(e, s.elite || (this.stage.params || {}).elite || ELITE_ORDER[Math.floor(Math.random() * ELITE_ORDER.length)]);
           if (s.kind < 0) {
             e.btype = s.btype || 'fort'; e.phase = 1;
             this.boss = e;
@@ -1766,6 +1780,84 @@
         this.pearls.push({ x, y, taken: false });
       }
     }
+
+    // ---------- the buried chest: a faint glint in the sand, and a piece of the treasure map for whoever stops to dig ----------
+    // It lies in the same place every time a stage is played, somewhere a car can reach
+    placeChest(seed) {
+      let s = (seed * 7919 + 101) >>> 0;
+      const rand = () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+      const M = 25;
+      // where a car can get to; without breaking walls at first
+      const flood = mud => {
+        const reach = new Set(), todo = [[P_SPAWN[0].x / 8, P_SPAWN[0].y / 8]];
+        while (todo.length) {
+          const [x, y] = todo.pop(), k = y * M + x;
+          if (x < 0 || y < 0 || x >= M || y >= M || reach.has(k) || this.cellsIn(x * 8, y * 8, 16, 16, c => c === STONE || c === WATER || (!mud && c === MUD))) continue;
+          reach.add(k);
+          todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+        }
+        return reach;
+      };
+      const things = [...this.towers, ...this.cages, ...this.skins, ...TOP_SPAWNS, ...P_SPAWN];
+      for (let pass = 0; pass < 2; pass++) for (let i = 0, reach = flood(pass > 0); i < 400; i++) {
+        const x = Math.floor(rand() * M), y = 2 + Math.floor(rand() * 20);
+        if (!reach.has(y * M + x) || this.cellsIn(x * 8, y * 8, 16, 16, c => c !== EMPTY && c !== DUNE && c !== SALT)) continue;
+        if (!pass) { let road = false; for (let j = y * 2; j < y * 2 + 4; j++) for (let q = x * 2; q < x * 2 + 4; q++) if (this.road[j * NC + q]) road = true; if (road) continue; }
+        if (Math.hypot(x * 8 - WELL.x, y * 8 - WELL.y) < 60 || Math.hypot(x * 8 - P_SPAWN[0].x, y * 8 - P_SPAWN[0].y) < 70 || things.some(o => hit(x * 8, y * 8, 16, 16, o.x, o.y, 16, 16))) continue;
+        this.barrels = this.barrels.filter(b => !hit(x * 8 - 2, y * 8 - 2, 20, 20, b.x, b.y, 8, 8));
+        this.pearls = this.pearls.filter(q => !hit(x * 8, y * 8, 16, 16, q.x, q.y, 10, 10));
+        this.chest = { x: x * 8, y: y * 8, dig: 0, found: 0 };
+        return;
+      }
+    }
+    updateChest() {
+      const c = this.chest;
+      if (c.found) { if (++c.found > 150) this.chest = null; return; }
+      const on = this.players.some(pl => !pl.ai && pl.tank && Math.hypot(pl.tank.x - c.x, pl.tank.y - c.y) < 9);
+      if (!on) { if (c.dig > 0) c.dig--; return; }
+      if (++c.dig % 12 === 1) { this.vfx('d', c.x + 8, c.y + 10); this.sound('mud'); }
+      if (c.dig < 50) return;
+      c.found = 1;
+      this.stats.chest = 1;
+      this.coins += 40;
+      this.vfx('T', c.x + 8, c.y - 14, 'كنز!', '#FFE27A');
+      this.sound('medal');
+      this.vibrate([30, 30, 60]);
+      this.emit('chest', { n: this.chestFor });
+    }
+    // Its glint: a short sparkle every few seconds
+    glinting() { const c = this.chest; return !!c && !c.found && (this.t + c.x * 3) % 210 < 40; }
+    drawChest(g) {
+      const c = this.chest, x = c.x, y = c.y;
+      if (!c.found) {
+        g.fillStyle = 'rgba(70,45,20,0.2)'; g.fillRect(x + 4, y + 6, 8, 5); g.fillRect(x + 5, y + 5, 6, 7);
+        if (this.glinting()) {
+          const k = (this.t + c.x * 3) % 210, r = k < 20 ? k / 5 : (40 - k) / 5;
+          g.fillStyle = '#FFF6C8'; g.fillRect(x + 8 - r, y + 8, r * 2 + 1, 1); g.fillRect(x + 8, y + 8 - r, 1, r * 2 + 1);
+        }
+        if (c.dig > 0) { g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x, y - 5, 16, 3); g.fillStyle = '#FFD45A'; g.fillRect(x + 1, y - 4, Math.round(14 * c.dig / 50), 1); }
+        return;
+      }
+      const up = Math.min(15, c.found / 2), q = Math.round(y - up);
+      g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x + 2, y + 13, 13, 2);
+      g.fillStyle = '#2A1608'; g.fillRect(x + 1, q + 3, 14, 11);
+      g.fillStyle = '#8A4E22'; g.fillRect(x + 2, q + 8, 12, 5);
+      g.fillStyle = '#A8642E'; g.fillRect(x + 2, q + 4, 12, 3);
+      g.fillStyle = '#F2B134'; g.fillRect(x + 2, q + 7, 12, 1); g.fillRect(x + 4, q + 4, 1, 9); g.fillRect(x + 11, q + 4, 1, 9);
+      g.fillStyle = '#FFF0B0'; g.fillRect(x + 7, q + 6, 2, 4);
+    }
+
+    // ---------- the bosses one after another: what is brought from one battle to the next ----------
+    takeCarry(c) {
+      this.players.forEach((pl, i) => {
+        const q = (c.players || [])[i];
+        if (!q) return;
+        pl.mods = Object.assign({}, q.mods); pl.lives = q.lives; pl.level = Math.max(pl.level, q.level); pl.ammo = Object.assign({}, q.ammo); pl.fury = q.fury || 0;
+      });
+      const more = this.players.reduce((n, pl) => n + (pl.mods.well || 0), 0);
+      if (this.well) { this.well.max += more; this.well.hp += more; }
+    }
+    carryOut() { return { players: this.players.map(pl => ({ mods: Object.assign({}, pl.mods), lives: pl.lives, level: pl.level, ammo: Object.assign({}, pl.ammo), fury: pl.fury })) }; }
 
     broadside(e) {
       if (e.bullets > 0 || e.cooldown > 0) return;
@@ -2306,6 +2398,8 @@
         if (!this.isFoe(b.owner, t)) {
           // Salem's shells fly past the guardians
           if (t.team !== 'p' || b.team !== 'p' || b.owner.vip) continue;
+          // Those the phone drives never get in the way of a shell from their own side, nor stop anyone with theirs
+          if (this.players[t.pid].ai || (b.owner.pid != null && this.players[b.owner.pid].ai)) continue;
           // A teammate's shell only stuns
           this.killBullet(b, true);
           t.stun = 45;
@@ -2537,9 +2631,8 @@
         p.nitro = 120;
       }
       this.vfx('S', 3, p.pid);
-      this.stats.hpLost += dmg;
       this.sound('hurt');
-      this.vibrate(60);
+      if (!this.players[p.pid].ai) { this.stats.hpLost += dmg; this.vibrate(60); }
       if (p.hp <= 0) this.killPlayer(p, by);
     }
 
@@ -2551,9 +2644,9 @@
       pl.furyT = 0; pl.fury = Math.round((pl.fury || 0) / 2); pl.triple = 0;
       this.addEffect({ x: p.x + 8, y: p.y + 8, kind: 'big', t: 0, light: true });
       this.sound('die');
-      this.vibrate(220);
+      if (!pl.ai) this.vibrate(220);
       pl.level = Math.min(3, pl.upg.cannon);
-      this.stats.deaths++;
+      if (!pl.ai) this.stats.deaths++;
       this.dropPrisoners(pl);
       if (this.duel) {
         if (by != null && by !== pl.pid && this.players[by]) { this.players[by].kills++; this.emit('frag', { by, victim: pl.pid }); }
@@ -2566,8 +2659,15 @@
       }
       pl.lives--;
       if (pl.lives > 0) pl.respawn = 50;
-      else if (this.players.every(q => q.lives <= 0 || q.away)) this.lose('lives');
+      else {
+        // a companion with a car to spare gives it to a player who has none left
+        const spare = !pl.ai && this.players.find(q => q.ai && q.lives >= 2);
+        if (spare) this.giveLife(spare.pid, pl.pid);
+        else if (this.allOut()) this.lose('lives');
+      }
     }
+    // Nobody left to fight: a companion alone goes on only in the arena, where the next wave brings the player back
+    allOut() { return this.players.every(q => q.lives <= 0 || q.away || (q.ai && !this.arena)); }
 
     damageWell(n) {
       const w = this.well;
@@ -3251,6 +3351,17 @@
       return true;
     }
 
+    people() { return this.players.filter(pl => !pl.ai).length; }
+    // A word to the companion; it answers from its car
+    giveOrder(order) {
+      const pl = this.players.find(q => q.ai);
+      if (!pl || this.duel || !TB.mate.ORDERS.includes(order)) return false;
+      pl.ai.order = order; pl.ai.wait = 0;
+      if (pl.tank) this.vfx('T', Math.round(pl.tank.x + 8), Math.round(pl.tank.y - 2), { guard: 'أحرس!', follow: 'معك!', attack: 'إلى الهجوم!' }[order], '#8FD0FF');
+      this.sound('appear');
+      return true;
+    }
+
     // An online player whose connection dropped: their seat waits for them until the battle ends
     setAway(pid, away) {
       const pl = this.players[pid];
@@ -3262,7 +3373,7 @@
         this.dropPrisoners(pl);
         this.inputs[pid].dir = -1; this.inputs[pid].alt = -1; this.inputs[pid].ang = null; this.inputs[pid].fire = false;
         if (this.state === 'play' && this.duel) { this.dropFlag(pid); if (this.duel === 'duel' && this.players.filter(q => q.lives > 0 && !q.away).length <= 1) this.endDuel(); }
-        else if (this.state === 'play' && this.players.every(q => q.lives <= 0 || q.away)) this.lose('lives');
+        else if (this.state === 'play' && this.allOut()) this.lose('lives');
       } else if (pl.lives > 0 && !pl.tank) pl.respawn = 30;
     }
 
@@ -3321,7 +3432,7 @@
       }
       if (this.well && this.well.flash > 0) this.well.flash--;
       // The oasis folk patch the well up after a quiet spell
-      if (this.well && !this.well.dead && this.well.hp < this.well.max && ++this.well.calm >= 900) {
+      if (this.well && !this.well.dead && this.well.hp < this.well.max && ++this.well.calm >= 900 - 150 * Math.max(...this.players.map(pl => this.oasis(pl.pid, 'mend')))) {
         this.well.hp++;
         this.well.calm = 0;
         this.toast('أهل الواحة رمّموا البئر');
@@ -3330,6 +3441,7 @@
       for (const pl of this.players) if (pl.respawn > 0 && --pl.respawn === 0 && this.state === 'play' && !pl.away) this.spawnPlayer(pl);
       if (this.state === 'play') this.enemySpawner();
       this.updateSpawns();
+      for (const pl of this.players) if (pl.ai) TB.mate.think(this, pl);
       for (const pl of this.players) this.updatePlayer(pl);
       for (const t of this.tanks) if (t.team === 'e' && !t.dead) this.updateEnemy(t);
       for (const t of this.tanks) this.swing(t);
@@ -3350,6 +3462,7 @@
       if (this.flashT > 0) this.flashT--;
       if (this.barrels.length) this.updateBarrels();
       if (this.state === 'play' && (this.drop || this.dropNext > 0)) this.updateDrop();
+      if (this.chest) this.updateChest();
       if (this.duel && this.state === 'play') this.updateDuel();
       if (this.arena && this.state === 'play') this.updateArena();
       this.updateBullets();
@@ -3469,7 +3582,7 @@
 
     // The merchant's flying carpet crosses the field; the raiders shoot at it. Bring it through for a gift
     startCarpet() {
-      const dir = Math.random() < 0.5 ? 1 : -1, y = 52 + Math.floor(Math.random() * 6) * 20, hp = 5 + Math.min(2, this.nPlayers - 1);
+      const dir = Math.random() < 0.5 ? 1 : -1, y = 52 + Math.floor(Math.random() * 6) * 20, hp = 5 + Math.min(2, Math.floor(this.extra));
       this.carpet = { x: dir > 0 ? -18 : FIELD + 2, y, dir, hp, max: hp, flash: 0, t: 0 };
       this.toast('بساط التاجر قادم! احموه من العقارب');
       this.sound('carpet');
@@ -3535,7 +3648,7 @@
 
     // ---------- the mirage: shimmering raiders that are not there, which swallow a shell and vanish ----------
     startMirage() {
-      const n = 3 + Math.min(2, this.nPlayers - 1);
+      const n = 3 + Math.min(2, Math.floor(this.extra));
       for (let i = 0, tries = 0; i < n && tries < 60; tries++) {
         const x = 8 + Math.floor(Math.random() * 176), y = 56 + Math.floor(Math.random() * 110);
         if (this.cellsIn(x, y, 16, 16, solid) || this.tanks.some(t => !t.dead && hit(x, y, 16, 16, t.x - 8, t.y - 8, t.size + 16, t.size + 16))) continue;
@@ -3573,7 +3686,7 @@
 
     // ---------- the armoured train ----------
     setupTrain(e) {
-      const coop = 1 + 0.3 * (this.nPlayers - 1), hp = Math.max(4, Math.round(9 * this.diff.bossMul * coop));
+      const coop = 1 + 0.3 * this.extra, hp = Math.max(4, Math.round(9 * this.diff.bossMul * coop));
       e.dir = 3;
       this.train = { dir: 3, wait: 170, pass: 0, over: false, cars: TRAIN_CARS.map((kind, i) => ({ kind, i, x: e.x + 34 * (i + 1), y: e.y, hp, max: hp, flash: 0, cd: 80 + i * 30, dead: false, aim: 2, team: 'e', bullets: 0, kindN: -1, size: 32 })) };
     }
@@ -3852,7 +3965,7 @@
       if (this.difficulty === 'nightmare') this.coins = Math.round(this.coins * 1.5);
       this.result = {
         won, stars, score: this.score, coins: won || this.arena ? this.coins : Math.round(this.coins / 2), reason: this.loseReason, waves: this.arena ? this.arena.cleared : undefined,
-        stats: st, mission: this.mission, stage: this.stage, players: this.nPlayers, difficulty: this.difficulty, tutorial: this.mission === 'tutorial', bossType: this.bossType,
+        stats: st, mission: this.mission, stage: this.stage, players: this.people(), mate: this.people() < this.nPlayers, difficulty: this.difficulty, tutorial: this.mission === 'tutorial', bossType: this.bossType,
         noDamage: st.hpLost === 0,
       };
       this.emit(won ? 'clear' : 'gameover', this.result);
@@ -4059,6 +4172,7 @@
         g.drawImage(fx.skin, sk.x + (sk.steal ? ((this.t >> 1) & 1) : 0), sk.y + ((this.t >> 4) & 1));
         if (sk.steal) { g.fillStyle = '#D2412E'; g.fillRect(sk.x + 2, sk.y - 3, Math.round(12 * sk.steal / 50), 2); }
       }
+      if (this.chest && !this.chest.found) this.drawChest(g);
       for (const q of this.pearls) if (!q.taken) this.drawPearl(g, q);
       for (const b of this.builds) this.drawBuild(g, b);
       if (this.arena && this.arena.phase === 'build') this.drawBuildSpots(g);
@@ -4178,6 +4292,7 @@
       for (const m of this.missiles) this.drawMissile(g, m);
       for (const b of this.builds) if (b.shot > 0) this.drawTracer(g, b);
       g.drawImage(this.trees, 0, 0);
+      if (this.chest && this.chest.found) this.drawChest(g);
       for (const s of this.shells) this.drawShell(g, s);
       for (const s of this.spawns) {
         const img = fx.devil[Math.floor(s.t / 4) % 4], n = s.big ? 32 : 16;
@@ -4659,6 +4774,7 @@
       for (const e of this.tanks) if (e.team === 'e' && !e.faded && !(e.dig >= 2)) light(e.x + e.size / 2 + Math.cos(e.a) * e.size / 2, e.y + e.size / 2 + Math.sin(e.a) * e.size / 2, 9);
       for (const b of this.builds) light(b.x + 8, b.y + 8, 16);
       for (const q of this.pearls) if (!q.taken) light(q.x + 5, q.y + 5, 9);
+      if (this.chest && (this.glinting() || this.chest.found || this.chest.dig)) light(this.chest.x + 8, this.chest.y + 8, 11);
       for (const l of this.lanterns) light(l.x + 5, l.y + 5, 30 + Math.sin(this.t / 7 + l.x) * 2);
       if (this.well) light(this.well.x + 8, this.well.y + 8, 22);
       for (const e of this.effects) if (e.light || e.kind === 'big') light(e.x, e.y, 30 * (1 - e.t / 35));

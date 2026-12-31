@@ -18,7 +18,7 @@
   // Experience from one battle: winning counts most, then stars, then the score
   function xpFor(r) {
     if (!r) return 0;
-    if (r.duel) return 60 + (r.myKills || 0) * 25 + (r.iWon ? 160 : 0);
+    if (r.duel) return Math.round((60 + (r.myKills || 0) * 25 + (r.iWon ? 160 : 0)) * (r.bots ? 0.5 : 1));
     if (r.tutorial) return 150;
     return r.won ? 100 + r.stars * 50 + Math.floor(r.score / 20) : 20 + Math.floor(r.score / 40);
   }

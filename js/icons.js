@@ -301,6 +301,13 @@
     // headlights
     lights: () => svg(`<path d="M26 20L60 8V56L26 44Z" fill="#FFE27A" opacity=".55"/><path d="M26 24L56 17V47L26 40Z" fill="#FFF3C0" opacity=".8"/>` +
       `<path d="M27 16Q6 16 5 32Q6 48 27 48Z" fill="#3E5C8A" ${O}/><ellipse cx="27" cy="32" rx="5" ry="16" fill="#FFF6D0" ${O}/><path d="M12 27Q14 22 19 21" stroke="#BFD6FF" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
+    // a piece of an old map with its cross, a sound-wave order, two crossed crowns, and the oasis itself
+    treasure: () => svg(`<path d="M9 14L23 9L41 15L55 10V50L41 55L23 49L9 54Z" fill="#E9CF97" ${O}/><path d="M23 9V49M41 15V55" stroke="#B98A4A" stroke-width="2"/>` +
+      `<path d="M14 44Q20 34 28 37T38 26" stroke="#8A4E22" stroke-width="3" stroke-dasharray="4 4" fill="none" stroke-linecap="round"/><path d="M41 18L51 28M51 18L41 28" stroke="#D2412E" stroke-width="4.4" stroke-linecap="round"/>`),
+    order: () => svg(`<path d="M10 26L36 13V47L10 36Z" fill="#4A9BE0" ${O}/><path d="M16 38L20 53H28L25 41" fill="#1C5DA6" ${O}/><path d="M43 22Q49 30 43 39M50 16Q60 30 50 45" stroke="#F2B134" stroke-width="4" fill="none" stroke-linecap="round"/>`),
+    rush: () => svg(`<path d="M8 46L5 18L20 30L32 10L44 30L59 18L56 46Z" fill="#F2B134" ${O}/><path d="M8 46H56V55H8Z" fill="#C8553D" ${O}/><circle cx="32" cy="38" r="5" fill="#D2412E" ${O}/><circle cx="17" cy="40" r="3" fill="#FFF3C0"/><circle cx="47" cy="40" r="3" fill="#FFF3C0"/>`),
+    oasis: () => svg(`<ellipse cx="32" cy="51" rx="27" ry="8" fill="#E9C98B" ${O}/><ellipse cx="38" cy="51" rx="15" ry="4.4" fill="#2F9AA6"/><path d="M22 51Q26 35 22 22" stroke="#7A4A24" stroke-width="5" fill="none" stroke-linecap="round"/>` +
+      `<path d="M22 22Q8 14 5 28Q14 21 22 22Q12 28 14 38Q19 26 22 22Q34 26 35 37Q38 22 22 22Q36 12 41 24Q36 6 22 22Q18 6 8 12Q18 13 22 22Z" fill="#3E9A46" ${O}/>`),
     // an oyster open on its pearl
     pearl: () => svg(`<path d="M6 34Q8 10 32 8Q56 10 58 34Q46 40 32 40T6 34Z" fill="#C98CA0" ${O}/><path d="M32 11V32M20 13.5L25 33M44 13.5L39 33M11 21L18 34M53 21L46 34" stroke="#F1CBD6" stroke-width="2.2" stroke-linecap="round"/>` +
       `<path d="M5 38Q18 33 32 33T59 38Q54 56 32 57Q10 56 5 38Z" fill="#8E5A6E" ${O}/><path d="M11 40Q32 34 53 40Q48 50 32 51T11 40Z" fill="#F7DCE4"/><circle cx="32" cy="38" r="9" fill="#FFFFFF" ${O}/><circle cx="34.5" cy="41" r="4" fill="#DDE6FF"/><circle cx="29" cy="35" r="2.4" fill="#FFFFFF"/>`),

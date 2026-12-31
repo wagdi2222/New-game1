@@ -18,7 +18,7 @@
     get(k, d) { try { const v = localStorage.getItem('waha.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('waha.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
   };
-  const settings = Object.assign({ difficulty: 'normal', sound: true, music: true, engine: true, vibrate: true, digits: 'arabic', pad: 'm', lefty: false, full: true, name: '', move: 'pad', turn: 'free', tiltSens: 'mid', autofire: false, shake: true, fx: 'auto' }, store.get('settings', {}));
+  const settings = Object.assign({ difficulty: 'normal', sound: true, music: true, engine: true, vibrate: true, digits: 'arabic', pad: 'm', lefty: false, full: true, name: '', move: 'pad', turn: 'free', tiltSens: 'mid', autofire: false, shake: true, fx: 'auto', mate: false, order: 'follow', duel: {} }, store.get('settings', {}));
   // 'full' used to be what everyone had without choosing it: from now on the phone decides, unless told otherwise
   if (!store.get('fxAuto', false)) { store.set('fxAuto', true); if (settings.fx === 'full') { settings.fx = 'auto'; store.set('settings', settings); } }
   // A save from any version, or one brought from another phone, filled out with everything it lacks
@@ -75,6 +75,11 @@
     }
     // stages won in the nightmare
     if (!s.dark || typeof s.dark !== 'object') s.dark = {};
+    // pieces of the treasure map by stage, stars on the secret stages, the run of bosses, and the player's own oasis
+    s.pieces = Array.isArray(s.pieces) ? s.pieces.filter(n => n >= 1 && n <= L.count) : [];
+    if (!s.secret || typeof s.secret !== 'object') s.secret = {};
+    s.rush = Object.assign({ best: {}, far: {} }, s.rush);
+    s.village = TB.village.fill(s.village);
     return s;
   }
   const save = fillSave(store.get('save', {}));
@@ -83,6 +88,7 @@
   const myGear = () => Object.assign({}, save.upg, {
     perks: { armor: save.perks.armor, cannon: save.perks.cannon, engine: save.perks.engine },
     ammo: save.kit ? { smoke: 1, missile: 1 } : {},
+    oasis: TB.village.gear(save.village),
   });
   TB.gear = myGear;
 
@@ -127,7 +133,11 @@
   const hosting = () => NET.active && NET.role === 'host';
   const guest = () => NET.active && NET.role === 'client';
   // Two players sharing this one phone (not two phones playing online)
-  const localDuo = () => game.nPlayers === 2 && !NET.active;
+  const localDuo = () => !NET.active && !!game.players && game.people() === 2;
+  // The companion the phone drives, if one is in this battle (rivals in a duel are driven the same way)
+  const MATE = 'سند';
+  const mateIn = () => (!NET.active && !game.duel && game.players ? game.players.find(p => p.ai) : null) || null;
+  const mateWanted = () => settings.mate && playersWanted === 1 && !NET.active;
   const vibrate = p => { if (settings.vibrate && navigator.vibrate) { try { navigator.vibrate(p); } catch (e) { /* unsupported */ } } };
   const game = new TB.Game({
     sound: n => { TB.audio.play(n); if (hosting()) NET.capture('s', n); },
@@ -205,8 +215,8 @@
   };
 
   // ---------- screens ----------
-  const SCREENS = ['menu', 'online', 'journey', 'souq', 'medals', 'help', 'play', 'editor'];
-  const OVERLAYS = ['settings', 'briefing', 'pause', 'result', 'over', 'codebox', 'gift', 'cardbox', 'tutor'];
+  const SCREENS = ['menu', 'oasis', 'online', 'journey', 'souq', 'medals', 'help', 'play', 'editor'];
+  const OVERLAYS = ['settings', 'briefing', 'pause', 'result', 'over', 'codebox', 'gift', 'cardbox', 'tutor', 'duelbox', 'rushbox'];
   let screen = 'menu', paused = false, run = null, curtainTimer = 0, playersWanted = 1, musicKey = '', myPid = 0, names = null, onlinePick = false;
   const PLAYER_COLORS = ['#5BD17A', '#6FB3F2', '#B994F0', '#F5A253'];
 
@@ -239,8 +249,10 @@
     if (open('settings')) { closeSettings(); return true; }
     if (open('codebox')) { $('codebox').hidden = true; return true; }
     if (open('briefing')) { $('briefing').hidden = true; return true; }
+    if (open('duelbox')) { $('duelbox').hidden = true; return true; }
+    if (open('rushbox')) { goMenu(); return true; }
     if (screen === 'play') {
-      if (paused || open('result') || open('over')) { if (guest()) NET.leave(false); else goJourney(); }
+      if (paused || open('result') || open('over')) { if (guest()) NET.leave(false); else quitBattle(); }
       else pause(true);
       return true;
     }
@@ -292,6 +304,7 @@
     const kept = keptBattle();
     $('b-keep').hidden = !kept;
     if (kept) $('b-keep-name').textContent = battleName(kept);
+    villageStrip();
     const rank = myRank();
     $('m-rank-ico').src = V('rank:' + rank.index);
     $('m-rank-name').textContent = rank.name;
@@ -306,6 +319,9 @@
   $('b-coop').onclick = () => { playersWanted = 2; goJourney(); gtoast(ICON.p2, 'لاعبان معاً', 'اختارا مرحلة، وكل واحد يمسك جهة من الشاشة'); };
   $('b-daily').onclick = () => openBrief(L.daily(), 'daily');
   $('b-arena').onclick = () => openBrief(L.survival(1 + Math.floor(Math.random() * 1e6)), 'arena');
+  $('b-rush').onclick = () => { onlinePick = false; openBrief(L.rushStage(0), 'rush'); };
+  $('b-duel').onclick = openDuel;
+  $('b-oasis').onclick = () => { buildOasis(); show('oasis'); };
   $('b-souq').onclick = () => { buildSouq(); show('souq'); };
   $('b-medals').onclick = () => { buildMedals(); show('medals'); };
   $('b-help').onclick = () => { buildHelp(); show('help'); };
@@ -486,7 +502,7 @@
       const disc = el('div', 'disc');
       disc.append(img(missionIcon(st)), el('span', 'num', fmt(n)));
       b.append(disc, el('div', 'name', st.name), starRow(save.stars[n] || 0));
-      moon(b, n);
+      moon(b, n); pieceMark(b, n);
       b.onclick = () => openBrief(st, 'campaign');
       nodes.append(b);
     }
@@ -494,7 +510,32 @@
     card.append(head, nodes);
     return card;
   }
+  // The treasure map: how many pieces are found, and the secret stages they open
+  const PIECE_WORD = n => (n === 1 ? 'قطعة واحدة' : n === 2 ? 'قطعتان' : fmt(n) + (n > 2 && n < 11 ? ' قطع' : ' قطعة'));
+  function treasureCard() {
+    const got = save.pieces.length, card = el('div', 'region treasure'), head = el('header'), name = el('div');
+    card.id = 'treasure-card';
+    name.append(el('b', null, 'خريطة الكنوز'), el('small', null, ' في كل مرحلة صندوق مدفون؛ راقب اللمعة في الرمل وقف فوقها حتى تحفره'));
+    const pill = el('span', 'pill'); pill.append(img(V('treasure'), 'mini'), document.createTextNode(fmt(got) + ' / ' + fmt(L.count)));
+    head.append(name, pill);
+    const bar = el('div', 'tbar'), fill = el('i'); fill.style.width = Math.round(got / L.count * 100) + '%'; bar.append(fill);
+    const nodes = el('div', 'nodes three');
+    L.secrets.forEach((s, k) => {
+      const openNow = got >= s.need, st = L.secret(k), b = el('button', 'node' + (openNow && !save.secret[k] ? ' next' : ''));
+      b.disabled = !openNow;
+      const disc = el('div', 'disc'); disc.append(img(openNow ? missionIcon(st) : V('treasure')));
+      b.append(disc, el('div', 'name', openNow ? s.name : 'مرحلة سرّية'), openNow ? starRow(save.secret[k] || 0) : el('small', 'need', 'تحتاج ' + PIECE_WORD(s.need)));
+      b.onclick = () => openBrief(st, 'secret');
+      nodes.append(b);
+    });
+    card.append(head, bar, nodes);
+    return card;
+  }
+  const pieceMark = (b, n) => { if (save.pieces.includes(n)) b.append(img(V('treasure'), 'piece')); };
+  $('j-pieces').onclick = () => { const c = $('treasure-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   function buildJourney() {
+    $('j-pieces-n').textContent = fmt(save.pieces.length);
+    $('j-pieces').hidden = onlinePick;
     $('j-stars').textContent = fmt(totalStars());
     $('j-coins').textContent = fmt(save.dirhams);
     const box = $('regions');
@@ -517,7 +558,7 @@
         const disc = el('div', 'disc');
         disc.append(img(missionIcon(st)), el('span', 'num', fmt(n)));
         b.append(disc, el('div', 'name', st.name), starRow(save.stars[n] || 0));
-        moon(b, n);
+        moon(b, n); pieceMark(b, n);
         b.onclick = () => openBrief(st, 'campaign');
         nodes.append(b);
       }
@@ -540,13 +581,14 @@
     const fdisc = el('div', 'disc');
     fdisc.append(img(missionIcon(fst)), el('span', 'num', fmt(fn)));
     fb.append(fdisc, el('div', 'name', fst.name), starRow(save.stars[fn] || 0));
-    moon(fb, fn);
+    moon(fb, fn); pieceMark(fb, fn);
     fb.onclick = () => openBrief(fst, 'campaign');
     fnodes.append(fb);
     fin.append(fhead, fnodes);
     box.append(fin);
     // The second and third chapters: the salt flats and the pearl islands, six stages each
     box.append(chapterCard(L.chapter2, 'chapter2', 'الجزء الثاني', 'end2', 'يُفتح بعد الملحمة الأخيرة'), chapterCard(L.chapter3, 'chapter3', 'الجزء الثالث', 'end3', 'يُفتح بعد القطار المدرّع'));
+    if (!onlinePick) box.append(treasureCard());
     const endless = $('b-endless');
     endless.hidden = save.unlocked <= L.count;
     if (!endless.hidden) {
@@ -562,7 +604,7 @@
     const p = st.params || {}, d = TB.consts.DIFF[settings.difficulty] || TB.consts.DIFF.normal;
     const count = ch => st.rows.join('').split(ch).length - 1;
     switch (st.mission) {
-      case 'defend': return 'دمّر ' + fmt(Math.round((p.enemies || 20) * (playersWanted === 2 ? 1.25 : 1))) + ' مركبة واحمِ البئر';
+      case 'defend': return 'دمّر ' + fmt(Math.round((p.enemies || 20) * (playersWanted === 2 ? 1.25 : mateWanted() ? 1.2 : 1))) + ' مركبة واحمِ البئر';
       case 'collect': { const total = count('Q'); return 'اجمع ' + fmt(Math.max(1, total - d.skinAllow)) + ' من ' + fmt(total) + ' قِرَب قبل العقارب'; }
       case 'towers': return 'اهدم ' + fmt(count('T')) + ' أبراج للعقارب';
       case 'escort': return 'أوصل ' + fmt(Math.min(p.camels || 3, d.camels)) + ' من ' + fmt(p.camels || 3) + ' جمال إلى الطرف الآخر';
@@ -592,7 +634,9 @@
     tags.textContent = '';
     for (const t of [L.MISSIONS[stage.mission].name, TIME_NAME[stage.time], DIFF_NAME[settings.difficulty]]) tags.append(el('span', 'tag' + (t === DIFF_NAME.nightmare ? ' nightmare' : ''), t));
     $('br-say').textContent = '«' + stage.brief + '»';
-    $('br-goal').textContent = goalText(stage);
+    if (mode === 'rush') { $('br-title').textContent = 'تحدي الزعماء'; $('br-where').textContent = 'تسعة زعماء بلا توقف'; $('br-say').textContent = '«زعماء العقارب كلهم اجتمعوا عليك! اهزمهم واحداً بعد الآخر، وبين كل اثنين خذ بطاقة تقوّيك.»'; }
+    if (mode === 'secret') $('br-title').textContent = 'المرحلة السرّية: ' + stage.name;
+    $('br-goal').textContent = goalFor(pending);
     preview.preview(stage);
     const mc = $('br-map').getContext('2d');
     mc.imageSmoothingEnabled = false;
@@ -601,12 +645,19 @@
     best.textContent = '';
     if (mode === 'arena') {
       best.append(el('span', 'tag', save.arenaBest ? 'أطول صمود: ' + fmt(save.arenaBest) + ' موجات' : 'كم موجة ستصمد؟'));
+    } else if (mode === 'rush') {
+      const d = settings.difficulty, b = save.rush.best[d], far = save.rush.far[d];
+      best.append(el('span', 'tag', b ? 'أفضل زمن: ' + clock(b) : far ? 'أبعد ما وصلت: ' + fmt(far) + ' من ' + fmt(L.rush.length) : 'من يهزمهم كلهم؟'));
+    } else if (mode === 'secret') {
+      const k = stage.secret - 1;
+      best.append(save.secret[k] ? starRow(save.secret[k]) : el('span', 'tag', 'كنز أول فوز: ' + fmt(stage.reward) + ' درهم'));
     } else if (mode === 'daily') {
       const b = save.dailyBest[stage.daily];
       best.append(el('span', 'tag', b ? 'أفضل نتيجة اليوم: ' + fmt(b) : 'تحدٍّ جديد كل يوم'));
     } else if (save.best[stage.n]) {
       best.append(starRow(save.stars[stage.n] || 0), el('span', 'tag', 'أفضل نتيجة: ' + fmt(save.best[stage.n])));
     }
+    if (mode === 'campaign' && !NET.active) best.append(el('span', 'tag', save.pieces.includes(stage.n) ? 'كنزها معك ✓' : 'فيها كنز مدفون'));
     renderPlayers();
     $('br-players').hidden = NET.active;
     const kept = !NET.active && keptBattle();
@@ -615,26 +666,30 @@
     if (NET.active) $('br-goal').textContent = goalText(stage) + ' · ' + fmt(NET.players.length) + ' لاعبين';
     $('briefing').hidden = false;
   }
-  function renderPlayers() { for (const b of $('br-players').children) b.setAttribute('aria-pressed', String(+b.dataset.v === playersWanted)); renderVehicles(); }
+  function renderPlayers() { for (const b of $('br-players').children) b.setAttribute('aria-pressed', String(b.dataset.v === (playersWanted === 2 ? '2' : settings.mate ? 'mate' : '1'))); renderVehicles(); }
+  const goalFor = p => (p.mode === 'rush' ? 'اهزم ' + fmt(L.rush.length) + ' زعماء واحداً بعد الآخر، والزمن محسوب' : goalText(p.stage));
+  const clock = s => fmt(Math.floor(s / 60)) + ':' + fmt(String(s % 60).padStart(2, '0'));
   let vehShown = 'veh';
   function renderVehicles() {
     const box = $('br-veh');
     box.textContent = '';
     box.hidden = NET.active;
     if (box.hidden) return;
-    const duo = playersWanted === 2;
+    const duo = playersWanted === 2 || mateWanted();
     const pick = key => v => { save[key] = v; vehShown = key; persist(); renderVehicles(); };
-    box.append(vehRow(duo ? 'الأول' : 'عربتك', save.veh, duo ? [save.veh2] : [], myPaint(), pick('veh')));
-    if (duo) box.append(vehRow('الثاني', save.veh2, [save.veh], 'p2', pick('veh2')));
+    box.append(vehRow(playersWanted === 2 ? 'الأول' : 'عربتك', save.veh, duo ? [save.veh2] : [], myPaint(), pick('veh')));
+    if (duo) box.append(vehRow(playersWanted === 2 ? 'الثاني' : MATE, save.veh2, [save.veh], 'p2', pick('veh2')));
     const v = VEH[duo ? save[vehShown] : save.veh];
     box.append(el('div', 'vdesc', v.name + ' (' + v.tag + '): ' + v.desc));
   }
   $('br-players').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
-    playersWanted = +b.dataset.v;
+    playersWanted = b.dataset.v === '2' ? 2 : 1;
+    settings.mate = b.dataset.v === 'mate';
+    store.set('settings', settings);
     renderPlayers();
-    if (pending) $('br-goal').textContent = goalText(pending.stage);
+    if (pending) $('br-goal').textContent = goalFor(pending);
   });
   $('br-back').onclick = () => { $('briefing').hidden = true; };
   $('br-assist').addEventListener('click', e => {
@@ -644,7 +699,7 @@
     for (const x of $('br-assist').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.a === pending.assist));
     TB.audio.play('appear');
   });
-  $('br-start').onclick = () => { $('briefing').hidden = true; if (hosting()) NET.hostStart(pending); else startStage(pending); };
+  $('br-start').onclick = () => { $('briefing').hidden = true; if (hosting()) NET.hostStart(pending); else if (pending.mode === 'rush') newRush(); else startStage(pending); };
   $('briefing').addEventListener('click', e => { if (e.target === $('briefing')) $('briefing').hidden = true; });
 
   // ---------- effects that follow the phone's strength ----------
@@ -789,6 +844,9 @@
     $('help-foes').append(item(V('mirage'), 'السراب', 'في نهار السبخة تظهر مركبات تتموّج كالحرّ ولا تطلق النار. قذيفة واحدة تبدّدها'));
     for (const k of Object.keys(PU_INFO)) $('help-items').append(item(ICON.pu[k], PU_INFO[k][0], PU_INFO[k][1]));
     const EXTRAS = [
+      [ICON.p2, 'الرفيق سند', 'اختر «مع رفيق» قبل المعركة، فيقاتل معك سند. زر الأمر أعلى الشاشة (أو مفتاح C) يغيّر ما يفعله: احمِ البئر، اتبعني، هاجم'],
+      [V('treasure'), 'الكنز المدفون', 'في كل مرحلة صندوق تحت الرمل يلمع لمعة خفيفة كل بضع ثوانٍ. قف فوقه لحظة حتى تحفره، ففيه قطعة من خريطة الكنوز'],
+      [V('rush'), 'تحدي الزعماء', 'الزعماء التسعة واحداً بعد الآخر. ما معك من عربات وذخيرة ودرجة مدفع يبقى معك، وبين كل زعيمين تختار بطاقة'],
       [V('lights'), 'أضواء العربة', 'في الليل تكشف طريقك أمامك، لكن العقارب يرونك من بعيد. أطفئها فلا يراك إلا القريب، أو من سمع مدفعك. الزر بجانب الأسلحة، أو مفتاح L'],
       [ICON.build.gun, 'بناء الدفاعات', 'في ساحة الصمود، بعد البطاقات: ضع سوراً أو مدفعاً أمام عربتك بالدراهم التي كسبتها في المعركة. قذائفكم تعبر السور، وقذائف العقارب لا تعبره. واضغط أمام قطعة موجودة لترفعها وتستعيد ثمنها'],
       [V('pearl'), 'المحّار', 'في جزر اللؤلؤ ثلاث محّارات في كل مرحلة، في كل واحدة لؤلؤة بعشرين درهماً'],
@@ -817,6 +875,8 @@
   const LINE_NAME = { armor: 'الدرع', cannon: 'المدفع', engine: 'المحرك' };
   const THANKS = ['بارك الله لك يا حارس!', 'صفقة رابحة!', 'هذه من أجود ما عندي.', 'الواحة أقوى بك!'];
   $('merchant-img').src = ICON.pu.coffee;
+  // the player's own market makes everything a little cheaper
+  const cut = n => TB.village.price(save.village, n);
   function buildSouq() {
     $('s-coins').textContent = fmt(save.dirhams);
     const box = $('shop');
@@ -828,7 +888,7 @@
       head.append(img(w.icon), t);
       const pips = el('div', 'pips');
       for (let i = 0; i < w.max; i++) pips.append(el('i', i < level ? 'on' : ''));
-      const done = level >= w.max, price = done ? 0 : w.price(level);
+      const done = level >= w.max, price = done ? 0 : cut(w.price(level));
       const btn = el('button', 'btn' + (done || save.dirhams < price ? ' ghost' : ''));
       btn.textContent = done ? (w.id === 'falcon' ? 'معك ثلاثة صقور' : w.id === 'kit' ? 'الحقيبة معك' : 'اكتملت الدرجات') : 'اشترِ · ' + fmt(price) + ' درهم';
       btn.disabled = done || save.dirhams < price;
@@ -867,12 +927,12 @@
         if (!open) { btn.textContent = 'يحتاج درجة من ' + LINE_NAME[line]; btn.disabled = true; btn.className = 'btn ghost'; }
         else if (chosen) btn.textContent = 'مفعّلة · إلغاء';
         else if (owned) btn.textContent = 'فعّلها';
-        else { btn.textContent = 'تعلّمها · ' + fmt(pk.price) + ' درهم'; btn.disabled = save.dirhams < pk.price; if (btn.disabled) btn.className = 'btn ghost'; }
+        else { btn.textContent = 'تعلّمها · ' + fmt(cut(pk.price)) + ' درهم'; btn.disabled = save.dirhams < cut(pk.price); if (btn.disabled) btn.className = 'btn ghost'; }
         btn.onclick = () => {
           TB.audio.init();
           if (!owned) {
-            if (save.dirhams < pk.price) return;
-            save.dirhams -= pk.price;
+            if (save.dirhams < cut(pk.price)) return;
+            save.dirhams -= cut(pk.price);
             save.perks.owned.push(id);
             save.stats.buys++;
             save.perks[line] = id;
@@ -904,11 +964,11 @@
       const btn = el('button', 'btn' + (owned && !chosen ? ' ghost' : ''));
       if (chosen) { btn.textContent = 'على عربتك'; btn.disabled = true; }
       else if (owned) btn.textContent = 'اختر';
-      else { btn.textContent = fmt(sk.price) + ' درهم'; btn.disabled = save.dirhams < sk.price; if (btn.disabled) btn.className = 'btn ghost'; }
+      else { btn.textContent = fmt(cut(sk.price)) + ' درهم'; btn.disabled = save.dirhams < cut(sk.price); if (btn.disabled) btn.className = 'btn ghost'; }
       btn.onclick = () => {
         if (!owned) {
-          if (save.dirhams < sk.price) return;
-          save.dirhams -= sk.price;
+          if (save.dirhams < cut(sk.price)) return;
+          save.dirhams -= cut(sk.price);
           save.skins.push(id);
           save.stats.buys++;
           $('merchant-say').textContent = 'لون يليق بحارس مثلك!';
@@ -958,7 +1018,7 @@
     { id: 'officer', name: 'ضابط الواحة', desc: 'ابلغ رتبة ملازم', icon: V('rank:5'), test: () => myRank().index >= 5 },
     { id: 'stylish', name: 'الأنيق', desc: 'اشترِ لوناً لعربتك من السوق', icon: V('vehicle:A:sk_sadu'), test: () => save.skins.length >= 1 },
     { id: 'loyal', name: 'الرفيق الوفي', desc: 'أعطِ رفيقاً عربة من عرباتك', icon: ICON.pu.najda, test: () => (save.stats.gave || 0) >= 1 },
-    { id: 'duelist', name: 'بطل المبارزة', desc: 'افز بمبارزة مع أصدقائك', icon: V('duel'), test: c => c.r && c.r.duel && c.r.iWon },
+    { id: 'duelist', name: 'بطل المبارزة', desc: 'افز بمبارزة مع أصدقائك', icon: V('duel'), test: c => c.r && c.r.duel && c.r.iWon && !c.r.bots },
     { id: 'bearer', name: 'حامل الراية', desc: 'اخطف ثلاث رايات', icon: V('flag'), test: () => (save.stats.flags || 0) >= 3 },
     { id: 'chain', name: 'سلسلة النار', desc: 'حقّق سلسلة من خمس ضربات متتالية', icon: ICON.fury, test: c => c.r && c.r.stats.maxCombo >= 5 },
     { id: 'fury', name: 'نار لا تنطفئ', desc: 'أشعل الحميّة عشر مرات', icon: ICON.fury, test: () => (save.stats.furies || 0) >= 10 },
@@ -976,6 +1036,11 @@
     { id: 'diver', name: 'الغوّاص', desc: 'اجمع عشرين لؤلؤة', icon: V('pearl'), test: () => (save.stats.pearls || 0) >= 20 },
     { id: 'mason', name: 'بنّاء الأسوار', desc: 'ابنِ عشرين قطعة دفاع في ساحة الصمود', icon: ICON.build.gun, test: () => (save.stats.built || 0) >= 20 },
     { id: 'nightmare', name: 'لا يخاف الكابوس', desc: 'افز بخمس مراحل في مستوى الكابوس', icon: V('nightmare'), test: () => Object.keys(save.dark).length >= 5 },
+    { id: 'mate', name: 'الظهر والسند', desc: 'افز بخمس معارك مع رفيقك سند', icon: ICON.p2, test: () => (save.stats.mated || 0) >= 5 },
+    { id: 'rush', name: 'قاهر الزعماء', desc: 'اهزم الزعماء التسعة في تحدٍّ واحد', icon: V('rush'), test: () => Object.keys(save.rush.best).length > 0 },
+    { id: 'digger', name: 'صائد الكنوز', desc: 'اجمع عشر قطع من خريطة الكنوز', icon: V('treasure'), test: () => save.pieces.length >= 10 },
+    { id: 'secret', name: 'كاشف الأسرار', desc: 'افز بمرحلة سرّية', icon: V('treasure'), test: () => Object.keys(save.secret).length > 0 },
+    { id: 'settler', name: 'عامر الواحة', desc: 'ابلغ عشر درجات من البناء في واحتك', icon: V('oasis'), test: () => TB.village.total(save.village) >= 10 },
     { id: 'fleet', name: 'أسطول الواحة', desc: 'خض معركة بكل واحدة من العربات الأربع', icon: V('vehicle:R:p1'), test: () => VEH_ORDER.every(v => (save.stats.vehs || []).includes(v)) },
   ];
   function checkMedals(result) {
@@ -1040,18 +1105,20 @@
     keepT = 0;
     if (!keepable()) return;
     const data = TB.resume.pack(game);
-    if (data) store.set('battle', { mode: run.mode, assist: run.assist || null, falcons: save.falcons, stage: game.stage.name, n: game.stage.n, wave: game.arena ? game.arena.wave : 0, data });
+    if (data) store.set('battle', { mode: run.mode, assist: run.assist || null, rush: run.rush || null, falcons: save.falcons, stage: game.stage.name, n: game.stage.n, wave: game.arena ? game.arena.wave : 0, data });
   }
   const dropBattle = () => { try { localStorage.removeItem('waha.battle'); } catch (e) { /* private mode */ } };
   function keptBattle() {
     const b = store.get('battle', null);
     return b && b.data && b.data.v === TB.resume.FORMAT ? b : null;
   }
-  const battleName = b => (b.mode === 'arena' ? 'ساحة الصمود' + (b.wave ? ' · الموجة ' + fmt(b.wave) : '') : b.mode === 'daily' ? 'تحدي اليوم' : b.mode === 'custom' ? 'خريطتي' : b.mode === 'endless' ? 'الساحة ' + fmt(b.n - L.count) : 'المرحلة ' + fmt(b.n) + ': ' + b.stage);
+  const battleName = b => (b.mode === 'rush' ? 'تحدي الزعماء · الزعيم ' + fmt((b.rush ? b.rush.i : 0) + 1) : b.mode === 'secret' ? 'المرحلة السرّية: ' + b.stage : b.mode === 'arena' ? 'ساحة الصمود' + (b.wave ? ' · الموجة ' + fmt(b.wave) : '') : b.mode === 'daily' ? 'تحدي اليوم' : b.mode === 'custom' ? 'خريطتي' : b.mode === 'endless' ? 'الساحة ' + fmt(b.n - L.count) : 'المرحلة ' + fmt(b.n) + ': ' + b.stage);
   function resumeBattle() {
     const b = keptBattle();
     if (!b) { refreshMenu(); return; }
-    startStage({ mode: b.mode, assist: b.assist, stage: null }, { kept: b });
+    if (b.mode === 'rush') playersWanted = b.rush.people;
+    if (b.between) { run = { mode: 'rush', stage: L.rushStage(b.rush.i), rush: b.rush }; showRush(); return; }
+    startStage({ mode: b.mode, assist: b.assist, stage: null, rush: b.rush || undefined }, { kept: b });
   }
   $('b-keep').onclick = resumeBattle;
 
@@ -1084,22 +1151,27 @@
         return;
       }
       p.stage = game.stage;
-      playersWanted = game.nPlayers;
+      playersWanted = game.people();
       // falcons bought or given since then join the battle
       game.falcons = Math.max(0, game.falcons + save.falcons - extra.kept.falcons);
     } else {
-      if (!NET.active) dropBattle();
+      // a duel can't be put away, so it leaves the battle kept from before alone
+      if (!NET.active && p.mode !== 'duel') dropBattle();
+      const alone = !NET.active && !extra.remote && p.mode !== 'tutorial', r = p.rush;
+      const mates = !alone ? [] : p.rivals ? p.rivals : (r ? r.mate : mateWanted()) ? [{ name: MATE, order: settings.order }] : [];
       game.start({
-        stage: p.stage, difficulty: extra.difficulty || settings.difficulty, players: extra.players || playersWanted,
+        mates, carry: r ? r.carry : null,
+        chest: alone && p.mode === 'campaign' && !save.pieces.includes(p.stage.n) ? p.stage.n : null,
+        stage: p.stage, difficulty: extra.difficulty || (r && r.diff) || p.difficulty || settings.difficulty, players: extra.players || (r ? r.people : p.rivals ? 1 : playersWanted),
         upgrades: myGear(), playerUpgrades: extra.playerUpgrades, falcons: extra.falcons || save.falcons,
         paints: extra.skins || [save.skin || ''],
-        vehicles: extra.vehicles || [save.veh, save.veh2],
+        vehicles: extra.vehicles || p.vehicles || [save.veh, save.veh2],
         assist: extra.remote ? null : p.assist || null,
       });
     }
     game.remote = !!extra.remote;
     game.logCells = hosting();
-    vfx.mine = NET.active ? [myPid] : null;
+    vfx.mine = NET.active ? [myPid] : cardPids();
     hideOverlays();
     // a resumed battle stands still until the curtain opens
     resuming = !!extra.kept;
@@ -1117,8 +1189,8 @@
   }
   function curtain() {
     const c = $('curtain'), st = game.stage;
-    $('c-title').textContent = run.mode === 'daily' ? 'تحدي اليوم' : run.mode === 'custom' ? 'خريطتي' : st.name;
-    $('c-sub').textContent = L.REGIONS[st.region].name + ' · ' + L.MISSIONS[st.mission].name;
+    $('c-title').textContent = run.mode === 'rush' ? TB.consts.BOSSES[bossOf(st)].name : run.mode === 'daily' ? 'تحدي اليوم' : run.mode === 'custom' ? 'خريطتي' : st.name;
+    $('c-sub').textContent = run.mode === 'rush' ? 'الزعيم ' + fmt(run.rush.i + 1) + ' من ' + fmt(L.rush.length) : L.REGIONS[st.region].name + ' · ' + L.MISSIONS[st.mission].name;
     $('banner').classList.remove('rise');
     c.classList.remove('open');
     c.hidden = false;
@@ -1140,7 +1212,8 @@
     $('b-restart').hidden = guest();
     $('b-pset').hidden = guest();
     $('b-resume').textContent = guest() ? 'عُد إلى المعركة' : 'أكمل المعركة';
-    $('b-quit').textContent = guest() ? 'اخرج من الغرفة' : hosting() ? 'عُد إلى الغرفة' : 'الخروج إلى الرحلة';
+    $('b-quit').textContent = guest() ? 'اخرج من الغرفة' : hosting() ? 'عُد إلى الغرفة' : toMenu() ? 'الخروج إلى القائمة' : 'الخروج إلى الرحلة';
+    $('b-restart').textContent = run.mode === 'rush' ? 'من الزعيم الأول' : run.mode === 'duel' ? 'أعد المبارزة' : 'أعد المرحلة';
     if (hosting()) NET.setPause(on);
     if (on) {
       keepBattle();
@@ -1165,9 +1238,9 @@
   }
   $('b-pause').onclick = () => pause(true);
   $('b-resume').onclick = () => pause(false);
-  $('b-restart').onclick = () => (hosting() ? NET.hostStart(run) : startStage(run));
+  $('b-restart').onclick = again;
   $('b-pset').onclick = openSettings;
-  $('b-quit').onclick = () => (guest() ? NET.leave(false) : goJourney());
+  $('b-quit').onclick = () => (guest() ? NET.leave(false) : quitBattle());
 
   function dyingBanner(data) {
     const why = { well: 'سقط البئر!', lives: 'نفدت الدبابات!', camels: 'ضاعت القافلة!', skins: 'سُرقت القِرَب!', prisoners: 'ضاع الأسرى!', vip: 'أُصيبت عربة القائد!', loot: 'هربت الغنيمة!' }[data.reason] || '';
@@ -1195,12 +1268,14 @@
       if (hosting()) NET.capture('toast', text);
     } else if (name === 'duelend') {
       if (hosting()) NET.hostEnd(data);
+      if (run.rivals) { data.bots = true; data.difficulty = game.difficulty; }
       setTimeout(() => showDuel(data), 150);
     } else if (name === 'rescued') {
       const text = nameOf(data.from) + ' أعطى ' + nameOf(data.to) + ' عربة!';
       toast(text);
       if (hosting()) NET.capture('toast', text);
-    } else if (name === 'falcons') {
+    } else if (name === 'chest') foundPiece(data.n);
+    else if (name === 'falcons') {
       if (data.pid === myPid) { save.falcons = data.n; persist(); }
       else if (hosting()) NET.capture('falcons', data);
     }
@@ -1231,7 +1306,8 @@
     const mine = game.players[myPid] && game.players[myPid].veh;
     if (!Array.isArray(save.stats.vehs)) save.stats.vehs = [];
     if (mine && !save.stats.vehs.includes(mine)) save.stats.vehs.push(mine);
-    if (r.won && r.bossType && r.stats.boss && !save.stats.bossTypes.includes(r.bossType)) save.stats.bossTypes.push(r.bossType);
+    if (r.won && run.mode !== 'rush' && r.bossType && r.stats.boss && !save.stats.bossTypes.includes(r.bossType)) save.stats.bossTypes.push(r.bossType);
+    if (r.won && r.mate && !r.duel) save.stats.mated = (save.stats.mated || 0) + 1;
     if (run.mode === 'daily' && !save.stats.daily.includes(r.stage.daily)) save.stats.daily.push(r.stage.daily);
   }
 
@@ -1241,11 +1317,15 @@
     TB.audio.engine('off'); TB.audio.stopMusic(); musicKey = '';
     const me = r.ranking.find(x => x.pid === myPid) || { kills: 0, caps: 0, hold: 0 };
     const iWon = !!r.winner && (r.winner.pid === myPid || (r.winner.team != null && (myPid & 1) === r.winner.team));
-    Object.assign(r, { myKills: me.kills, iWon, coins: 20 + me.kills * 10 + me.caps * 15 + Math.floor((me.hold || 0) / 2) + (iWon ? 40 : 0), online: true });
-    if (r.duel === 'hill' && iWon) save.stats.hills = (save.stats.hills || 0) + 1;
+    Object.assign(r, { myKills: me.kills, iWon, coins: 20 + me.kills * 10 + me.caps * 15 + Math.floor((me.hold || 0) / 2) + (iWon ? 40 : 0), online: !r.bots });
+    // against the phone the rewards are smaller, and the medals for friends stay for friends
+    if (r.bots) r.coins = Math.round(r.coins * { easy: 0.3, normal: 0.5, hard: 0.7, nightmare: 0.9 }[r.difficulty]);
+    if (r.duel === 'hill' && iWon && !r.bots) save.stats.hills = (save.stats.hills || 0) + 1;
     bank(r);
-    save.stats.duels = (save.stats.duels || 0) + (iWon ? 1 : 0);
-    save.stats.flags = (save.stats.flags || 0) + me.caps;
+    if (!r.bots) {
+      save.stats.duels = (save.stats.duels || 0) + (iWon ? 1 : 0);
+      save.stats.flags = (save.stats.flags || 0) + me.caps;
+    }
     persist();
     const fresh = checkMedals(r);
     r.freshMedals = fresh;
@@ -1280,7 +1360,7 @@
     $('r-next').hidden = true;
     $('r-retry').hidden = guest();
     $('r-retry').textContent = 'مبارزة أخرى';
-    $('r-map').textContent = guest() ? 'اخرج من الغرفة' : 'عُد إلى الغرفة';
+    $('r-map').textContent = guest() ? 'اخرج من الغرفة' : r.bots ? 'القائمة' : 'عُد إلى الغرفة';
     $('r-share').hidden = !iWon;
     $('result').hidden = false;
     TB.audio.play(iWon ? 'clear' : 'pause');
@@ -1288,6 +1368,7 @@
 
   async function showResult(r) {
     if (screen !== 'play') return;
+    if (run.mode === 'rush') { rushWon(r); return; }
     document.querySelector('#result .result-stars').hidden = false;
     $('r-rank').hidden = true;
     $('r-retry').textContent = 'أعد المرحلة';
@@ -1302,6 +1383,12 @@
       save.unlocked = Math.max(save.unlocked, n + 1);
       if (game.difficulty === 'nightmare') save.dark[n] = 1;
     }
+    let treasure = 0;
+    if (mode === 'secret') {
+      const k = r.stage.secret - 1;
+      if (!save.secret[k]) { treasure = r.stage.reward; r.coins += treasure; }
+      save.secret[k] = Math.max(save.secret[k] || 0, r.stars);
+    }
     if (mode === 'daily' && !guest()) save.dailyBest[r.stage.daily] = Math.max(save.dailyBest[r.stage.daily] || 0, r.score);
     bank(r);
     persist();
@@ -1315,10 +1402,12 @@
     const noLoss = r.stats.deaths === 0, mastered = r.stars - 1 - (noLoss ? 1 : 0) > 0;
     $('r-why').textContent = '★ الفوز · ' + (noLoss ? '★' : '☆') + ' دون خسارة دبابة · ' + (mastered ? '★' : '☆') + ' ' + perfect;
     $('r-score').textContent = fmt(r.score);
+    if (treasure) $('r-title').textContent = 'وجدت الكنز! ' + fmt(treasure) + ' درهم';
     const earned = $('r-earned');
     earned.textContent = '';
     const coins = el('span', 'pill'); coins.append(el('i', 'coin'), document.createTextNode('+' + fmt(r.coins) + ' درهم'));
     earned.append(coins);
+    if (r.stats.chest) { const c = el('span', 'pill'); c.append(img(V('treasure'), 'mini'), document.createTextNode('قطعة خريطة')); earned.append(c); }
     const box = $('r-medals');
     box.textContent = '';
     for (const m of fresh) box.append(medalEl(m, false));
@@ -1364,7 +1453,7 @@
   const myPaint = () => (save.skin && S.SKINS[save.skin] ? 'sk_' + save.skin : 'p1');
   const myTankIcon = () => vehIcon(save.veh, myPaint());
   function stageLabel(st, mode) {
-    return mode === 'daily' ? 'تحدي اليوم' : mode === 'custom' ? 'خريطتي' : mode === 'endless' ? 'الساحة ' + fmt(st.n - L.count) : 'المرحلة ' + fmt(st.n) + ': ' + st.name;
+    return mode === 'secret' ? st.name : mode === 'daily' ? 'تحدي اليوم' : mode === 'custom' ? 'خريطتي' : mode === 'endless' ? 'الساحة ' + fmt(st.n - L.count) : 'المرحلة ' + fmt(st.n) + ': ' + st.name;
   }
   $('r-share').onclick = async () => {
     const r = lastResult;
@@ -1372,14 +1461,14 @@
     const st = r.stage, rank = myRank();
     if (r.duel) {
       const canvas = await TB.share.card({
-        title: $('r-title').textContent, sub: L.MISSIONS[r.duel].name + ' · مع أصدقائي', stars: null, score: '⚔ ' + fmt(r.myKills) + ' إصابات',
+        title: $('r-title').textContent, sub: L.MISSIONS[r.duel].name + (r.bots ? ' · ' + DIFF_NAME[r.difficulty] : ' · مع أصدقائي'), stars: null, score: '⚔ ' + fmt(r.myKills) + ' إصابات',
         name: settings.name || 'حارس', rank: rank.name, rankIcon: V('rank:' + rank.index), tankIcon: myTankIcon(), medals: (r.freshMedals || []).map(m => m.icon),
       });
       showCard(canvas, 'انتصرت في مبارزة «حُرّاس الواحة»! تعال نتبارز: ' + TB.share.SITE);
       return;
     }
     const canvas = await TB.share.card({
-      title: 'انتصار!', sub: stageLabel(st, run.mode), stars: r.stars, score: fmt(r.score) + ' نقطة',
+      title: r.rushTime ? 'قاهر الزعماء!' : 'انتصار!', sub: r.rushTime ? 'هزمت الزعماء التسعة · ' + DIFF_NAME[r.difficulty] : stageLabel(st, run.mode), stars: r.rushTime ? null : r.stars, score: r.rushTime ? clock(r.rushTime) : fmt(r.score) + ' نقطة',
       extra: L.REGIONS[st.region].name + ' · ' + L.MISSIONS[st.mission].name + (r.online ? ' · مع أصدقائي' : ''),
       name: settings.name || 'حارس', rank: rank.name, rankIcon: V('rank:' + rank.index), tankIcon: myTankIcon(),
       medals: (r.freshMedals || []).map(m => m.icon),
@@ -1403,7 +1492,7 @@
     if (guest()) NET.leave(false);
     else if (hosting()) goJourney();
     else if (run.mode === 'custom') { hideOverlays(); game.state = 'idle'; show('editor'); }
-    else if (run.mode === 'daily' || run.mode === 'tutorial') goMenu();
+    else if (run.mode === 'daily' || run.mode === 'tutorial' || toMenu()) goMenu();
     else goJourney();
   };
   // After the final battle is won, the epilogue plays once before anything else
@@ -1412,7 +1501,7 @@
     if (won && !save.scenes.includes(run.stage.epilogue)) { $('result').hidden = true; playScene(run.stage.epilogue, then); } else then();
   };
   $('r-next').onclick = () => afterFinal(() => { const n = run.stage.n + 1; $('result').hidden = true; if (run.mode === 'tutorial') buildJourney(); openBrief(L.get(n), n > L.count ? 'endless' : 'campaign'); });
-  $('r-retry').onclick = () => (run.stage.duel ? NET.hostStart(NET.arenaRun(run.stage.duel)) : hosting() ? NET.hostStart(run) : startStage(run));
+  $('r-retry').onclick = () => (run.stage.duel && !run.rivals ? NET.hostStart(NET.arenaRun(run.stage.duel)) : again());
   $('r-map').onclick = () => afterFinal(backFromBattle);
 
   function showOver(r) {
@@ -1427,6 +1516,7 @@
     $('o-score').textContent = fmt(r.score);
     const arena = r.waves != null;
     $('o-title').textContent = arena ? 'انتهت ساحة الصمود' : 'خسرنا هذه الجولة';
+    if (run.mode === 'rush') rushLost();
     if (arena) {
       const record = !guest() && r.waves > (save.arenaBest || 0) && r.waves > 0;
       if (!guest()) { save.arenaBest = Math.max(save.arenaBest || 0, r.waves); persist(); }
@@ -1451,13 +1541,13 @@
       persist();
       if (fails >= 3) $('o-tip').textContent = 'القائد سالم: «لا تيأس! في المحاولة القادمة خذ مني درعاً إضافياً أو صقراً مجانياً.»';
     }
-    $('o-map').textContent = guest() ? 'اخرج من الغرفة' : hosting() ? 'عُد إلى الغرفة' : run.mode === 'custom' ? 'المصمّم' : 'الرحلة';
+    $('o-map').textContent = guest() ? 'اخرج من الغرفة' : hosting() ? 'عُد إلى الغرفة' : run.mode === 'custom' ? 'المصمّم' : toMenu() ? 'القائمة' : 'الرحلة';
     $('o-retry').hidden = guest();
     $('o-souq').hidden = NET.active;
     if (guest()) $('o-tip').textContent = 'بانتظار المضيف ليبدأ جولة جديدة…';
     $('over').hidden = false;
   }
-  $('o-retry').onclick = () => (hosting() ? NET.hostStart(run) : startStage(run));
+  $('o-retry').onclick = again;
   $('o-souq').onclick = () => { hideOverlays(); game.state = 'idle'; buildSouq(); show('souq'); };
   $('o-map').onclick = backFromBattle;
 
@@ -1472,7 +1562,217 @@
     toastTimer = setTimeout(() => t.classList.remove('show'), 1900);
   }
 
+  // ---------- a word to the companion ----------
+  const orderOf = pl => (pl.ai.order === 'guard' && !TB.mate.canGuard(game) ? 'follow' : pl.ai.order);
+  const orderName = o => (o === 'follow' ? 'اتبعني' : o === 'attack' ? 'هاجم' : game.mission === 'escort' ? 'احمِ القافلة' : game.mission === 'vip' ? 'احمِ القائد' : 'احمِ البئر');
+  function nextOrder() {
+    const mate = mateIn();
+    if (!mate || paused || game.state !== 'play') return;
+    const list = TB.mate.ORDERS.filter(o => o !== 'guard' || TB.mate.canGuard(game)), o = list[(list.indexOf(orderOf(mate)) + 1) % list.length];
+    if (!game.giveOrder(o)) return;
+    settings.order = o;
+    store.set('settings', settings);
+    vibrate(15);
+  }
+  $('b-order').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); TB.audio.init(); nextOrder(); });
+
+  // ---------- leaving and trying again ----------
+  const toMenu = () => !!run && (run.mode === 'rush' || run.mode === 'duel');
+  const quitBattle = () => (toMenu() && !NET.active ? goMenu() : goJourney());
+  function again() {
+    if (hosting()) NET.hostStart(run);
+    else if (run.mode === 'rush') newRush(run.rush);
+    else if (run.mode === 'duel' && open('result')) startDuel();
+    else startStage(run);
+  }
+
+  // ---------- duels against the phone ----------
+  const RIVALS = ['ذيب', 'عاصف', 'برق'];
+  const duelSet = () => Object.assign({ mode: 'duel', n: '2', diff: settings.difficulty }, settings.duel);
+  function openDuel() {
+    const d = duelSet();
+    if (d.diff === 'nightmare' && !nightmareOpen()) d.diff = 'normal';
+    if (d.mode === 'flag' && d.n === '2') d.n = '3';
+    settings.duel = d;
+    for (const [id, key] of [['du-mode', 'mode'], ['du-n', 'n'], ['du-diff', 'diff']]) {
+      for (const b of $(id).children) {
+        b.setAttribute('aria-pressed', String(b.dataset.v === d[key]));
+        b.onclick = () => { settings.duel = Object.assign(duelSet(), { [key]: b.dataset.v }); store.set('settings', settings); openDuel(); };
+      }
+    }
+    const flag = d.mode === 'flag';
+    for (const b of $('du-n').children) { b.hidden = flag && b.dataset.v === '2'; b.textContent = flag ? (b.dataset.v === '1' ? '١ ضد ١' : '٢ ضد ٢') : { 1: 'خصم واحد', 2: 'خصمان', 3: 'ثلاثة' }[b.dataset.v]; }
+    if (settings.digits === 'latin' && flag) for (const b of $('du-n').children) b.textContent = b.dataset.v === '1' ? '1 ضد 1' : '2 ضد 2';
+    $('du-dark').hidden = !nightmareOpen();
+    $('du-say').textContent = { duel: 'لكل واحد ثلاث عربات. آخر من يبقى في الساحة يفوز.', flag: 'خذ راية الخصم وعُد بها إلى قاعدتك ثلاث مرات.' + (d.n === '3' ? ' سند يلعب في فريقك.' : ''), hill: 'قف وحدك عند البئر. من يجمع دقيقة كاملة يفوز.' }[d.mode];
+    const box = $('du-veh');
+    box.textContent = '';
+    box.append(vehRow('عربتك', save.veh, [], myPaint(), v => { save.veh = v; if (save.veh2 === v) save.veh2 = v === 'gazelle' ? 'guard' : 'gazelle'; persist(); openDuel(); }));
+    $('duelbox').hidden = false;
+  }
+  function startDuel() {
+    const d = duelSet(), n = +d.n, others = VEH_ORDER.filter(v => v !== save.veh).sort(() => Math.random() - 0.5), skill = TB.mate.SKILL[d.diff];
+    const rivals = Array.from({ length: n }, (_, i) => ({ name: RIVALS[i], skill }));
+    // in teams of two the seats go by turns: mine, theirs, my companion's, theirs
+    if (d.mode === 'flag' && n === 3) { rivals[2] = rivals[1]; rivals[1] = { name: MATE, skill: 0.6 }; }
+    startStage({ mode: 'duel', stage: L.arena(d.mode, 1 + Math.floor(Math.random() * 1e6)), rivals, difficulty: d.diff, vehicles: [save.veh].concat(others) });
+  }
+  $('du-go').onclick = () => { $('duelbox').hidden = true; startDuel(); };
+  $('du-back').onclick = () => { $('duelbox').hidden = true; };
+  $('duelbox').addEventListener('click', e => { if (e.target === $('duelbox')) $('duelbox').hidden = true; });
+
+  // ---------- the bosses one after another ----------
+  const RUSH_CARDS = TB.consts.CARD_ORDER.filter(id => id !== 'falcon' && id !== 'coins');
+  // who plays, what they drive and how hard it is stay the same from the first boss to the last
+  function newRush(was) {
+    const people = was ? was.people : playersWanted, mate = was ? was.mate : mateWanted();
+    startStage({ mode: 'rush', stage: L.rushStage(0), vehicles: [save.veh, save.veh2], rush: { i: 0, time: 0, coins: 0, carry: null, people, mate, diff: settings.difficulty, offers: null, picks: [] } });
+  }
+  function rushWon(r) {
+    TB.audio.engine('off'); TB.audio.stopMusic(); musicKey = '';
+    const q = run.rush, last = q.i + 1 >= L.rush.length;
+    q.time += Math.round(game.t / 60);
+    r.coins = Math.round(r.coins / 2) + (last ? { easy: 300, normal: 500, hard: 800, nightmare: 1200 }[q.diff] : 0);
+    q.coins += r.coins;
+    save.rush.far[q.diff] = Math.max(save.rush.far[q.diff] || 0, q.i + 1);
+    bank(r);
+    if (last) {
+      const old = save.rush.best[q.diff], record = !old || q.time < old;
+      if (record) save.rush.best[q.diff] = q.time;
+      persist();
+      const fresh = checkMedals(r);
+      r.freshMedals = fresh; r.rushTime = q.time; lastResult = r;
+      document.querySelector('#result .result-stars').hidden = true;
+      $('r-rank').hidden = true;
+      $('r-title').textContent = 'هزمت الزعماء التسعة!';
+      $('r-why').textContent = DIFF_NAME[q.diff] + ' · ' + (record ? 'أفضل زمن لك!' : 'أفضل زمن: ' + clock(old));
+      $('r-score').textContent = clock(q.time);
+      const earned = $('r-earned'), coins = el('span', 'pill'); earned.textContent = '';
+      coins.append(el('i', 'coin'), document.createTextNode('+' + fmt(q.coins) + ' درهم')); earned.append(coins);
+      $('r-medals').textContent = '';
+      for (const m of fresh) $('r-medals').append(medalEl(m, false));
+      showXP('r-xp', r, fresh.length);
+      $('r-share').hidden = false; $('r-next').hidden = true; $('r-retry').hidden = false;
+      $('r-retry').textContent = 'من الزعيم الأول'; $('r-map').textContent = 'القائمة';
+      $('result').hidden = false;
+      TB.audio.play('clear');
+      setTimeout(() => confetti($('result').querySelector('.card')), 180);
+      return;
+    }
+    q.carry = game.carryOut();
+    q.i++;
+    // whoever fell in the last battle comes back with one car; the companion takes a card by itself
+    q.offers = q.carry.players.map(pl => {
+      pl.lives = Math.max(1, pl.lives);
+      return RUSH_CARDS.filter(id => (pl.mods[id] || 0) < TB.consts.CARDS[id].max).sort(() => Math.random() - 0.5).slice(0, 3);
+    });
+    q.picks = [];
+    if (q.mate) rushPick(q.people, q.offers[q.people][0]);
+    persist();
+    checkMedals(r);
+    keepRush();
+    showRush();
+  }
+  // between two bosses there is no battle to pack: only the run itself is kept
+  const keepRush = () => store.set('battle', { mode: 'rush', between: true, rush: run.rush, n: 0, data: { v: TB.resume.FORMAT } });
+  function rushPick(pid, id) {
+    const q = run.rush, pl = q.carry.players[pid];
+    if (!pl || q.picks[pid] || !q.offers[pid].includes(id)) return;
+    q.picks[pid] = id;
+    pl.mods[id] = (pl.mods[id] || 0) + 1;
+    if (id === 'life') pl.lives++;
+    if (id === 'ammo') for (const w in pl.ammo) pl.ammo[w]++;
+  }
+  function showRush() {
+    const q = run.rush, st = L.rushStage(q.i), names2 = TB.consts.BOSSES;
+    $('ru-title').textContent = 'سقط ' + names2[bossOf(L.rushStage(q.i - 1))].name + '!';
+    $('ru-info').textContent = 'هزمت ' + fmt(q.i) + ' من ' + fmt(L.rush.length) + ' · الزمن ' + clock(q.time);
+    const row = $('ru-row');
+    row.textContent = '';
+    L.rush.forEach((n, i) => { const d = el('div', 'rb' + (i < q.i ? ' done' : i === q.i ? ' next' : '')); d.append(img(ICON.bosses[bossOf(L.get(n))] || ICON.boss)); row.append(d); });
+    $('ru-next').textContent = 'التالي: ' + names2[bossOf(st)].name;
+    const rows = $('ru-cards');
+    rows.textContent = '';
+    for (let pid = 0; pid < q.people; pid++) {
+      const picked = q.picks[pid], line = el('div', 'card-row' + (picked ? ' done' : ''));
+      if (q.people > 1) { const who = el('span', 'who', 'اللاعب ' + fmt(pid + 1)); who.style.color = PLAYER_COLORS[pid]; line.append(who); }
+      for (const id of q.offers[pid]) {
+        const c = CARDS[id], b = el('button', 'acard' + (picked === id ? ' picked' : ''));
+        b.append(img(CARD_ICON[id] || ICON.star), el('b', null, c.name), el('small', null, c.desc.replace('كل موجة', 'كل معركة')));
+        b.onclick = () => { if (q.picks[pid]) return; TB.audio.init(); TB.audio.play('coin'); vibrate(20); rushPick(pid, id); keepRush(); showRush(); };
+        line.append(b);
+      }
+      rows.append(line);
+    }
+    const ready = Array.from({ length: q.people }, (_, i) => q.picks[i]).every(Boolean);
+    $('ru-go').disabled = !ready;
+    $('ru-go').textContent = ready ? 'إلى الزعيم التالي' : q.people > 1 ? 'كل واحد يختار بطاقة' : 'اختر بطاقة';
+    $('rushbox').hidden = false;
+  }
+  $('ru-go').onclick = () => { $('rushbox').hidden = true; startStage({ mode: 'rush', stage: L.rushStage(run.rush.i), rush: run.rush, vehicles: [save.veh, save.veh2] }); };
+  $('ru-back').onclick = () => goMenu();
+  function rushLost() {
+    const q = run.rush, far = save.rush.far[q.diff] || 0;
+    $('o-title').textContent = 'انتهى تحدي الزعماء';
+    $('o-reason').textContent = q.i ? 'هزمت ' + fmt(q.i) + ' من ' + fmt(L.rush.length) + ' · أبعد ما وصلت: ' + fmt(far) : 'غلبك الزعيم الأول هذه المرة';
+  }
+
+  // ---------- the treasure map ----------
+  function foundPiece(n) {
+    if (!n || save.pieces.includes(n)) return;
+    const before = save.pieces.length;
+    save.pieces.push(n);
+    persist();
+    const got = before + 1, k = L.secrets.findIndex(s => s.need === got), next = L.secrets.find(s => s.need > got);
+    if (k >= 0) gtoast(V('treasure'), 'انفتحت مرحلة سرّية!', L.secrets[k].name + ' تنتظرك في شاشة الرحلة', true);
+    else gtoast(V('treasure'), 'قطعة من خريطة الكنوز!', PIECE_WORD(got) + ' معك' + (next ? '، والسرّ التالي عند ' + fmt(next.need) : ''));
+    setTimeout(() => checkMedals(null), 2600);
+  }
+
+  // ---------- the player's own oasis ----------
+  let oasisAt = 0;
+  const dueNow = () => TB.village.due(save, L.dayKey());
+  function villageStrip() {
+    const d = dueNow(), n = TB.village.total(save.village);
+    $('m-oasis-t').textContent = d.dirhams || d.falcon ? 'واحتك: محصول ينتظرك!' : n ? 'واحتك' : 'ابنِ واحتك';
+    $('b-oasis').classList.toggle('due', !!(d.dirhams || d.falcon));
+    TB.village.draw($('m-oasis'), save.village, performance.now());
+  }
+  const PLACE_ICON = { palms: ICON.pu.dates, tower: ICON.tower, well: ICON.well, market: V('coin'), falcons: ICON.falcon };
+  function buildOasis() {
+    const VL = TB.village, v = save.village, d = dueNow();
+    $('oa-coins').textContent = fmt(save.dirhams);
+    VL.draw($('o-scene'), v, performance.now());
+    const take = $('oa-take');
+    take.hidden = !d.dirhams && !d.falcon;
+    take.textContent = 'اجمع ' + [d.dirhams ? fmt(d.dirhams) + (d.dirhams < 100 ? ' درهماً' : ' درهم') : '', d.falcon ? 'صقراً' : ''].filter(Boolean).join(' و');
+    const box = $('oa-list');
+    box.textContent = '';
+    for (const p of VL.PLACES) {
+      const l = v[p.id], done = l >= VL.MAX, price = done ? 0 : p.price[l];
+      const card = el('div', 'ware'), head = el('header'), t = el('div');
+      t.append(el('b', null, p.name), el('p', null, l ? 'الآن: ' + fmt(p.does(l)) : 'لم يُبنَ بعد'));
+      if (!done) t.append(el('p', 'then', (l ? 'بعد التوسعة: ' : 'إذا بنيته: ') + fmt(p.does(l + 1))));
+      head.append(img(PLACE_ICON[p.id]), t);
+      const pipsBox = el('div', 'pips');
+      for (let i = 0; i < VL.MAX; i++) pipsBox.append(el('i', i < l ? 'on' : ''));
+      const btn = el('button', 'btn' + (done || save.dirhams < price ? ' ghost' : ''), done ? 'اكتمل البناء' : (l ? 'وسّعه · ' : 'ابنِه · ') + fmt(price) + ' درهم');
+      btn.disabled = done || save.dirhams < price;
+      btn.onclick = () => {
+        if (!VL.buy(save, p.id, L.dayKey())) return;
+        persist();
+        TB.audio.init(); TB.audio.play('mason'); vibrate(30);
+        checkMedals(null);
+        buildOasis();
+      };
+      card.append(head, pipsBox, btn);
+      box.append(card);
+    }
+  }
+  $('oa-take').onclick = () => { TB.village.take(save, L.dayKey()); persist(); TB.audio.init(); TB.audio.play('coin'); buildOasis(); };
+
   // ---------- HUD ----------
+  $('b-order-ico').src = V('order'); $('j-pieces-ico').src = V('treasure');
   $('ico-well').src = ICON.well; $('ico-boss').src = ICON.boss; $('ico-caps').src = V('flag');
   $('ico-falcon').src = ICON.falcon; $('ico-falcon2').src = ICON.falcon;
   let hud = {};
@@ -1489,7 +1789,7 @@
       const lives = el('b'), hp = el('div', 'hp'), lvl = el('div', 'lvl');
       for (let k = 0; k < 3; k++) lvl.append(el('i'));
       c.append(img(vehIcon(pl.veh, game.paletteOf(i))));
-      if (names) c.append(el('span', 'nm', i === myPid ? 'أنت' : names[i] || ''));
+      if (names || game.players.some(p => p.ai)) c.append(el('span', 'nm', i === myPid && !localDuo() ? 'أنت' : names ? names[i] || '' : nameOf(i)));
       const give = el('span', 'give', '+ عربة'), kills = el('span', 'kills');
       give.hidden = true;
       kills.hidden = !game.duel;
@@ -1503,7 +1803,7 @@
     });
   }
   // ---------- helping teammates: giving a car, quick chat ----------
-  const nameOf = pid => (names && names[pid]) || (pid === myPid && settings.name) || 'اللاعب ' + fmt(pid + 1);
+  const nameOf = pid => (names && names[pid]) || (game.players[pid] && game.players[pid].ai && game.players[pid].ai.name) || (pid === myPid && settings.name) || 'اللاعب ' + fmt(pid + 1);
   // Who would give a car to this knocked-out player: me online, the other player on a shared phone
   function giverFor(pid) {
     const pl = game.players[pid];
@@ -1516,6 +1816,7 @@
     const from = giverFor(pid);
     if (from < 0) return;
     if (guest()) NET.give(pid); else if (!game.giveLife(from, pid)) return;
+    if (game.players[pid].ai) return;
     save.stats.gave = (save.stats.gave || 0) + 1;
     persist();
     checkMedals(null);
@@ -1585,7 +1886,7 @@
   };
   const CARD_KEYS = [['١', '٢', '٣'], ['٨', '٩', '٠']];
   let cardsKey = '', myCardPick = null;
-  const cardPids = () => (NET.active ? [myPid] : game.players.map(p => p.pid));
+  const cardPids = () => (NET.active ? [myPid] : game.players.filter(p => !p.ai).map(p => p.pid));
   const pickedCard = (a, pid) => a.picks[pid] || (guest() && pid === myPid && myCardPick && myCardPick.wave === a.wave ? myCardPick.id : null);
   function chooseCard(pid, id) {
     const a = game.arena;
@@ -1683,7 +1984,7 @@
     box.querySelector('.bhead small').textContent = fmt(left) + ' ث';
     for (const b of box.querySelectorAll('.bbtn')) {
       const what = b.dataset.b, small = b.querySelector('small');
-      if (what === 'ready') { const on = !!(a.ready || [])[b.dataset.pid]; b.classList.toggle('on', on); small.textContent = game.nPlayers > 1 ? fmt((a.ready || []).filter(Boolean).length) + '/' + fmt(game.players.filter(p => !p.away).length) : on ? '✓' : 'ابدأ'; continue; }
+      if (what === 'ready') { const on = !!(a.ready || [])[b.dataset.pid]; b.classList.toggle('on', on); small.textContent = NET.active || duo ? fmt((a.ready || []).filter(Boolean).length) + '/' + fmt(game.players.filter(p => !p.away).length) : on ? '✓' : 'ابدأ'; continue; }
       const cap = game.buildCap(what), n = count(what);
       small.textContent = n >= cap ? 'اكتمل' : fmt(BUILDS[what].cost) + (localDuo() ? '' : ' درهم');
       const badge = b.querySelector('.n'); badge.textContent = fmt(n); badge.hidden = !n;
@@ -1697,7 +1998,7 @@
     if (game.state === 'play' && !(game.arena && game.arena.phase === 'cards')) {
       const out = cardPids().filter(pid => { const pl = game.players[pid]; return pl && pl.lives <= 0 && !pl.tank && !pl.away; });
       if (out.length && game.nPlayers > 1) {
-        const who = NET.active ? 'خرجتَ من المعركة' : out.map(nameOf).join(' و') + (out.length > 1 ? ' خرجا' : ' خرج') + ' من المعركة';
+        const who = NET.active || !localDuo() ? 'خرجتَ من المعركة' : out.map(nameOf).join(' و') + (out.length > 1 ? ' خرجا' : ' خرج') + ' من المعركة';
         text = who + ' · ' + (game.duel ? 'تابِع حتى النهاية' : game.arena ? 'العودة بعد هذه الموجة' : 'تابِع رفاقك، ويمكن لرفيق أن يعطيك عربة');
       }
     }
@@ -1713,9 +2014,9 @@
     if ((game.t & 15) === 0) updateHeat();
     const set = (key, value, fn) => { if (hud[key] !== value) { hud[key] = value; fn(value); } };
     const st = game.stage;
-    set('stage', run.mode + st.n + st.region, () => {
+    set('stage', run.mode + st.n + st.region + (run.rush ? run.rush.i : ''), () => {
       $('ico-region').src = ICON.region[st.region];
-      $('h-stage').textContent = st.duel === 'duel' ? 'مبارزة' : st.duel === 'flag' ? 'الراية' : st.duel === 'hill' ? 'البئر' : run.mode === 'tutorial' ? 'الدرس' : run.mode === 'daily' ? 'اليوم' : run.mode === 'custom' ? 'خريطتي' : run.mode === 'arena' ? 'الصمود' : run.mode === 'endless' ? 'ساحة ' + fmt(st.n - L.count) : fmt(st.n);
+      $('h-stage').textContent = st.duel === 'duel' ? 'مبارزة' : st.duel === 'flag' ? 'الراية' : st.duel === 'hill' ? 'البئر' : run.mode === 'rush' ? fmt(run.rush.i + 1) + '/' + fmt(L.rush.length) : run.mode === 'secret' ? 'السرّية' : run.mode === 'tutorial' ? 'الدرس' : run.mode === 'daily' ? 'اليوم' : run.mode === 'custom' ? 'خريطتي' : run.mode === 'arena' ? 'الصمود' : run.mode === 'endless' ? 'ساحة ' + fmt(st.n - L.count) : fmt(st.n);
     });
     game.players.forEach((pl, i) => {
       const t = pl.tank, chip = chips[i], max = t ? t.max : 3 + ((pl.upg && pl.upg.armor) || 0);
@@ -1759,6 +2060,8 @@
       $('h-well').hidden = !w;
       if (w) pips($('h-wellhp'), Math.max(0, w.hp), w.max);
     });
+    const mate = mateIn();
+    set('order', mate ? orderOf(mate) : '', v => { $('b-order').hidden = !v; if (v) $('b-order-t').textContent = orderName(v); });
     const local2 = localDuo(), falcons = game.falconsOf(myPid);
     const canFalcon = falcons > 0 && game.state === 'play' && game.tanks.some(t => t.team === 'e');
     set('falcon', falcons + '' + canFalcon + local2, () => {
@@ -1885,7 +2188,8 @@
     vfx.overlay(cvx, s, game);
   }
   function drawLabels(s) {
-    if (names) {
+    const phone = !names && game.players.some(p => p.ai);
+    if (names || phone) {
       cvx.font = '800 ' + Math.round(6 * s) + 'px ' + getComputedStyle(document.body).fontFamily;
       cvx.textAlign = 'center';
       cvx.lineJoin = 'round';
@@ -1894,7 +2198,9 @@
       game.players.forEach((pl, i) => {
         const t = pl.tank;
         if (!t) return;
-        const text = i === myPid ? 'أنت' : names[i] || '';
+        // beside a companion only the companion is named; in a duel everyone is
+        if (phone && !pl.ai && !game.duel) return;
+        const text = i === myPid ? 'أنت' : names ? names[i] || '' : nameOf(i);
         cvx.fillStyle = game.duel === 'flag' ? TEAM_COLORS[i & 1] : PLAYER_COLORS[i];
         cvx.strokeText(text, (8 + t.x + 8) * s, (8 + t.y - 3) * s);
         cvx.fillText(text, (8 + t.x + 8) * s, (8 + t.y - 3) * s);
@@ -2291,6 +2597,7 @@
       return;
     }
     if (paused || open('result') || open('over')) return;
+    if (e.code === 'KeyC' && mateIn()) { e.preventDefault(); if (!e.repeat) nextOrder(); return; }
     if (e.code === 'KeyF') { e.preventDefault(); callFalcon(); return; }
     if (e.code === 'KeyH') { e.preventDefault(); if (!e.repeat) blowHorn(); return; }
     // between arena waves the number keys pick cards instead of weapons
@@ -2427,6 +2734,7 @@
     last = now;
     if (gamepads) pollGamepads();
     if (screen === 'menu') menuSand(dt);
+    if ((screen === 'menu' || screen === 'oasis') && now - oasisAt > 90) { oasisAt = now; TB.village.draw($(screen === 'menu' ? 'm-oasis' : 'o-scene'), save.village, now); }
     if (screen !== 'play') return;
     if (!paused && game.state === 'play') watchPace(dt); else resetPace();
     if (game.remote) {
@@ -2435,7 +2743,7 @@
     } else if (!paused) {
       acc += dt * vfx.timeScale();
       let n = 0;
-      const local = NET.active ? 1 : game.nPlayers;
+      const local = NET.active ? 1 : game.people();
       while (acc >= STEP && n < 5) {
         for (let i = 0; i < local; i++) {
           const inp = game.inputs[i], a = angOf(i);
