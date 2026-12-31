@@ -2277,6 +2277,7 @@
         if (phone && !pl.ai && !game.duel) return;
         const text = i === myPid ? 'أنت' : names ? names[i] || '' : nameOf(i);
         cvx.fillStyle = game.duel === 'flag' ? TEAM_COLORS[i & 1] : PLAYER_COLORS[i];
+        cvx.direction = TB.reads(text);
         cvx.strokeText(text, (8 + t.x + 8) * s, (8 + t.y - 3) * s);
         cvx.fillText(text, (8 + t.x + 8) * s, (8 + t.y - 3) * s);
       });
@@ -2295,6 +2296,7 @@
         cvx.strokeStyle = PLAYER_COLORS[c.pid] || '#F2B134'; cvx.lineWidth = Math.max(1.5, s * 0.8);
         cvx.beginPath(); cvx.roundRect(x - w / 2, y - h, w, h, 3 * s); cvx.fill(); cvx.stroke();
         cvx.fillStyle = '#2A1800';
+        cvx.direction = TB.reads(c.text);
         cvx.fillText(c.text, x, y - 2.8 * s);
       }
     }
@@ -2316,6 +2318,7 @@
       cvx.font = '900 ' + Math.round((big ? 10 : n >= 500 ? 8.5 : 7.5) * s * pop) + 'px ' + vfx.font;
       cvx.lineWidth = Math.max(2, s * 1.6);
       const x = (8 + Math.max(14, Math.min(194, p.x))) * s, y = (8 + p.y - 3 - 16 * (1 - Math.pow(1 - k, 3))) * s, text = fmt(p.text);
+      cvx.direction = TB.reads(text);
       cvx.strokeText(text, x, y);
       cvx.fillStyle = big ? '#FFC94A' : n >= 500 ? '#FFE27A' : '#FFF3C4';
       cvx.fillText(text, x, y);

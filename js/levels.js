@@ -68,7 +68,7 @@
     { region: 'desert', mission: 'boss', time: 'dusk', seed: 41, name: 'ملك العقارب', brief: 'ملك العقارب بنفسه يزحف نحو البئر مع الغروب. إذا وقفت في طريقه اندفع نحوك بكلّابتيه، فابتعد عن خطّه حين يرتجف!' },
     { region: 'oasis', mission: 'escort', time: 'dawn', seed: 53, name: 'قافلة التمر', brief: 'قافلة التمر تعبر الواحة مع الفجر. احمِ الجمال حتى تصل إلى الطرف الآخر.' },
     { region: 'oasis', mission: 'rescue', time: 'day', seed: 67, name: 'أسرى الواحة', brief: 'أسر العقارب بعض أهل الواحة وحبسوهم في أقفاص. حطّم الأقفاص، ثم اقترب من كل أسير ليمشي خلفك حتى البئر.' },
-    { region: 'oasis', mission: 'survive', time: 'night', seed: 71, tune: { well: 1 }, name: 'ليلة النخيل', brief: 'هجوم ليلي بين النخيل. لا ترى إلا ما يضيئه مصباحك والفوانيس. اصمد حتى الفجر.' },
+    { region: 'oasis', mission: 'survive', time: 'night', seed: 71, tune: { well: 2 }, name: 'ليلة النخيل', brief: 'هجوم ليلي بين النخيل. لا ترى إلا ما يضيئه مصباحك والفوانيس. اصمد حتى الفجر.' },
     { region: 'oasis', mission: 'boss', time: 'dusk', seed: 83, name: 'قلعة البحيرة', brief: 'قلعة متحركة أخرى عند البحيرة، ومعها حرّاسها. أطلق عليها كل ما لديك.' },
     { region: 'mountains', mission: 'towers', time: 'day', seed: 97, name: 'أبراج الجبل', brief: 'تحصّن العقارب بين الصخور. اهدم أبراجهم في الممرات الجبلية.' },
     { region: 'mountains', mission: 'vip', time: 'dawn', seed: 101, name: 'موكب القائد', brief: 'سأخرج بنفسي لأتفقّد مواقعنا في الجبال. احمِ عربتي البيضاء حتى أنهي جولتي، وسأطلق بنفسي على من يعترض طريقي.' },
@@ -96,10 +96,10 @@
     { region: 'salt', mission: 'boss', time: 'dusk', seed: 307, tune: { bossHp: 140 }, final: true, epilogue: 'end2', name: 'القطار المدرّع', brief: 'آخر ما بقي للوزير: قطار مدرّع يعبر السبخة على سكّته ويقصف كل ما حوله. لا تقف على السكة حين تسمع صفّارته! دمّر عرباته المسلّحة ثم القاطرة.' },
     // ---------- the third chapter: the vizier slips away to the pearl islands and hides under the sea ----------
     { region: 'pearl', mission: 'defend', time: 'day', seed: 311, name: 'مرفأ المحّار', brief: 'أفلت الوزير من قطاره إلى جزر اللؤلؤ. الجسور الخشبية طريقك بين الجزر، لكن القنابل تغرقها ساعة ثم يصلحها الغوّاصون. احمِ بئر المرفأ، والتقط المحّار فيه لؤلؤ!' },
-    { region: 'pearl', mission: 'towers', time: 'day', seed: 337, tune: { well: 3 }, name: 'أبراج المنارة', brief: 'حوّل رجال الوزير منارات الجزر إلى أبراج. اعبر الجسور واهدمها كلها لتعود السفن آمنة.' },
+    { region: 'pearl', mission: 'towers', time: 'day', seed: 337, tune: { well: 5 }, name: 'أبراج المنارة', brief: 'حوّل رجال الوزير منارات الجزر إلى أبراج. اعبر الجسور واهدمها كلها لتعود السفن آمنة.' },
     { region: 'pearl', mission: 'collect', time: 'dawn', seed: 347, name: 'قِرَب الجزر', brief: 'أهل الجزر بلا ماء عذب، والقِرَب مبعثرة على الشواطئ. اجمعها قبل أن يسبقك الجوّالون فوق الجسور.' },
     { region: 'pearl', mission: 'vip', time: 'day', seed: 353, name: 'موكب الجسور', brief: 'سأعبر الجسور بنفسي لأطمئن على الغوّاصين. احمِ عربتي من جزيرة إلى جزيرة حتى أنهي جولتي.' },
-    { region: 'pearl', mission: 'survive', time: 'night', seed: 367, tune: { well: 3 }, name: 'ليلة المنارة', brief: 'انطفأت المنارة، والعصابة تعبر الجسور في الظلام. أضواء عربتك تكشف ما أمامك وتكشفك أيضاً، فأطفئها حين تريد أن تختبئ. اصمد حتى الفجر.' },
+    { region: 'pearl', mission: 'survive', time: 'night', seed: 367, tune: { well: 6 }, name: 'ليلة المنارة', brief: 'انطفأت المنارة، والعصابة تعبر الجسور في الظلام. أضواء عربتك تكشف ما أمامك وتكشفك أيضاً، فأطفئها حين تريد أن تختبئ. اصمد حتى الفجر.' },
     { region: 'pearl', mission: 'boss', time: 'dusk', seed: 373, tune: { well: 1 }, final: true, epilogue: 'end3', name: 'الغوّاصة العملاقة', brief: 'الوزير في غوّاصة عملاقة تحت الماء! لا تصيبها وهي غاطسة. راقب الفقاعات لتعرف أين تصعد، واضربها وهي على السطح، وابتعد عن الجسر حين ترى طوربيدها قادماً.' },
     // ---------- the fourth chapter: with the key he hid, the vizier wakes the giant of the City of Brass ----------
     { region: 'brass', mission: 'defend', time: 'day', seed: 431, name: 'بوابة النحاس', brief: 'هذه مدينة النحاس التي حكت عنها الجدّات! مراياها المائلة تردّ القذيفة إلى جهة أخرى، فأصب بها من يختبئ خلف الجدران. لكن احذر: قذائفهم ترتدّ أيضاً.' },
@@ -437,6 +437,8 @@
     }
     if (def.mission === 'collect') {
       const quads = [[0, 5, 1, 4], [7, 12, 1, 4], [0, 5, 5, 8], [7, 12, 5, 8], [2, 10, 9, 10], [3, 9, 2, 7]];
+      // farther from home there are more of them to find
+      if (def.level > 8) quads.push([0, 3, 7, 10], [9, 12, 7, 10]);
       for (const [x0, x1, y0, y1] of quads) {
         for (let tries = 0; tries < 30; tries++) {
           const x = x0 + Math.floor(rand() * (x1 - x0 + 1)), y = y0 + Math.floor(rand() * (y1 - y0 + 1));

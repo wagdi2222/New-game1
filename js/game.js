@@ -166,6 +166,19 @@
     }
   }
 
+  let shade = null;
+  const cloudShade = () => {
+    if (shade) return shade;
+    shade = document.createElement('canvas');
+    shade.width = 96; shade.height = 60;
+    const c = shade.getContext('2d');
+    for (const [x, y, r] of [[30, 32, 26], [52, 24, 23], [68, 34, 24], [46, 38, 21]]) {
+      const q = c.createRadialGradient(x, y, 1, x, y, r);
+      q.addColorStop(0, 'rgba(20,16,40,0.75)'); q.addColorStop(0.55, 'rgba(20,16,40,0.45)'); q.addColorStop(1, 'rgba(20,16,40,0)');
+      c.fillStyle = q; c.fillRect(0, 0, 96, 60);
+    }
+    return shade;
+  };
   const hit = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
   const solid = c => c === MUD || c === STONE || c === WATER || c >= GLASS_A;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -477,8 +490,10 @@
       const i0 = cy * NC + cx, type = this.map[i0], road = this.road[i0], d = this.bgImg.data;
       const drawn = type === MUD || type === STONE || type === WATER || type === DUNE || type === QUICK || type === SALT || type === BRIDGE || glass(type) ? type : EMPTY;
       const low = drawn !== MUD && drawn !== STONE;
-      // around the islands the sea is pale and foamy where it meets the sand
-      const sea = drawn === WATER && this.region === 'pearl', dry = (ax, ay) => { if (ax < 0 || ay < 0 || ax >= NC || ay >= NC) return false; const c = this.map[ay * NC + ax]; return c !== WATER && c !== BRIDGE && this.road[ay * NC + ax] < 4; };
+      // water is pale and foamy where it meets the ground (and lava has a dark crust there)
+      const sea = drawn === WATER, dry = (ax, ay) => { if (ax < 0 || ay < 0 || ax >= NC || ay >= NC) return false; const c = this.map[ay * NC + ax]; return c !== WATER && c !== BRIDGE && this.road[ay * NC + ax] < 4; };
+      // the edges of sand drifts, quicksand and salt crumble into the ground around them
+      const loose = (drawn === DUNE || drawn === QUICK || drawn === SALT) && [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([ox, oy]) => { const ax = cx + ox, ay = cy + oy; return ax >= 0 && ay >= 0 && ax < NC && ay < NC && this.map[ay * NC + ax] !== drawn; });
       const shore = sea && [dry(cx, cy - 1), dry(cx + 1, cy), dry(cx, cy + 1), dry(cx - 1, cy)];
       for (let y = cy * 4; y < cy * 4 + 4; y++) {
         for (let x = cx * 4; x < cx * 4 + 4; x++) {
@@ -487,6 +502,14 @@
           if (sea) {
             const off = Math.min(shore[0] ? y & 3 : 9, shore[1] ? 3 - (x & 3) : 9, shore[2] ? 3 - (y & 3) : 9, shore[3] ? x & 3 : 9);
             if (off < 9) col = S.shorePixel(off, x, y, this.waterFrame, this.region) || col;
+            // round the corners of a pool
+            const u = shore[3] ? x & 3 : shore[1] ? 3 - (x & 3) : 9, v = shore[0] ? y & 3 : shore[2] ? 3 - (y & 3) : 9;
+            if (u + v < 2) col = S.terrainPixel(EMPTY, x, y, 0, this.region, 0); else if (u + v === 2 && u < 3 && v < 3) col = S.shorePixel(0, x, y, this.waterFrame, this.region) || col;
+          }
+          if (loose) {
+            const off = Math.min(loose[0] ? y & 3 : 9, loose[1] ? 3 - (x & 3) : 9, loose[2] ? 3 - (y & 3) : 9, loose[3] ? x & 3 : 9);
+            const both = (loose[0] || loose[2]) && (loose[1] || loose[3]) ? Math.min(loose[3] ? x & 3 : 9, loose[1] ? 3 - (x & 3) : 9) + Math.min(loose[0] ? y & 3 : 9, loose[2] ? 3 - (y & 3) : 9) : 9;
+            if (off < 3 && S.hash(x * 7 + 3, y * 11 + 5) > 0.3 + off * 0.27 || both < 3) col = S.terrainPixel(EMPTY, x, y, 0, this.region, road);
           }
           // walls and palms cast a short shadow down and to the right
           const k = low && this.shaded(x, y) ? (drawn === WATER ? 0.82 : 0.76) : 1;
@@ -4991,7 +5014,18 @@
     }
 
     // Time of day: dawn and dusk tint the scene; at night only lights cut through the dark
+    // Shadows of clouds passing slowly over the field by day
+    drawClouds(g) {
+      const c = cloudShade();
+      for (let k = 0; k < 2; k++) {
+        const w = 150 + k * 40, span = FIELD + w * 2, x = ((this.t * (0.09 + k * 0.035) + k * 330 + (this.stage && this.stage.n || 0) * 71) % span) - w, y = -30 + k * 105 + Math.sin(this.t / 900 + k) * 14;
+        g.globalAlpha = 0.13;
+        g.drawImage(c, x, y, w, w * 0.62);
+      }
+      g.globalAlpha = 1;
+    }
     drawSky(g) {
+      if (this.time !== 'night' && this.region !== 'harra' && !(this.storm > 0) && !(this.rain > 0)) this.drawClouds(g);
       if (this.rain > 0 && this.time !== 'night') { g.fillStyle = 'rgba(20,30,60,0.22)'; g.fillRect(0, 0, FIELD, FIELD); }
       if (TINT[this.time]) {
         g.globalCompositeOperation = 'multiply';

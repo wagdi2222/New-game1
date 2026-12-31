@@ -5,7 +5,7 @@
   'use strict';
   const TB = window.TB, L = TB.levels;
   const $ = id => document.getElementById(id);
-  const VERSION = 7, SNAP_EVERY = 3, MAX = 4, STEPS = 96;
+  const VERSION = 8, SNAP_EVERY = 3, MAX = 4, STEPS = 96;
   // Silence before a phone counts as gone (ms). Phones that switch to WhatsApp keep answering for a while.
   const QUIET_LOBBY = 30000, QUIET_BATTLE = 20000, QUIET_HOST = 30000, QUIET_HOST_PAUSED = 90000, WEAK = 3500;
   const SITE = 'https://wagdi2222.github.io/New-game1/';

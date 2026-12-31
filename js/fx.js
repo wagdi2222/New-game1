@@ -31,6 +31,8 @@
     g.fillRect(0, 0, 64, 64);
     return (dots[rgb] = c);
   }
+  // Arabic words are drawn right to left, so that a mark at the end of them lands on the left
+  const reads = t => (/[\u0621-\u064A]/.test(t) ? 'rtl' : 'ltr');
   const css = c => (Array.isArray(c) ? 'rgb(' + c.join(',') + ')' : c);
 
   class FX {
@@ -288,6 +290,32 @@
       return true;
     }
 
+    // The small life of each land: sand on the wind, drifting leaves, fireflies, embers off the lava, glints on salt and brass
+    breath(game, k) {
+      const land = game.region, night = game.time === 'night', x = R(4, 204), y = R(4, 204), cell = game.cellAt(x, y);
+      if (land === 'harra') {
+        // more of them rise from the pools than from the rock
+        if (this.every('air', k, 6)) for (let i = 0; i < 6; i++) {
+          const ex = R(2, 206), ey = R(2, 206);
+          if (game.cellAt(ex, ey) !== 3) continue;
+          this.add({ k: 'dot', x: ex, y: ey, vx: R(-0.12, 0.12), vy: R(-0.45, -0.2), drag: 0.995, life: R(50, 95), s0: R(1, 1.9), s1: 0.3, a0: 0.9, c: pick(['255,170,70', '255,110,40', '255,220,120']), add: true, rise: 0.12 });
+          break;
+        }
+        return;
+      }
+      if (cell === 3 && this.every('glint', k, 5)) { this.add({ k: 'dot', x, y, vx: 0, vy: 0, life: R(14, 26), s0: 0.4, s1: 1.5, a0: 0.7, c: '255,255,255', add: true }); return; }
+      if (night) {
+        if ((land === 'oasis' || land === 'pearl' || land === 'coast' || land === 'wadi') && this.every('air', k, 14)) this.add({ k: 'dot', x, y, vx: R(-0.22, 0.22), vy: R(-0.16, 0.12), life: R(70, 130), s0: 0.7, s1: 1.5, a0: 0.85, c: '214,255,130', add: true });
+        else if (land === 'brass' && this.every('air', k, 18)) this.add({ k: 'dot', x, y, vx: R(-0.08, 0.08), vy: -0.12, life: R(60, 110), s0: 0.6, s1: 1.3, a0: 0.7, c: '255,214,120', add: true });
+        return;
+      }
+      if (land === 'desert' || land === 'wadi' || land === 'coast') { if (this.every('air', k, 12)) this.add({ k: 'spark', x: R(-20, 180), y, vx: R(1.1, 1.9), vy: R(-0.08, 0.08), life: R(34, 60), w: 0.5, a0: 0.28, c: '255,240,205' }); }
+      else if (land === 'oasis' || land === 'mountains') { if (this.every('air', k, 34)) this.add({ k: 'dot', x: R(-6, 170), y: R(-6, 170), vx: R(0.25, 0.5), vy: R(0.12, 0.3), life: R(110, 170), s0: 1.2, s1: 0.9, a0: 0.8, c: pick(land === 'oasis' ? ['120,170,70', '196,188,84'] : ['190,160,110', '232,226,214']) }); }
+      else if (land === 'salt') { if ((cell === 7 || cell === 0) && this.every('air', k, 9)) this.add({ k: 'dot', x, y, vx: 0, vy: 0, life: R(16, 28), s0: 0.4, s1: 1.6, a0: 0.9, c: '255,255,255', add: true }); }
+      else if (land === 'pearl') { if (this.every('air', k, 26)) this.add({ k: 'dot', x: R(-6, 170), y, vx: R(0.2, 0.45), vy: R(-0.15, 0.05), life: R(80, 130), s0: 1, s1: 1.8, a0: 0.45, c: '255,255,255' }); }
+      else if (this.every('air', k, 16)) this.add({ k: 'dot', x, y, vx: R(-0.06, 0.1), vy: R(-0.16, -0.05), life: R(60, 110), s0: 0.7, s1: 1.2, a0: 0.6, c: land === 'brass' ? '255,222,130' : '255,244,214', add: true });
+    }
+
     ambient(game, k) {
       const seen = new Set();
       // rain slanting across the field in a thunderstorm
@@ -313,6 +341,7 @@
         const x = f.dir > 0 ? Math.min(208, f.front) : Math.max(0, 208 - f.front);
         this.add({ k: 'dot', x: x + R(-3, 3), y: R(band.y0 + 2, band.y1 - 2), vx: f.dir * R(0.6, 1.4), vy: R(-0.5, 0.1), drag: 0.93, life: R(16, 28), s0: R(2, 4), s1: 1, a0: 0.8, c: '239,228,208' });
       }
+      if (!this.lite && k > 0) this.breath(game, k);
       for (const t of game.tanks) {
         if (t.dead) continue;
         const id = 't' + t.id, s = t.size, cx = t.x + s / 2, cy = t.y + s / 2;
@@ -330,6 +359,8 @@
         }
         if (t.moving && k > 0) {
           this.track(game, t, id);
+          // palm leaves shaken loose by a car pushing through
+          if (!this.lite && game.cellAt(cx, cy) === 4 && this.every(id + 'l', k, 6)) this.add({ k: 'dot', x: cx + R(-6, 6), y: cy + R(-6, 6), vx: R(-0.6, 0.6), vy: R(-0.6, 0.3), drag: 0.95, life: R(26, 46), s0: 1.5, s1: 1, a0: 0.95, c: pick(['63,163,68', '108,192,74', '31,94,42']) });
           if (!this.lite && this.every(id + 'd', k, 7)) {
             const hx = Math.cos(t.a), hy = Math.sin(t.a), bx = cx - hx * s * 0.45 + R(-3, 3), by = cy - hy * s * 0.45 + R(-3, 3);
             const cell = game.cellAt(bx, by);
@@ -464,7 +495,8 @@
         g.textAlign = 'center'; g.lineJoin = 'round';
         g.lineWidth = Math.max(2, 1.6 * s); g.strokeStyle = 'rgba(30,16,0,0.9)';
         g.fillStyle = p.color;
-        const x = ox + Math.max(24, Math.min(184, p.x)) * s, y = oy + Math.max(10, p.y) * s;
+        g.direction = reads(p.text);
+        const half = Math.min(96, Math.max(20, g.measureText(p.text).width / 2 / s + 3)), x = ox + Math.max(half, Math.min(208 - half, p.x)) * s, y = oy + Math.max(10, p.y) * s;
         g.strokeText(p.text, x, y); g.fillText(p.text, x, y);
       }
       g.globalAlpha = 1;
@@ -567,6 +599,7 @@
       const grad = g.createLinearGradient(0, -12 * s, 0, 2 * s);
       grad.addColorStop(0, '#FFF6C9'); grad.addColorStop(0.55, 'rgb(' + a.color + ')'); grad.addColorStop(1, '#C2711F');
       g.lineWidth = 4 * s; g.strokeStyle = 'rgba(40,16,0,0.92)';
+      g.direction = reads(a.text);
       g.strokeText(a.text, 0, 0);
       g.fillStyle = grad;
       g.fillText(a.text, 0, 0);
@@ -576,6 +609,7 @@
         g.fillStyle = 'rgba(40,16,0,0.85)';
         g.beginPath(); g.roundRect(-w / 2, 4 * s, w, 11 * s, 5.5 * s); g.fill();
         g.fillStyle = '#FFE27A';
+        g.direction = reads(a.sub);
         g.fillText(a.sub, 0, 12.4 * s);
       }
       g.restore();
@@ -614,6 +648,7 @@
       g.textAlign = 'center'; g.lineJoin = 'round';
       g.font = '800 ' + Math.round(7 * s) + 'px ' + this.font;
       g.fillStyle = '#FF8A5C';
+      g.direction = 'rtl';
       g.fillText('— الزعيم —', ox + 104 * s - slide * 0.5, cy - 15 * s);
       g.font = '900 ' + Math.round(18 * s) + 'px ' + this.font;
       const grad = g.createLinearGradient(0, cy - 14 * s, 0, cy + 4 * s);
@@ -662,5 +697,6 @@
     }
   }
 
+  TB.reads = reads;
   TB.FX = FX;
 })();
