@@ -98,6 +98,18 @@
       barrel(24, 2, 5.5, 28, p) + barrel(34.5, 2, 5.5, 28, p) +
       `<rect x="20" y="25" width="24" height="25" rx="4" fill="url(#tur)" ${O}/>` +
       [[24, 29], [40, 29], [24, 46], [40, 46]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.9" fill="${p[4]}"/>`).join(''),
+    warden: p => treads(10, 20, 11, 40, p) + treads(43, 20, 11, 40, p) +
+      `<rect x="19" y="20" width="26" height="37" rx="5" fill="url(#hull)" ${O}/><path d="M16 20L22 26M48 20L42 26" stroke="${p[2]}" stroke-width="4" stroke-linecap="round"/>` +
+      barrel(29.5, 10, 5, 22, p) + `<circle cx="32" cy="37" r="8" fill="url(#tur)" ${O}/><rect x="22" y="49" width="20" height="3.4" rx="1.7" fill="${p[4]}"/>` +
+      `<path d="M3 18Q32 -6 61 18L57 23Q32 4 7 23Z" fill="#9FC0E2" ${O}/>` + [[11, 15.5], [23, 8.5], [41, 8.5], [53, 15.5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.1" fill="${p[4]}"/>`).join(''),
+    fixer: p => wheel(9, 11, 9, 14, p) + wheel(46, 11, 9, 14, p) + wheel(9, 40, 9, 14, p) + wheel(46, 40, 9, 14, p) +
+      `<rect x="16" y="8" width="32" height="51" rx="6" fill="url(#hull)" ${O}/><rect x="20" y="12" width="24" height="7" rx="3" fill="#9CC7DB" ${O}/>` +
+      `<rect x="16" y="54" width="32" height="4" fill="#4FB9A2"/><rect x="20" y="25" width="24" height="29" rx="4" fill="${p[0]}" ${O}/>` + [0, 60, 120].map(a => `<rect x="28.5" y="28" width="7" height="23" rx="2" fill="${p[2]}" transform="rotate(${a} 32 39.5)"/>`).join('') +
+      `<circle cx="32" cy="39.5" r="8" fill="${p[2]}"/><circle cx="32" cy="39.5" r="3.6" fill="${p[0]}"/>` +
+      `<path d="M41 24L40 5" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><path d="M41 24L40 5" stroke="${p[4]}" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="5 4"/><circle cx="40" cy="4.5" r="3.6" fill="#7FE0C8" ${O}/>`,
+    sniper: p => `<path d="M15 26L6 21M49 26L58 21M15 54L6 60M49 54L58 60" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M15 26L6 21M49 26L58 21M15 54L6 60M49 54L58 60" stroke="${p[2]}" stroke-width="2.8" stroke-linecap="round"/>` +
+      treads(13, 22, 9, 38, p) + treads(42, 22, 9, 38, p) + `<rect x="20" y="22" width="24" height="38" rx="5" fill="url(#hull)" ${O}/>` +
+      barrel(29.6, 1, 4.8, 42, p) + `<rect x="24" y="34" width="16" height="20" rx="6" fill="url(#tur)" ${O}/><circle cx="37" cy="40" r="2.4" fill="${p[4]}"/><circle cx="28" cy="39" r="1.8" fill="${p[3]}"/>`,
     boss: p => treads(2, 8, 12, 54, p) + treads(50, 8, 12, 54, p) +
       `<rect x="12" y="12" width="40" height="50" rx="3" fill="url(#hull)" ${O}/>` +
       [16, 24, 32, 40].map(x => `<rect x="${x}" y="13.5" width="5" height="4" fill="${p[2]}"/>`).join('') +

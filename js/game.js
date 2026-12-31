@@ -30,7 +30,14 @@
     { id: 'mortar', name: 'المدفعية', design: 'mortar', speed: 0.45, bullet: 0, hp: 2, score: 300, coins: 15, fire: 0, mortar: true },
     { id: 'miner', name: 'زارع الألغام', design: 'miner', speed: 0.7, bullet: 2.2, hp: 2, score: 250, coins: 12, fire: 0.5, mines: true },
     { id: 'heavy', name: 'الحصن', design: 'heavy', speed: 0.42, bullet: 2.6, hp: 4, score: 400, coins: 20, fire: 1 },
+    // met later on the journey: a shield in front that only a flank gets round, a mechanic who plates the others, a long gun
+    { id: 'warden', name: 'حامل الترس', design: 'warden', speed: 0.5, bullet: 2.2, hp: 2, score: 350, coins: 16, fire: 0.7, shield: true },
+    { id: 'fixer', name: 'المُصلِح', design: 'fixer', speed: 0.66, bullet: 0, hp: 2, score: 300, coins: 18, fire: 0, fixer: true },
+    { id: 'sniper', name: 'القنّاص', design: 'sniper', speed: 0.5, bullet: 5.2, hp: 1, score: 300, coins: 16, fire: 0, sniper: true },
   ];
+  // From which level on the newer kinds join in, and how often next to the region's own mix
+  const NEWCOMERS = [{ kind: 5, from: 6, w: 1.4 }, { kind: 6, from: 9, w: 0.9 }, { kind: 7, from: 12, w: 1.1 }];
+  const SHIELD_ARC = 0.42, FIX_REACH = 44, FIX_TIME = 150, SNIPE_TIME = 74, SNIPE_LOCK = 20;
   // A different boss for each region: the moving fort, the Scorpion King who charges, the giant catapult that
   // throws boulders, the pirate ship off the coast, and the gang's chief who fights in three phases
   const BOSSES = {
@@ -332,8 +339,9 @@
       }
       this.spawnTimer = 40;
       this.spawnInterval = Math.round(Math.max(60, 175 - (st.level || 0) * 4) * this.diff.spawnMul * (p.spawn || 1));
+      this.met = {};
       this.stats = {
-        kills: [0, 0, 0, 0, 0], boss: 0, towers: 0, falconUses: 0, deaths: 0, hpLost: 0, wellDamaged: false,
+        kills: ENEMY.map(() => 0), boss: 0, towers: 0, falconUses: 0, deaths: 0, hpLost: 0, wellDamaged: false,
         camelsLost: 0, camelsArrived: 0, skinsCollected: 0, skinsStolen: 0, combo: false, recentKills: [],
         prisonersSaved: 0, prisonersLost: 0, cagesOpened: 0, vipHit: false, storms: 0,
         maxCombo: 0, furies: 0, crates: 0, barrels: 0, barrelBest: 0,
@@ -393,6 +401,8 @@
     pickKind() {
       const mix = this.stage.mix || [6, 4, 0, 0, 1], lvl = this.lvl();
       const w = mix.map((m, k) => m * (1 + lvl * 0.025 * k));
+      while (w.length < 5) w.push(0);
+      for (const c of NEWCOMERS) w[c.kind] = lvl >= c.from && this.mission !== 'tutorial' ? c.w * Math.min(1.6, 0.8 + (lvl - c.from) * 0.05) : 0;
       let r = Math.random() * w.reduce((a, b) => a + b, 0);
       for (let k = 0; k < w.length; k++) if ((r -= w[k]) <= 0) return k;
       return 0;
@@ -1233,6 +1243,38 @@
       this.vfx('T', Math.round(e.x + 8), Math.round(e.y - 2), ELITES[kind].name + '!', ELITES[kind].color);
       this.sound('elite');
     }
+    // The first time one of the newer kinds shows up in a battle, whoever plays may want to hear about it
+    meet(kind) { if (kind >= 5 && !this.met[kind]) { this.met[kind] = 1; this.emit('foe', { kind }); } }
+
+    // The shield covers the front of a warden; a shell in fury, one from the side or behind, and anything from above get past it
+    shields(t, vx, vy) {
+      if (t.team !== 'e' || t.kind < 0 || !ENEMY[t.kind].shield || t.dead || t.stun > 0) return false;
+      const [hx, hy] = unit(t.a), n = Math.hypot(vx, vy) || 1;
+      return -(vx * hx + vy * hy) / n > SHIELD_ARC;
+    }
+    // Would a shell from here run into the shield?
+    shieldedFrom(t, x, y) { return this.shields(t, t.x + t.size / 2 - x, t.y + t.size / 2 - y); }
+
+    // The mechanic stops beside another raider and bolts a plate on it: one more hit to take
+    needsPlate(e, o) { return o !== e && o.team === 'e' && !o.dead && o.kind >= 0 && !ENEMY[o.kind].fixer && o.hp < ENEMY[o.kind].hp + 1 + (o.elite === 'gold' ? ENEMY[o.kind].hp + 1 : 0) && o.elite !== 'bomber'; }
+    fix(e) {
+      let o = e.link ? this.tanks.find(t => t.id === e.link) : null;
+      const near = q => Math.hypot(q.x - e.x, q.y - e.y) < FIX_REACH;
+      if (!o || !this.needsPlate(e, o) || !near(o)) {
+        o = this.tanks.filter(q => this.needsPlate(e, q) && near(q)).sort((a, b) => dist(a, e) - dist(b, e))[0];
+        e.link = o ? o.id : 0; e.fixT = 0;
+      }
+      if (!o) return false;
+      e.moving = false;
+      if (++e.fixT % 24 === 1) this.vfx('b', Math.round(o.x + 8), Math.round(o.y + 8));
+      if (e.fixT < FIX_TIME) return true;
+      e.fixT = 0; e.link = 0;
+      o.hp++; o.max = Math.max(o.max, o.hp);
+      this.vfx('T', Math.round(o.x + 8), Math.round(o.y - 2), 'درع +١', '#7FE0C8');
+      this.sound('mud');
+      return true;
+    }
+
     // The nearest guardian the kamikaze can see
     nearestGuardian(e) {
       let best = null, bd = 1e9;
@@ -1326,6 +1368,7 @@
         } else {
           const e = this.makeTank('e', s.kind, s.x, s.y);
           e.bonus = s.bonus;
+          this.meet(s.kind);
           if (s.kind >= 0 && (s.elite || (this.stage.params || {}).elite || Math.random() < this.eliteChance())) this.makeElite(e, s.elite || (this.stage.params || {}).elite || ELITE_ORDER[Math.floor(Math.random() * ELITE_ORDER.length)]);
           if (s.kind < 0) {
             e.btype = s.btype || 'fort'; e.phase = 1;
@@ -1437,6 +1480,8 @@
     think(e) {
       if (e.diag >= 0) this.straighten(e);
       let target = e.elite === 'bomber' && !(this.whirl > 0) ? this.nearestGuardian(e) : null;
+      // the mechanic drives after its own side, and never into a fight alone
+      if (!target && e.kind >= 0 && ENEMY[e.kind].fixer && !(this.whirl > 0)) target = this.tanks.filter(o => this.needsPlate(e, o)).sort((a, b) => dist(a, e) - dist(b, e))[0] || null;
       if (!target && !(this.whirl > 0)) {
         const list = this.targetsFor(e);
         let r = Math.random();
@@ -1509,6 +1554,7 @@
       // the whirlwind or a cloud of smoke leaves the gang groping about
       const confused = this.whirl > 0 || this.inCloud(e);
       if (e.kind < 0 && this.bossAct(e, spec, confused)) return;
+      if (spec.fixer) { if (confused) e.link = 0; else if (this.fix(e)) return; }
       const speed = spec.speed * this.diff.eSpeed * (1 + Math.min(0.25, this.lvl() * 0.01)) * this.terrainFactor(e) * (confused ? 0.6 : 1) * (e.phase >= 2 ? 1.25 : 1) * (e.elite === 'bomber' ? 1.7 : e.elite === 'ghost' ? 1.15 : 1);
       // The mortar stops to fire; the miner drops mines as it goes
       if (spec.mortar || (e.kind < 0 && e.btype !== 'king' && e.btype !== 'driller')) {
@@ -1545,21 +1591,27 @@
 
     // A raider that spots a guardian off to one side stops, turns its gun on them and fires: the turn is the warning
     takeAim(e, spec) {
-      if (e.size !== 16 || !spec.fire || spec.mortar || e.elite === 'bomber' || e.faded || this.mission === 'tutorial') return false;
+      if (e.size !== 16 || (!spec.fire && !spec.sniper) || spec.mortar || e.elite === 'bomber' || e.faded || this.mission === 'tutorial') return false;
       if (--e.aimCd > 0 || e.cooldown > 0 || e.bullets > 0) return false;
       e.aimCd = 20;
       if (this.lvl() < 2) return false;
       const p = this.nearestGuardian(e), cx = e.x + 8, cy = e.y + 8;
       if (!p || this.unseen(p, e)) return false;
       const d = Math.hypot(p.x + 8 - cx, p.y + 8 - cy);
-      if (d < 26 || d > 112 || !this.openLine(cx, cy, p.x + 8, p.y + 8, 8)) return false;
+      if (d < 26 || d > (spec.sniper ? 210 : 112) || !this.openLine(cx, cy, p.x + 8, p.y + 8, 8)) return false;
       e.aimCd = (170 + Math.random() * 190) / Math.max(0.5, this.diff.eFire * (1 + Math.min(0.6, this.lvl() * 0.02)));
       e.aimA = Math.atan2(p.y + 8 - cy, p.x + 8 - cx);
-      e.aimT = 32;
+      e.aimT = spec.sniper ? SNIPE_TIME : 32;
+      if (spec.sniper) this.sound('appear');
       return true;
     }
     holdAim(e, spec) {
       e.moving = false;
+      // the long gun follows its mark, then holds still for a moment before it fires: that is when to move
+      if (spec.sniper && e.aimT > SNIPE_LOCK) {
+        const p = this.nearestGuardian(e);
+        if (p) e.aimA = toward(e.aimA, Math.atan2(p.y - e.y, p.x - e.x), 0.035);
+      }
       if (--e.aimT > 0) return;
       this.shoot(e, 0, spec.bullet * this.diff.eBullet, 1, false, e.aimA);
       this.sound('eshoot');
@@ -2502,6 +2554,12 @@
         return;
       }
       const by = b.owner && b.owner.team === 'p' && b.owner.pid != null ? b.owner.pid : null;
+      if (!b.fury && this.shields(t, b.vx, b.vy)) {
+        this.stats.shielded = (this.stats.shielded || 0) + 1;
+        if (!(t.shieldT > this.t)) { t.shieldT = this.t + 50; this.vfx('T', Math.round(t.x + 8), Math.round(t.y - 2), 'صدّها الترس', '#C9D6E8'); }
+        this.sound('stone');
+        return;
+      }
       this.damageEnemy(t, b.dmg, by);
       if (by != null && this.perkOf(by, 'cannon') === 'shrapnel') this.splinter(b.x, b.y, by, t);
     }
@@ -2585,7 +2643,7 @@
       const spec = this.specOf(e);
       this.addEffect({ x: e.x + e.size / 2, y: e.y + e.size / 2, kind: 'big', t: 0, light: true, scale: e.size / 16 });
       if (!silent) {
-        if (e.kind < 0) this.stats.boss++; else this.stats.kills[e.kind]++;
+        if (e.kind < 0) this.stats.boss++; else this.stats.kills[e.kind] = (this.stats.kills[e.kind] || 0) + 1;
         const mult = this.chain(), el = ELITES[e.elite];
         this.addScore(Math.round(spec.score * mult * (el ? el.score : 1)), e.x + e.size / 2, e.y + e.size / 2);
         this.addFury(by, (e.kind < 0 ? 40 : el ? 20 : 12) + 4 * Math.max(0, Math.min(4, this.combo - 1)));
@@ -4013,7 +4071,7 @@
         mc: this.carpet ? [q(this.carpet.x), q(this.carpet.y), this.carpet.hp, this.carpet.max, this.carpet.dir, this.carpet.flash, this.carpet.t] : null,
         fl: this.flags.map(f => [f.x, f.y, f.carrier, f.home ? 1 : 0]), cp: this.caps, wn: this.winner,
         tk: this.tanks.map(t => [t.id, t.team === 'p' ? 1 : 0, t.kind, t.pid == null ? -1 : t.pid, q(t.x + t.ox), q(t.y + t.oy), t.dir, t.hp, t.max,
-          t.anim & 255, t.shield > 0 ? 1 : 0, t.flash, t.bonus ? 1 : 0, t.stun, t.sink, t.moving ? 1 : 0, t.btype || 0, t.windup > 0 || t.rage > 0 ? 1 : 0, t.phase || 0, t.recoil || 0, t.fury ? 1 : 0, t.dig || 0, t.digT || 0, t.nitro > 0 ? 1 : 0, t.elite ? ELITE_ORDER.indexOf(t.elite) + 1 : 0, t.ghostT || 0, Math.round(t.a * 100) / 100, t.aimT > 0 ? 1 : 0]),
+          t.anim & 255, t.shield > 0 ? 1 : 0, t.flash, t.bonus ? 1 : 0, t.stun, t.sink, t.moving ? 1 : 0, t.btype || 0, t.windup > 0 || t.rage > 0 ? 1 : 0, t.phase || 0, t.recoil || 0, t.fury ? 1 : 0, t.dig || 0, t.digT || 0, t.nitro > 0 ? 1 : 0, t.elite ? ELITE_ORDER.indexOf(t.elite) + 1 : 0, t.ghostT || 0, Math.round(t.a * 100) / 100, t.aimT || 0, t.link || 0]),
         bu: this.bullets.map(b => [b.id, q(b.x), q(b.y), b.dir, b.team === 'p' ? 1 : 0, b.age, b.fury ? 1 : 0]),
         ba: this.barrels.map(b => [b.x, b.y, b.fuse, b.dead ? 1 : 0]),
         dr: this.drop ? [this.drop.x, this.drop.y, this.drop.phase, this.drop.t, Math.round(this.drop.px), this.drop.pdir, this.drop.plane ? 1 : 0] : null,
@@ -4090,7 +4148,7 @@
         // on a guest's phone every car carries its exact heading, turned smoothly from the last one
         const was = before('t' + t.id);
         t.na = typeof a[26] === 'number' ? a[26] : ANG[t.dir]; t.pa = was && was[2] != null ? was[2] : t.na; t.a = t.na;
-        t.aimT = a[27] || 0; t.free = true; t.diag = -1; t.ox = t.oy = 0;
+        t.aimT = a[27] || 0; t.link = a[28] || 0; if (t.team === 'e') this.meet(t.kind); t.free = true; t.diag = -1; t.ox = t.oy = 0;
         if (t.elite === 'ghost') t.faded = t.ghostT >= GHOST_OFF;
         t.size = t.team === 'e' && t.kind < 0 ? 32 : 16;
         if (t.team === 'p' && this.players[t.pid]) this.players[t.pid].tank = t;
@@ -4480,6 +4538,14 @@
       if (t.team === 'e' && t.bonus && (this.t >> 3) & 1) pal = 'bonus';
       if (t.flash > 0 && (t.flash >> 1) & 1) pal = 'hit';
       if (t.stun > 0 && (this.t >> 2) & 1) pal = 'stun';
+      if (t.link) {
+        // the mechanic's welding arc
+        const o = this.tanks.find(q => q.id === t.link);
+        if (o) {
+          const x0 = t.x + 8, y0 = t.y + 8, dx = o.x + 8 - x0, dy = o.y + 8 - y0, n = Math.max(1, Math.round(Math.hypot(dx, dy) / 2));
+          for (let k = 0; k <= n; k++) { const w = Math.sin(k * 1.9 + this.t * 0.7) * 1.6; g.fillStyle = (k + (this.t >> 1)) % 3 ? 'rgba(110,235,205,0.85)' : '#F2FFFB'; g.fillRect(this.fine(x0 + dx * k / n - dy / n * w * 0.4), this.fine(y0 + dy * k / n + dx / n * w * 0.4), 1, 1); }
+        }
+      }
       // a boss winding up for a charge shakes before it goes
       const shake = t.windup > 0 || t.rage > 0 ? ((this.t >> 1) & 1) * 2 - 1 : 0;
       const kick = t.recoil > 3 ? 1 : 0;
@@ -4502,8 +4568,11 @@
       }
       if (t.aimT > 0) {
         // taking aim: a red line grows out of the gun, so there is time to dodge
-        g.fillStyle = (this.t >> 1) & 1 ? 'rgba(255,70,50,0.75)' : 'rgba(255,150,110,0.5)';
-        for (let k = 10; k < 46; k += 5) g.fillRect(this.fine(x + 8 + hx * k) - 0.5, this.fine(y + 8 + hy * k) - 0.5, 1, 1);
+        const far = t.kind >= 0 && ENEMY[t.kind].sniper;
+        g.fillStyle = far && t.aimT <= SNIPE_LOCK ? '#FFF0B0' : (this.t >> 1) & 1 ? (far ? 'rgba(255,60,40,0.95)' : 'rgba(255,70,50,0.75)') : far ? 'rgba(255,120,90,0.8)' : 'rgba(255,150,110,0.5)';
+        let reach = 46;
+        if (far) for (reach = 10; reach < 210; reach += 4) { const c = this.cellAt(x + 8 + hx * reach, y + 8 + hy * reach); if (c === MUD || c === STONE) break; }
+        for (let k = 10; k < reach; k += far ? 3 : 5) g.fillRect(this.fine(x + 8 + hx * k) - 0.5, this.fine(y + 8 + hy * k) - 0.5, far ? 1.35 : 1, far ? 1.35 : 1);
       }
       const paint = el && t.elite === 'gold' && pal === 'enemy' ? 'gold' : pal, step = (t.anim >> 2) & 1;
       this.drawTurned(g, d => S.vehicle(design, paint, step, d), t.a, x, y);

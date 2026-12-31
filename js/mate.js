@@ -171,6 +171,13 @@
     if (plan.kill && plan.o) { if (plan.o.dead) { ai.wait = 0; return; } const m = mid(plan.o); plan.x = m.x; plan.y = m.y; }
     const d = far(plan, me), lob = g.vehOf(pl.pid).lob;
     if (plan.kill && d < 112 && (lob || g.openLine(me.x, me.y, plan.x, plan.y, plan.r + 2))) {
+      if (plan.o && !lob && g.shieldedFrom(plan.o, me.x, me.y)) {
+        // a shield: circle round to its side
+        if (p.blocked && r() < 0.05) ai.side = -(ai.side || 1);
+        ai.aim = 0;
+        inp.ang = Math.atan2(plan.y - me.y, plan.x - me.x) + (ai.side || (pl.pid & 1 ? 1 : -1)) * (d < 40 ? 1.7 : 1.1);
+        return;
+      }
       const want = Math.atan2(plan.y - me.y, plan.x - me.x) + ai.err, off = Math.abs(wrap(want - p.a));
       if (off > 0.12 || (d > 80 && !lob)) inp.ang = want;
       // it needs a moment to settle its aim, the less skilled the longer

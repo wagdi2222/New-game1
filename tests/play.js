@@ -137,6 +137,41 @@ function check() {
     if (roundTrip(g, 'secret ' + k, 600)) trips++;
     done++;
   }));
+  // the newer raiders: a shield that only a flank gets round, a mechanic who plates the others, a long gun that warns first
+  const field = () => { const g = battle({ region: 'desert', mission: 'defend', time: 'day', level: 12, rows: Array(13).fill('.............'), well: true, params: { enemies: 5 } }, { gear: { armor: 3 } }); g.bots = []; g.queue = []; g.checkMission = () => {}; g.evNext = g.dropNext = -1; g.barrels = []; for (let i = 0; i < 80; i++) g.update(); return g; };
+  const put = (g, kind, x, y, o) => { const e = g.makeTank('e', kind, x, y, Object.assign({ aiTimer: 1e9 }, o)); g.tanks.push(e); return e; };
+  attempt('warden', () => {
+    for (const [a, from, held] of [[0, [40, 0], true], [0, [-40, 0], false], [0, [0, 40], false], [Math.PI / 2, [0, 40], true], [-2.4, [-30, -28], true], [-2.4, [30, 28], false]]) {
+      const g = field(), e = put(g, 5, 96, 96, { dummy: true }), n = Math.hypot(from[0], from[1]);
+      e.free = true; e.a = a;
+      g.bullets.push({ id: 9999, x: 104 + from[0], y: 104 + from[1], vx: -from[0] / n, vy: -from[1] / n, dir: 0, speed: 2.5, dmg: 1, power: false, owner: g.players[0].tank, team: 'p', dead: false, age: 0 });
+      for (let i = 0; i < 30; i++) g.update();
+      if ((e.hp === 2) !== held) throw new Error('heading ' + a + ' from ' + from + ' left it with ' + e.hp);
+    }
+  });
+  attempt('mechanic', () => {
+    const g = field(), o = put(g, 0, 96, 60, { dummy: true }), e = put(g, 6, 116, 60);
+    for (let i = 0; i < 400; i++) g.update();
+    if (o.hp !== 2) throw new Error('the jeep has ' + o.hp);
+    if (e.link) throw new Error('still at work on a car that needs nothing');
+  });
+  attempt('long gun', () => {
+    const g = field(), p = g.players[0].tank, e = put(g, 7, p.x, 30, { dir: 2 });
+    p.shield = 0; e.aimCd = 1;
+    let warned = 0, was = p.hp;
+    for (let i = 0; i < 300 && p.hp === was; i++) { e.special = 1e9; g.update(); if (e.aimT > 0) warned++; }
+    if (p.hp === was || warned < 60) throw new Error('hit ' + (p.hp !== was) + ' after ' + warned + ' ticks of warning');
+  });
+  attempt('daily tasks', () => {
+    const Q = TB.quests;
+    for (let d = 0; d < 200; d++) for (const u of [1, 3, 9, 40]) { const l = Q.pick('day ' + d, u); if (l.length !== 3 || new Set(l).size !== 3) throw new Error('day ' + d + ' at stage ' + u + ' has ' + l); }
+    for (let d = 0; d < 60; d++) {
+      const save = { unlocked: 40, dirhams: 0, falcons: 1, stats: {} };
+      const s = { kills: [30, 0, 0, 0, 0, 5, 0, 0], maxCombo: 5, furies: 3, crates: 2, barrels: 5, weaponKills: 4, eliteKills: 4, deaths: 0 };
+      for (let k = 0; k < 2; k++) for (const veh of ['guard', 'gazelle', 'mountain', 'archer']) for (const duel of [false, true]) Q.count(save, 'day ' + d, { s, won: true, mode: 'daily', waves: 5, together: true, veh, duel });
+      if (save.dirhams !== 3 * Q.REWARD + Q.BONUS || save.falcons !== 2) throw new Error('day ' + d + ' paid ' + save.dirhams);
+    }
+  });
   attempt('damaged save', () => {
     const g = battle(L.get(1)), d = JSON.parse(JSON.stringify(R.pack(g)));
     for (const bad of [null, {}, Object.assign({}, d, { v: 0 }), Object.assign({}, d, { map: 'x' }), Object.assign({}, d, { table: [] })]) {

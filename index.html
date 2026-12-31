@@ -576,6 +576,18 @@ button.pill{color:inherit;font:inherit;cursor:pointer}
 .pill.rank img{width:20px;height:20px}
 .xpbar{display:inline-block;width:40px;height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
 .xpbar i{display:block;height:100%;background:var(--gold)}
+.pill.quests img{width:20px;height:20px}
+.pill.quests.all{border-color:#5BD17A;color:#BFF3CD}
+.qlist{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px}
+.quest{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;text-align:start;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:14px;padding:9px 12px}
+.quest img{width:40px;height:40px}
+.quest b{color:var(--cream);font-size:.95rem;line-height:1.35}
+.quest .qbar{height:7px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:6px}
+.quest .qbar i{display:block;height:100%;background:var(--gold)}
+.quest small{color:var(--sand);font-weight:800;white-space:nowrap}
+.quest.done{border-color:rgba(91,209,122,.6);background:rgba(60,150,90,.16)}
+.quest.done .qbar i{background:#5BD17A}
+.quest.done small{color:#8FE8A8}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 .day{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:10px;padding:6px 1px;text-align:center;font-size:.7rem;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted)}
 .day img{width:26px;height:26px}
@@ -660,7 +672,7 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
     <div class="logo">
       <canvas id="logo" aria-label="حُرّاس الواحة"></canvas>
       <div class="sub">احمِ بئر الواحة من عصابة العقارب</div>
-      <div class="purse"><span class="pill"><i class="coin"></i><b id="m-coins">٠</b> درهم</span><span class="pill"><i class="star"></i><b id="m-stars">٠</b></span><span class="pill rank" id="m-rank"><img id="m-rank-ico" alt=""><b id="m-rank-name"></b><i class="xpbar"><i id="m-xp"></i></i></span></div>
+      <div class="purse"><span class="pill"><i class="coin"></i><b id="m-coins">٠</b> درهم</span><span class="pill"><i class="star"></i><b id="m-stars">٠</b></span><button class="pill quests" id="m-quests" aria-label="مهام اليوم"><img id="m-quests-ico" alt=""><span>المهام</span> <b id="m-quests-n">٠ / ٣</b></button><span class="pill rank" id="m-rank"><img id="m-rank-ico" alt=""><b id="m-rank-name"></b><i class="xpbar"><i id="m-xp"></i></i></span></div>
     </div>
     <div class="menu-btns">
       <div class="update" id="update" hidden><span id="upd-text"></span><div class="row"><button class="btn" id="b-upd">حدّث الآن</button><button class="btn ghost" id="upd-later">لاحقاً</button></div></div>
@@ -999,6 +1011,15 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
   </div>
 </section>
 
+<section id="quests" class="overlay" hidden>
+  <div class="card">
+    <h2>مهام اليوم</h2>
+    <p id="q-say"></p>
+    <div class="qlist" id="q-list"></div>
+    <button class="btn" id="q-close">حسناً</button>
+  </div>
+</section>
+
 <section id="cardbox" class="overlay" hidden>
   <div class="card">
     <h2>بطاقة انتصارك</h2>
@@ -1041,6 +1062,7 @@ textarea.code{width:100%;min-height:90px;direction:ltr;border-radius:12px;border
 <script src="js/audio.js"></script>
 <script src="js/mate.js"></script>
 <script src="js/village.js"></script>
+<script src="js/quests.js"></script>
 <script src="js/game.js"></script>
 <script src="js/resume.js"></script>
 <script src="js/fx.js"></script>

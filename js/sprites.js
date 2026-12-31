@@ -533,6 +533,37 @@
         for (let y = 0; y <= 6; y++) { px(6, y, 3); px(9, y, 2); }
         px(6, 0, 1); px(9, 0, 1);
         break;
+      // The warden: a wide curved shield on struts in front of a small tracked car
+      case 'warden':
+        tread(2, 3, 5, 15, true); tread(11, 3, 5, 15, false);
+        hull(5, 5, 10, 14); turret(6, 7, 9, 10, true);
+        px(5, 12, 5); px(10, 12, 5); px(3, 4, 1); px(12, 4, 1); px(4, 4, 2); px(11, 4, 2);
+        for (let x = 0; x <= 15; x++) { const y = x < 2 || x > 13 ? 3 : x < 4 || x > 11 ? 2 : 1; px(x, y - 1, '#D6E8FA'); px(x, y, '#86A9CC'); px(x, y + 1, '#2C3E55'); }
+        for (const x of [2, 5, 10, 13]) px(x, x < 4 || x > 11 ? 2 : 1, 5);
+        px(7, 0, 1); px(8, 0, 1); px(7, 3, 3); px(8, 3, 1); px(7, 4, 3); px(8, 4, 1); px(7, 5, 3); px(8, 5, 1);
+        break;
+      // The mechanic: a boxy van with a crane arm and a welding tip, tools in the back
+      case 'fixer':
+        wheel(2, 3, 4); wheel(12, 3, 4); wheel(2, 10, 4); wheel(12, 10, 4);
+        rect(4, 2, 8, 13, 2);
+        for (let x = 4; x <= 11; x++) { px(x, 2, 3); px(x, 3, 4); px(x, 14, 1); }
+        for (let y = 2; y <= 14; y++) { px(4, y, 3); px(11, y, 1); }
+        for (let y = 6; y <= 12; y++) for (let x = 5; x <= 10; x++) px(x, y, 1);
+        for (const [x, y] of [[7, 7], [8, 7], [6, 8], [9, 8], [6, 9], [9, 9], [7, 10], [8, 10], [5, 9], [10, 8], [7, 6], [8, 11]]) px(x, y, 3);
+        for (let y = 0; y <= 5; y++) px(9, y, y % 2 ? 5 : 3);
+        px(8, 0, '#7FE0C8'); px(9, 0, '#F2FFFB'); px(10, 0, '#7FE0C8');
+        for (let x = 4; x <= 11; x++) px(x, 13, '#4FB9A2');
+        break;
+      // The long gun: a low narrow hull with outriggers and a barrel nearly as long as the car
+      case 'sniper':
+        tread(3, 2, 6, 15, true); tread(11, 2, 6, 15, false);
+        hull(5, 6, 10, 15);
+        for (const [x, y] of [[2, 14], [1, 15], [13, 14], [14, 15], [2, 7], [1, 6], [13, 7], [14, 6]]) px(x, y, 3);
+        turret(6, 9, 9, 13, true); px(6, 10, 4); px(9, 12, 5);
+        for (let y = 0; y <= 10; y++) { px(7, y, 3); px(8, y, 1); }
+        for (const y of [0, 1]) { px(6, y, 1); px(9, y, 1); }
+        px(7, 0, 5); px(8, 0, 5); px(7, 5, 4);
+        break;
       // Commander Salem's white car, a green pennant at the back
       case 'vip':
         wheel(2, 3, 4); wheel(12, 3, 4); wheel(2, 10, 4); wheel(12, 10, 4);

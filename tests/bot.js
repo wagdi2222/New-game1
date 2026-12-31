@@ -129,6 +129,11 @@ class Bot {
     if (plan.kill && plan.o) Object.assign(plan, mid(plan.o));
     const d = Math.hypot(plan.x - me.x, plan.y - me.y), lob = g.vehOf(this.pid).lob;
     if (plan.kill && d < 112 && (lob || g.openLine(me.x, me.y, plan.x, plan.y, plan.r + 2))) {
+      if (plan.o && !lob && g.shieldedFrom && g.shieldedFrom(plan.o, me.x, me.y)) {
+        if (p.blocked && r() < 0.05) this.side = -(this.side || 1);
+        inp.ang = Math.atan2(plan.y - me.y, plan.x - me.x) + (this.side || 1) * (d < 40 ? 1.7 : 1.1);
+        return;
+      }
       const want = Math.atan2(plan.y - me.y, plan.x - me.x) + this.err, off = Math.abs(wrap(want - p.a));
       if (off > 0.12 || (d > 80 && !lob)) inp.ang = want;
       inp.fire = off < 0.3;

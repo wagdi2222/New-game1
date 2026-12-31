@@ -34,6 +34,8 @@
     s.perks = Object.assign({ owned: [], armor: '', cannon: '', engine: '' }, s.perks);
     if (!Array.isArray(s.perks.owned)) s.perks.owned = [];
     s.kit = s.kit ? 1 : 0;
+    // the newer kinds of raider this player has been told about
+    if (!Array.isArray(s.met)) s.met = [];
     // story scenes already seen, by key
     if (!Array.isArray(s.scenes)) s.scenes = [];
     // battles lost in a row on each campaign stage: after three, Commander Salem offers help
@@ -221,7 +223,7 @@
 
   // ---------- screens ----------
   const SCREENS = ['menu', 'oasis', 'online', 'journey', 'souq', 'medals', 'help', 'play', 'editor'];
-  const OVERLAYS = ['settings', 'briefing', 'pause', 'result', 'over', 'codebox', 'gift', 'cardbox', 'tutor', 'duelbox', 'rushbox'];
+  const OVERLAYS = ['settings', 'briefing', 'pause', 'result', 'over', 'codebox', 'gift', 'quests', 'cardbox', 'tutor', 'duelbox', 'rushbox'];
   let screen = 'menu', paused = false, run = null, curtainTimer = 0, playersWanted = 1, musicKey = '', myPid = 0, names = null, onlinePick = false;
   const PLAYER_COLORS = ['#5BD17A', '#6FB3F2', '#B994F0', '#F5A253'];
 
@@ -253,6 +255,7 @@
     if (TB.story.active()) { TB.story.end(); return true; }
     if (open('settings')) { closeSettings(); return true; }
     if (open('codebox')) { $('codebox').hidden = true; return true; }
+    if (open('quests')) { $('quests').hidden = true; return true; }
     if (open('briefing')) { $('briefing').hidden = true; return true; }
     if (open('duelbox')) { $('duelbox').hidden = true; return true; }
     if (open('rushbox')) { goMenu(); return true; }
@@ -310,6 +313,7 @@
     $('b-keep').hidden = !kept;
     if (kept) $('b-keep-name').textContent = battleName(kept);
     villageStrip();
+    questPill();
     const rank = myRank();
     $('m-rank-ico').src = V('rank:' + rank.index);
     $('m-rank-name').textContent = rank.name;
@@ -429,6 +433,41 @@
   }
   $('g-take').onclick = takeGift;
   $('gift').addEventListener('click', e => { if (e.target === $('gift')) takeGift(); });
+
+  // ---------- today's three tasks ----------
+  const questIcon = k => (k === 'warden' ? V('vehicle:warden:enemy') : k === 'foe' ? ICON.foe : k === 'star' ? ICON.star : k === 'fury' ? ICON.fury : k === 'crate' ? ICON.crate : k === 'barrel' ? ICON.barrel : k === 'missile' ? ICON.wpn.missile
+    : k === 'duel' ? V('duel') : k === 'p2' ? ICON.p2 : TB.consts.VEHICLES[k] ? vehIcon(k, 'p1') : ICON.pu[k]);
+  function questPill() {
+    const list = TB.quests.today(save, L.dayKey()), n = list.filter(q => q.done).length;
+    $('m-quests-ico').src = ICON.pu.dates;
+    $('m-quests-n').textContent = fmt(n) + ' / ' + fmt(list.length);
+    $('m-quests').classList.toggle('all', n === list.length);
+  }
+  function openQuests() {
+    const list = TB.quests.today(save, L.dayKey()), box = $('q-list'), all = list.every(q => q.done);
+    box.textContent = '';
+    for (const q of list) {
+      const row = el('div', 'quest' + (q.done ? ' done' : '')), mid = el('div'), bar = el('div', 'qbar'), fill = el('i');
+      fill.style.width = Math.round(q.have / q.n * 100) + '%';
+      bar.append(fill); mid.append(el('b', null, q.text(fmt(q.n))), bar);
+      row.append(img(questIcon(q.icon)), mid, el('small', null, q.done ? 'تمّت ✓' : fmt(q.have) + ' / ' + fmt(q.n)));
+      box.append(row);
+    }
+    $('q-say').textContent = all ? 'أحسنت! أنجزت مهام اليوم كلها. غداً ثلاث مهام جديدة.' : 'لكل مهمة ' + fmt(TB.quests.REWARD) + ' درهماً. أنجز الثلاث فتأخذ ' + fmt(TB.quests.BONUS) + ' درهماً وصقراً. تُحسب من أي معركة تكملها.';
+    $('quests').hidden = false;
+  }
+  $('m-quests').onclick = openQuests;
+  $('q-close').onclick = () => { $('quests').hidden = true; };
+  $('quests').addEventListener('click', e => { if (e.target === $('quests')) $('quests').hidden = true; });
+  // After a battle is banked: what it did for today's tasks, told once the medals have been shown
+  function countQuests(r) {
+    if (r.tutorial) return;
+    const mine = game.players[myPid] && game.players[myPid].veh;
+    const got = TB.quests.count(save, L.dayKey(), { s: r.stats || {}, won: r.duel ? !!r.iWon : !!r.won, duel: !!r.duel, waves: r.waves || 0, mode: run.mode, veh: mine, together: !!(r.mate || r.online || r.players > 1) });
+    const say = got.done.map(q => [questIcon(q.icon), 'مهمة اليوم تمّت', q.text(fmt((TB.quests.POOL.find(x => x.text === q.text) || {}).n)) + ' (+' + fmt(q.reward) + ' درهماً)']);
+    if (got.all) say.push([ICON.pu.dates, 'أنجزت مهام اليوم كلها!', '+' + fmt(TB.quests.BONUS) + ' درهماً وصقر هدية']);
+    say.forEach((a, i) => setTimeout(() => { gtoast(...a); TB.audio.play('coin'); }, 1500 + i * 2600));
+  }
 
   // ---------- install ----------
   let installPrompt = null;
@@ -832,7 +871,8 @@
       [8, 'جسر خشبي', 'طريقك بين الجزر. تغرقه القنابل والبراميل والطوربيدات، ثم يصلحه الغوّاصون بعد تسع ثوانٍ']];
     for (const [type, name, text] of TERRAIN) $('help-terrain').append(item(V('terrain:' + type), name, text));
     const C = TB.consts;
-    const FOE_HELP = ['سريع لكنه ضعيف', 'يطلق رشقتين متتاليتين', 'تقذف من فوق الجدران؛ ابتعد عن الدائرة الحمراء', 'يزرع ألغاماً خلفه؛ دمّرها بقذيفة', 'مدرّع ثقيل يحتاج ٤ إصابات'];
+    const FOE_HELP = ['سريع لكنه ضعيف', 'يطلق رشقتين متتاليتين', 'تقذف من فوق الجدران؛ ابتعد عن الدائرة الحمراء', 'يزرع ألغاماً خلفه؛ دمّرها بقذيفة', 'مدرّع ثقيل يحتاج ٤ إصابات',
+      'ترسه الأمامي يصدّ القذائف؛ التفّ حوله وأصبه من جنبه أو خلفه', 'لا يطلق النار، لكنه يضيف درعاً لرفاقه؛ دمّره أولاً', 'يصوّب من بعيد بخط أحمر طويل؛ تحرّك حين يصير الخط أصفر'];
     C.ENEMY.forEach((e, k) => $('help-foes').append(item(V('vehicle:' + e.design + ':enemy'), e.name, FOE_HELP[k] + ' (' + fmt(e.score) + ' نقطة)')));
     const BOSS_HELP = {
       king: 'زعيم الصحراء: يرتجف ثم يندفع نحو من يقف في خطّه ويحطّم الطين، ويطلق من كلّابتيه',
@@ -1046,6 +1086,8 @@
     { id: 'digger', name: 'صائد الكنوز', desc: 'اجمع عشر قطع من خريطة الكنوز', icon: V('treasure'), test: () => save.pieces.length >= 10 },
     { id: 'secret', name: 'كاشف الأسرار', desc: 'افز بمرحلة سرّية', icon: V('treasure'), test: () => Object.keys(save.secret).length > 0 },
     { id: 'settler', name: 'عامر الواحة', desc: 'ابلغ عشر درجات من البناء في واحتك', icon: V('oasis'), test: () => TB.village.total(save.village) >= 10 },
+    { id: 'flank', name: 'كاسر التروس', desc: 'دمّر خمسة عشر من حاملي الترس', icon: V('vehicle:warden:enemy'), test: () => (save.stats.wardens || 0) >= 15 },
+    { id: 'diligent', name: 'المواظب', desc: 'أنجز مهام اليوم كلها في خمسة أيام', icon: ICON.pu.dates, test: () => (save.stats.questDays || 0) >= 5 },
     { id: 'fleet', name: 'أسطول الواحة', desc: 'خض معركة بكل واحدة من العربات الأربع', icon: V('vehicle:R:p1'), test: () => VEH_ORDER.every(v => (save.stats.vehs || []).includes(v)) },
   ];
   function checkMedals(result) {
@@ -1280,6 +1322,10 @@
       toast(text);
       if (hosting()) NET.capture('toast', text);
     } else if (name === 'chest') foundPiece(data.n);
+    else if (name === 'foe') {
+      const tip = { 5: 'أصبه من جنبه أو من خلفه، فترسه يصدّ ما أمامه', 6: 'يضيف درعاً لرفاقه، فدمّره أولاً', 7: 'إذا صار خطّه الأحمر أصفر فتحرّك فوراً' }[data.kind], foe = TB.consts.ENEMY[data.kind];
+      if (tip && !save.met.includes(data.kind)) { save.met.push(data.kind); persist(); gtoast(V('vehicle:' + foe.design + ':enemy'), 'عدو جديد: ' + foe.name, tip); }
+    }
     else if (name === 'falcons') {
       if (data.pid === myPid) { save.falcons = data.n; persist(); }
       else if (hosting()) NET.capture('falcons', data);
@@ -1314,6 +1360,8 @@
     if (r.won && run.mode !== 'rush' && r.bossType && r.stats.boss && !save.stats.bossTypes.includes(r.bossType)) save.stats.bossTypes.push(r.bossType);
     if (r.won && r.mate && !r.duel) save.stats.mated = (save.stats.mated || 0) + 1;
     if (run.mode === 'daily' && !save.stats.daily.includes(r.stage.daily)) save.stats.daily.push(r.stage.daily);
+    save.stats.wardens = (save.stats.wardens || 0) + ((r.stats.kills || [])[5] || 0);
+    countQuests(r);
   }
 
   // A duel's results: the winner, everyone's hits (and flags), and what I earned
