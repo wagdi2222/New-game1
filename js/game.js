@@ -7,7 +7,9 @@
   const S = TB.sprites;
 
   const FIELD = 208, NC = 52;
-  const EMPTY = 0, MUD = 1, STONE = 2, WATER = 3, PALM = 4, DUNE = 5, QUICK = 6, SALT = 7, BRIDGE = 8;
+  const EMPTY = 0, MUD = 1, STONE = 2, WATER = 3, PALM = 4, DUNE = 5, QUICK = 6, SALT = 7, BRIDGE = 8, GLASS_A = 9, GLASS_B = 10;
+  // a copper mirror fills a whole tile and stands on its diagonal: A leans like \ and B like /
+  const glass = c => c === GLASS_A || c === GLASS_B;
   const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
   const WELL = { x: 96, y: 192 };
   const P_SPAWN = [{ x: 64, y: 192 }, { x: 128, y: 192 }, { x: 32, y: 192 }, { x: 160, y: 192 }];
@@ -54,6 +56,10 @@
   };
   // the third chapter: the vizier's submarine, out of reach under water, surfacing around the islands to fire
   BOSSES.sub = { id: 'sub', tag: 'تغوص وتصعد حيث لا تتوقع', name: 'الغوّاصة العملاقة', short: 'الغوّاصة', arrives: 'وصلت', design: 'sub', pal: 'sea', speed: 1.1, bullet: 2.8, score: 8000, coins: 400, fire: 1 };
+  // the fourth chapter: the brass giant, with plates turning about it and a beam that the city's mirrors throw around
+  BOSSES.titan = { id: 'titan', tag: 'حارس المدينة الذي لا ينام', name: 'مارد النحاس', short: 'المارد', arrives: 'استيقظ', design: 'titan', pal: 'brass', speed: 0.36, bullet: 2.6, score: 9000, coins: 450, fire: 0.8 };
+  // its three plates: how far out they turn and half the arc each covers; the beam: the warning, the moment it holds still, the fire
+  const PLATE_R = 21, PLATE_ARC = 0.52, BEAM_WARN = 58, BEAM_LOCK = 22, BEAM_FIRE = 48, MAX_TURNS = 6;
   // her decks: x of the two bridgeless berths in the middle strait, the side channels, and the three bridges (x of their middle)
   const SUB_ROW = 80, SUB_MID = [64, 112], SUB_SIDE = [0, 176], SUB_BRIDGES = [56, 104, 152], BRIDGE_REPAIR = 540;
   // What the guardians can build between waves of the survival arena, with the dirhams the battle has earned
@@ -161,7 +167,7 @@
   }
 
   const hit = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-  const solid = c => c === MUD || c === STONE || c === WATER;
+  const solid = c => c === MUD || c === STONE || c === WATER || c >= GLASS_A;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   // Headings: 0 points right and they grow clockwise; ANG holds the four old directions (up, right, down, left)
   const ANG = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
@@ -411,7 +417,7 @@
     parse(rows, waypoints, well) {
       this.map.fill(EMPTY);
       this.road.fill(0);
-      const TYPES = { '#': MUD, '@': STONE, '~': WATER, '%': PALM, '-': DUNE, '*': QUICK, ':': SALT, B: WATER, w: WATER, b: BRIDGE, v: BRIDGE };
+      const TYPES = { '#': MUD, '@': STONE, '~': WATER, '%': PALM, '-': DUNE, '*': QUICK, ':': SALT, B: WATER, w: WATER, b: BRIDGE, v: BRIDGE, m: GLASS_A, n: GLASS_B };
       // road codes: 3 railway, 4 and 5 planks laid for crossing sideways and up or down
       const ROAD = { '=': 2, r: 3, h: 4, u: 5, b: 4, v: 5 };
       const HALF = {
@@ -462,14 +468,14 @@
     // After the whole map changes: list the cells that move, and paint everything again
     refreshGround() {
       this.animCells = [];
-      for (let i = 0; i < this.map.length; i++) if (this.map[i] === WATER || this.map[i] === QUICK || this.map[i] === BRIDGE) this.animCells.push(i);
+      for (let i = 0; i < this.map.length; i++) if (this.map[i] === WATER || this.map[i] === QUICK || this.map[i] === BRIDGE || glass(this.map[i])) this.animCells.push(i);
       this.redrawTerrain();
     }
 
     // ---------- terrain drawing ----------
     paintCell(cx, cy) {
       const i0 = cy * NC + cx, type = this.map[i0], road = this.road[i0], d = this.bgImg.data;
-      const drawn = type === MUD || type === STONE || type === WATER || type === DUNE || type === QUICK || type === SALT || type === BRIDGE ? type : EMPTY;
+      const drawn = type === MUD || type === STONE || type === WATER || type === DUNE || type === QUICK || type === SALT || type === BRIDGE || glass(type) ? type : EMPTY;
       const low = drawn !== MUD && drawn !== STONE;
       // around the islands the sea is pale and foamy where it meets the sand
       const sea = drawn === WATER && this.region === 'pearl', dry = (ax, ay) => { if (ax < 0 || ay < 0 || ax >= NC || ay >= NC) return false; const c = this.map[ay * NC + ax]; return c !== WATER && c !== BRIDGE && this.road[ay * NC + ax] < 4; };
@@ -708,7 +714,7 @@
       const d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / (d || 1), uy = (y1 - y0) / (d || 1);
       for (let k = 8; k < d - stop; k += 3) {
         const x = x0 + ux * k, y = y0 + uy * k, c = this.cellAt(x, y);
-        if (c === MUD || c === STONE) return false;
+        if (c === MUD || c === STONE || glass(c)) return false;
         if (this.well && !this.well.dead && hit(x - 2, y - 2, 4, 4, this.well.x, this.well.y, 16, 16)) return false;
       }
       return true;
@@ -826,7 +832,7 @@
         if (t.btype === 'ship') return this.broadside(t);
         // the king snaps both claws; the chief fires a wider fan once he is angry
         const fan = (t.btype === 'chief' || t.btype === 'sultan') && t.phase >= 3;
-        const offs = t.btype === 'king' ? [-12, 12] : t.btype === 'catapult' ? [0] : fan ? [-14, -7, 0, 7, 14] : [-10, 0, 10];
+        const offs = t.btype === 'titan' ? (t.phase >= 3 ? [-15, -5, 5, 15] : [-13, 13]) : t.btype === 'king' ? [-12, 12] : t.btype === 'catapult' ? [0] : fan ? [-14, -7, 0, 7, 14] : [-10, 0, 10];
         // the guns follow a guardian who stands off to one side
         const front = ANG[t.dir], seen = this.whirl > 0 || t.btype === 'train' ? null : this.bossAim(t, front, 0.9), aim = seen == null ? front : seen;
         for (const off of offs) this.shoot(t, fan ? off * 0.7 : off, speed, 1, false, fan ? aim + off * 0.016 : aim);
@@ -1198,7 +1204,7 @@
     // Nothing solid between two points (guns shoot in straight lines, at any angle)
     clearLine(x0, y0, x1, y1) {
       const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3);
-      for (let i = 1; i < n; i++) { const c = this.cellAt(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); if (c === MUD || c === STONE) return false; }
+      for (let i = 1; i < n; i++) { const c = this.cellAt(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); if (c === MUD || c === STONE || glass(c)) return false; }
       return true;
     }
     updateBuilds() {
@@ -1367,7 +1373,7 @@
           this.tanks.push(p);
         } else {
           const e = this.makeTank('e', s.kind, s.x, s.y);
-          e.bonus = s.bonus;
+          e.bonus = !!s.bonus;
           this.meet(s.kind);
           if (s.kind >= 0 && (s.elite || (this.stage.params || {}).elite || Math.random() < this.eliteChance())) this.makeElite(e, s.elite || (this.stage.params || {}).elite || ELITE_ORDER[Math.floor(Math.random() * ELITE_ORDER.length)]);
           if (s.kind < 0) {
@@ -1390,7 +1396,7 @@
     hardBlocked(e, d) {
       const s = e.size, x = e.x + DX[d] * 4, y = e.y + DY[d] * 4;
       if (x < 0 || y < 0 || x > FIELD - s || y > FIELD - s) return true;
-      return this.cellsIn(x, y, s, s, c => c === STONE || c === WATER) > 0;
+      return this.cellsIn(x, y, s, s, c => c === STONE || c === WATER || glass(c)) > 0;
     }
 
     brickAhead(e) {
@@ -1421,7 +1427,7 @@
       const cost = new Array(N * N).fill(1);
       for (let ty = 0; ty < N; ty++) for (let tx = 0; tx < N; tx++) for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
         const c = this.map[(ty * 4 + y) * NC + tx * 4 + x], i = ty * N + tx;
-        if (c === WATER || c === STONE) cost[i] = Infinity; else if (c === MUD) cost[i] = Math.max(cost[i], 3); else if (c === DUNE) cost[i] = Math.max(cost[i], 1.6);
+        if (c === WATER || c === STONE || glass(c)) cost[i] = Infinity; else if (c === MUD) cost[i] = Math.max(cost[i], 3); else if (c === DUNE) cost[i] = Math.max(cost[i], 1.6);
       }
       const dist = new Array(N * N).fill(Infinity), open = [tile(goal.y) * N + tile(goal.x)];
       dist[open[0]] = 0;
@@ -1627,6 +1633,7 @@
       if (e.btype === 'train') { this.rail(e, spec, confused); return true; }
       if (e.btype === 'sub') { this.dive(e, spec, confused); return true; }
       if (e.btype === 'driller') return this.drill(e, spec, confused);
+      if (e.btype === 'titan') return this.titanAct(e, spec, confused);
       if (e.btype === 'sultan' && this.sultanAct(e, spec, confused)) return true;
       if (e.btype !== 'king' && e.btype !== 'sultan' && !(e.btype === 'chief' && e.phase >= 3)) return false;
       if (e.windup > 0) {
@@ -1797,6 +1804,178 @@
       }
     }
 
+    // ---------- the City of Brass: mirrors, and the giant ----------
+    // Something at x, y flying along vx, vy: the way it goes on after the mirror it is about to cross, or null
+    glance(x, y, vx, vy, step) {
+      const c = this.cellAt(x, y);
+      if (!glass(c)) return null;
+      const lx = x - Math.floor(x / 16) * 16, ly = y - Math.floor(y / 16) * 16;
+      const off = c === GLASS_A ? ly - lx : lx + ly - 16, rate = c === GLASS_A ? vy - vx : vx + vy;
+      if (off * rate >= 0 || Math.abs(off) > Math.abs(rate) * step) return null;
+      return c === GLASS_A ? [vy, vx] : [-vy || 0, -vx || 0];
+    }
+    // A shell off a mirror keeps its owner and hits harder the first time
+    turnShell(b, v) {
+      b.vx = v[0]; b.vy = v[1];
+      b.dir = nearDir(Math.atan2(b.vy, b.vx), -1);
+      b.turns = (b.turns || 0) + 1;
+      b.hits = null;
+      this.vfx('A', Math.round(b.x), Math.round(b.y), headCode(Math.atan2(b.vy, b.vx)));
+      this.sound('glance');
+      if (b.turns > MAX_TURNS) this.killBullet(b, true);
+    }
+    // The line a beam (or a shell) would follow from a point: the corners it turns at, and what stops it
+    trace(x, y, a, turns, reach) {
+      let [vx, vy] = unit(a), n = 0;
+      const pts = [[x, y]];
+      for (let k = 0; k < reach; k += 2) {
+        x += vx * 2; y += vy * 2;
+        if (x < 0 || y < 0 || x > FIELD || y > FIELD) { pts.push([x, y]); return { pts, end: 'edge', n }; }
+        const c = this.cellAt(x, y);
+        if (c === MUD || c === STONE) { pts.push([x, y]); return { pts, end: c === MUD ? 'mud' : 'stone', n }; }
+        if (this.well && !this.well.dead && hit(x - 1, y - 1, 2, 2, this.well.x, this.well.y, 16, 16)) { pts.push([x, y]); return { pts, end: 'well', n }; }
+        const v = this.glance(x, y, vx, vy, 2.02);
+        if (v) { pts.push([x, y]); if (++n > turns) return { pts, end: 'glass', n }; [vx, vy] = v; }
+      }
+      pts.push([x, y]);
+      return { pts, end: 'far', n };
+    }
+    // How far a point is from such a line, counting from its segment number 'from'
+    offLine(pts, px, py, from) {
+      let best = 1e9;
+      for (let i = from || 0; i + 1 < pts.length; i++) {
+        const [ax, ay] = pts[i], bx = pts[i + 1][0] - ax, by = pts[i + 1][1] - ay, n = bx * bx + by * by;
+        const u = n ? Math.max(0, Math.min(1, ((px - ax) * bx + (py - ay) * by) / n)) : 0;
+        best = Math.min(best, Math.hypot(px - ax - bx * u, py - ay - by * u));
+      }
+      return best;
+    }
+    // The plates turn with the clock, so a guest's phone shows them just where the host has them
+    plateA(e) { return e.phase >= 2 ? -this.t * 0.021 : this.t * 0.013; }
+    plated(e, x, y, vx, vy) {
+      if (e.dead || e.phase >= 3 || e.stun > 0) return null;
+      const dx = x - e.x - 16, dy = y - e.y - 16, d = Math.hypot(dx, dy);
+      if (d > PLATE_R + 2 || d < PLATE_R - 6 || dx * vx + dy * vy >= 0) return null;
+      const a = Math.atan2(dy, dx) - this.plateA(e);
+      for (let k = 0; k < 3; k++) if (Math.abs(wrap(a - k * Math.PI * 2 / 3)) < PLATE_ARC) {
+        const nx = dx / d, ny = dy / d, q = 2 * (vx * nx + vy * ny);
+        return [vx - q * nx, vy - q * ny];
+      }
+      return null;
+    }
+    beams(e) { return e.phase >= 3 ? [e.a, e.a + Math.PI] : [e.a]; }
+    titanAct(e, spec, confused) {
+      if (e.rage > 0) { e.rage--; e.moving = false; e.anim++; return true; }
+      if (e.beamCd == null) e.beamCd = 200;
+      if (e.aimT > 0) {
+        e.moving = false;
+        const p = this.nearestGuardian(e), left = e.aimT - BEAM_FIRE;
+        if (p && !confused && (left > BEAM_LOCK || left <= 0)) e.aimA = toward(e.aimA, Math.atan2(p.y + 8 - e.y - 16, p.x + 8 - e.x - 16), left > 0 ? 0.03 : 0.0045);
+        if (left === 0) { this.sound('beam'); this.vfx('S', 3); }
+        if (left <= 0) this.burn(e);
+        if (--e.aimT <= 0) { e.beamCd = (e.phase >= 3 ? 170 : e.phase >= 2 ? 220 : 280) + Math.random() * 90; e.cooldown = 40; }
+        return true;
+      }
+      if (--e.beamCd <= 0 && !confused && !(e.hold > 0)) {
+        const p = this.nearestGuardian(e);
+        if (!p) { e.beamCd = 40; return false; }
+        e.aimA = Math.atan2(p.y + 8 - e.y - 16, p.x + 8 - e.x - 16);
+        e.aimT = BEAM_WARN + BEAM_FIRE;
+        e.burnt = [];
+        e.moving = false;
+        this.sound('charge');
+        return true;
+      }
+      // its fists go through walls of clay and copper sheet
+      if (e.blocked) this.smashAhead(e);
+      return false;
+    }
+    // One tick of the beam: each thing it touches is hurt once per beam
+    burn(e) {
+      const once = k => { if (e.burnt.includes(k)) return false; e.burnt.push(k); return true; };
+      for (const a of this.beams(e)) {
+        const b = this.trace(e.x + 16 + Math.cos(a) * 15, e.y + 16 + Math.sin(a) * 15, a, 4, 420), [ex, ey] = b.pts[b.pts.length - 1];
+        if (e.aimT % 5 === 0) this.vfx('b', Math.round(Math.max(2, Math.min(FIELD - 2, ex))), Math.round(Math.max(2, Math.min(FIELD - 2, ey))));
+        for (const t of this.tanks) {
+          if (t === e || t.dead || t.dig >= 2 || t.shield > 0 || this.offLine(b.pts, t.x + t.size / 2, t.y + t.size / 2) > 7 || !once(t.id)) continue;
+          if (t.team === 'p') this.damagePlayer(t, 1, null); else this.damageEnemy(t, 1, null);
+        }
+        if (b.end === 'well' && once('well')) this.damageWell(1);
+        if (b.end === 'mud' && e.aimT % 6 === 0) {
+          const cx = Math.floor(ex / 4) & ~1, cy = Math.floor(ey / 4) & ~1;
+          for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (this.map[(cy + oy) * NC + cx + ox] === MUD) this.setCell(cx + ox, cy + oy, EMPTY);
+        }
+        // thrown back at it by the mirrors: nothing hurts the giant more
+        if (b.n && this.offLine(b.pts, e.x + 16, e.y + 16, 1) < 12 && once('self')) {
+          this.vfx('T', Math.round(e.x + 16), Math.round(e.y - 4), 'أصابه شعاعه!', '#FFE27A');
+          this.stats.backfire = (this.stats.backfire || 0) + 1;
+          this.addFury(this.nearestGuardian(e) ? this.nearestGuardian(e).pid : 0, 20);
+          this.damageEnemy(e, Math.max(4, Math.round(e.max * 0.08)), null);
+          if (e.dead) return;
+        }
+      }
+    }
+    titanPhase(e) {
+      const next = e.hp <= e.max * 0.33 ? 3 : e.hp <= e.max * 0.67 ? 2 : 1;
+      if (next <= e.phase) return;
+      e.phase = next;
+      e.rage = 50; e.aimT = 0; e.beamCd = 90;
+      this.vfx('C', next === 2 ? 'المارد غاضب!' : 'سقطت صفائحه!', next === 2 ? 'انعكس دوران الصفائح، ونادى حرّاسه' : 'صار مكشوفاً، لكن شعاعه من الجهتين', '255,122,74');
+      this.vfx('R', Math.round(e.x + 16), Math.round(e.y + 16));
+      this.vfx('S', 5);
+      this.sound('roar');
+      this.vibrate([80, 40, 120]);
+      if (next === 3) for (let k = 0; k < 3; k++) { const a = this.plateA(e) + k * 2.09; this.vfx('b', Math.round(e.x + 16 + Math.cos(a) * PLATE_R), Math.round(e.y + 16 + Math.sin(a) * PLATE_R)); }
+      let n = 0;
+      for (const sp of TOP_SPAWNS) {
+        if (n >= 2) break;
+        if (this.tanks.some(t => !t.dead && hit(sp.x, sp.y, 16, 16, t.x, t.y, t.size, t.size)) || this.cellsIn(sp.x, sp.y, 16, 16, solid)) continue;
+        this.spawns.push({ team: 'e', x: sp.x, y: sp.y, t: 60, kind: next === 2 ? [5, 1][n] : [0, 6][n], bonus: n === 0 });
+        n++;
+      }
+    }
+    drawPlates(g, e, x, y) {
+      const a0 = this.plateA(e);
+      g.lineCap = 'butt';
+      for (let k = 0; k < 3; k++) {
+        const a = a0 + k * Math.PI * 2 / 3, cx = x + 16, cy = y + 16, arc = (r, w, c, s0, s1) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(cx, cy, r, a - s0, a + s1); g.stroke(); };
+        g.globalAlpha = 0.3; g.strokeStyle = '#000'; g.lineWidth = 4; g.beginPath(); g.arc(cx + 1, cy + 2, PLATE_R, a - PLATE_ARC, a + PLATE_ARC); g.stroke(); g.globalAlpha = 1;
+        arc(PLATE_R, 5, '#3A2508', PLATE_ARC + 0.03, PLATE_ARC + 0.03);
+        arc(PLATE_R, 3.4, '#C08A2C', PLATE_ARC, PLATE_ARC);
+        arc(PLATE_R + 1, 1.1, '#FFE9A0', PLATE_ARC * 0.9, PLATE_ARC * 0.5);
+        for (const q of [-0.36, 0, 0.36]) { g.fillStyle = '#5A3E0E'; g.fillRect(this.fine(cx + Math.cos(a + q) * PLATE_R) - 0.6, this.fine(cy + Math.sin(a + q) * PLATE_R) - 0.6, 1.2, 1.2); }
+      }
+    }
+    drawBeams(g, e) {
+      const left = e.aimT - BEAM_FIRE;
+      for (const a of this.beams(e)) {
+        const { pts } = this.trace(e.x + 16 + Math.cos(a) * 15, e.y + 16 + Math.sin(a) * 15, a, 4, 420);
+        const path = (w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+        g.lineCap = g.lineJoin = 'round';
+        if (left > 0) {
+          const lock = left <= BEAM_LOCK;
+          g.setLineDash(lock ? [] : [3, 3]); g.lineDashOffset = -this.t * 0.5;
+          path(lock ? 1.6 : 1, lock ? ((this.t >> 1) & 1 ? '#FFF0B0' : '#FF9A4A') : 'rgba(255,70,50,0.85)');
+          g.setLineDash([]);
+        } else {
+          const w = Math.min(1, (BEAM_FIRE - e.aimT + 2) / 6, e.aimT / 8), wob = 0.85 + 0.15 * Math.sin(this.t * 1.3);
+          path(11 * w * wob, 'rgba(255,110,40,0.28)'); path(6.5 * w * wob, 'rgba(255,170,70,0.75)'); path(2.6 * w, '#FFFBE0');
+        }
+      }
+    }
+    // Where a guardian's shell would go after the mirror it is pointed at: a faint dotted line
+    drawBank(g, t) {
+      const [hx, hy] = unit(t.a), b = this.trace(t.x + 8 + hx * 8, t.y + 8 + hy * 8, t.a, 2, 190);
+      if (!b.n) return;
+      g.fillStyle = '#FFE9A0';
+      let k = 0;
+      for (let i = 1; i + 1 < b.pts.length; i++) {
+        const [ax, ay] = b.pts[i], dx = b.pts[i + 1][0] - ax, dy = b.pts[i + 1][1] - ay, n = Math.hypot(dx, dy);
+        for (let q = 5; q < n; q += 5, k++) { g.globalAlpha = Math.max(0, 0.8 - k * 0.035); g.fillRect(this.fine(ax + dx * q / n) - 0.6, this.fine(ay + dy * q / n) - 0.6, 1.2, 1.2); }
+      }
+      g.globalAlpha = 1;
+    }
+
     // ---------- the islands' bridges and pearls ----------
     // A blast sinks the planks around it, but never the ones a car stands on; the divers mend them after a while
     breakBridge(x, y, reach) {
@@ -1844,7 +2023,7 @@
         const reach = new Set(), todo = [[P_SPAWN[0].x / 8, P_SPAWN[0].y / 8]];
         while (todo.length) {
           const [x, y] = todo.pop(), k = y * M + x;
-          if (x < 0 || y < 0 || x >= M || y >= M || reach.has(k) || this.cellsIn(x * 8, y * 8, 16, 16, c => c === STONE || c === WATER || (!mud && c === MUD))) continue;
+          if (x < 0 || y < 0 || x >= M || y >= M || reach.has(k) || this.cellsIn(x * 8, y * 8, 16, 16, c => c === STONE || c === WATER || glass(c) || (!mud && c === MUD))) continue;
           reach.add(k);
           todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
         }
@@ -2073,7 +2252,7 @@
         for (let oy = -reach; oy <= reach; oy += step) for (let ox = -reach; ox <= reach; ox += step) {
           const sx = Math.round((x + ox) / 4) * 4, sy = Math.round((y + oy) / 4) * 4, d = Math.hypot(ox, oy);
           if (d >= bd || sx < 0 || sy < 0 || sx > FIELD - 32 || sy > FIELD - 32) continue;
-          if (this.cellsIn(sx, sy, 32, 32, c => c === STONE || c === WATER)) continue;
+          if (this.cellsIn(sx, sy, 32, 32, c => c === STONE || c === WATER || glass(c))) continue;
           if (this.well && hit(sx, sy, 32, 32, this.well.x - 8, this.well.y - 8, 32, 32)) continue;
           if (this.barrels.some(b => !b.dead && hit(sx, sy, 32, 32, b.x, b.y, 8, 8))) continue;
           best = { x: sx, y: sy }; bd = d;
@@ -2326,6 +2505,8 @@
         const steps = Math.ceil(b.speed / 2), s = b.speed / steps;
         for (let i = 0; i < steps && !b.dead; i++) {
           b.x += b.vx * s; b.y += b.vy * s;
+          const v = this.region === 'brass' && this.glance(b.x, b.y, b.vx, b.vy, s * 1.01);
+          if (v) { if (!b.turns && b.team === 'p') { b.dmg++; b.bank = true; } this.turnShell(b, v); if (b.dead) break; }
           this.bulletStep(b);
         }
       }
@@ -2340,6 +2521,15 @@
         this.killBullet(b, true);
         if (b.team === 'p') this.sound('wall');
         return;
+      }
+      const giant = this.boss;
+      if (giant && giant.btype === 'titan' && b.team === 'p' && !b.fury) {
+        const v = this.plated(giant, b.x, b.y, b.vx, b.vy);
+        if (v) {
+          if (!(giant.shieldT > this.t)) { giant.shieldT = this.t + 70; this.vfx('T', Math.round(giant.x + 16), Math.round(giant.y - 4), 'ارتدّت عن الصفيحة', '#FFE9A0'); }
+          this.turnShell(b, v);
+          return;
+        }
       }
       const terrain = this.bulletTerrain(b);
       if (terrain) {
@@ -2560,6 +2750,11 @@
         this.sound('stone');
         return;
       }
+      if (b.bank && by != null) {
+        this.stats.banks = (this.stats.banks || 0) + 1;
+        this.addScore(50);
+        this.vfx('T', Math.round(t.x + t.size / 2), Math.round(t.y - 6), 'ضربة مرآة! +٥٠', '#FFE27A');
+      }
       this.damageEnemy(t, b.dmg, by);
       if (by != null && this.perkOf(by, 'cannon') === 'shrapnel') this.splinter(b.x, b.y, by, t);
     }
@@ -2601,6 +2796,7 @@
         if (e.btype === 'chief') this.chiefPhase(e);
         if (e.btype === 'sultan') this.sultanPhase(e);
         if (e.btype === 'sub') this.subPhase(e);
+        if (e.btype === 'titan') this.titanPhase(e);
         if (e.kind < 0 && by != null) this.addFury(by, 2);
         return;
       }
@@ -3042,7 +3238,7 @@
       for (let i = 0; i < 60; i++) {
         const x = i === 0 && nx != null ? nx : Math.floor(Math.random() * 25) * 8, y = i === 0 && ny != null ? ny : Math.floor(Math.random() * 25) * 8;
         if (this.well && hit(x, y, 16, 16, 80, 176, 48, 32)) continue;
-        if (this.cellsIn(x, y, 16, 16, c => c === STONE || c === WATER) > 2) continue;
+        if (this.cellsIn(x, y, 16, 16, c => c === STONE || c === WATER || glass(c)) > 2) continue;
         if (this.towers.some(t => !t.dead && hit(x, y, 16, 16, t.x, t.y, 16, 16))) continue;
         if (this.cages.some(c => !c.open && hit(x, y, 16, 16, c.x, c.y, 16, 16))) continue;
         this.powerup = { type, x, y, t: 0 };
@@ -4333,7 +4529,9 @@
       if (this.hill) this.drawHill(g);
       for (const m of this.mirages) this.drawMirage(g, m);
       if (this.train) this.drawTrain(g);
+      if (this.region === 'brass' && this.state === 'play') for (const pl of this.players) if (pl.tank && !pl.ai) this.drawBank(g, pl.tank);
       for (const t of this.tanks) this.drawTank(g, t);
+      if (this.boss && this.boss.btype === 'titan' && this.boss.aimT > 0 && !this.boss.dead) this.drawBeams(g, this.boss);
       if (this.carpet) this.drawCarpet(g, this.carpet);
       if (this.bolts.length) this.drawBolts(g);
       for (const f of this.flags) {
@@ -4566,16 +4764,17 @@
         const gt = t.ghostT || 0, fade = 16;
         g.globalAlpha = gt < GHOST_OFF - fade ? 1 : gt < GHOST_OFF ? 1 - 0.82 * (gt - GHOST_OFF + fade) / fade : gt < GHOST_CYCLE - fade ? 0.18 + 0.06 * ((this.t >> 2) & 1) : 0.18 + 0.82 * (gt - GHOST_CYCLE + fade) / fade;
       }
-      if (t.aimT > 0) {
+      if (t.aimT > 0 && t.btype !== 'titan') {
         // taking aim: a red line grows out of the gun, so there is time to dodge
         const far = t.kind >= 0 && ENEMY[t.kind].sniper;
         g.fillStyle = far && t.aimT <= SNIPE_LOCK ? '#FFF0B0' : (this.t >> 1) & 1 ? (far ? 'rgba(255,60,40,0.95)' : 'rgba(255,70,50,0.75)') : far ? 'rgba(255,120,90,0.8)' : 'rgba(255,150,110,0.5)';
         let reach = 46;
-        if (far) for (reach = 10; reach < 210; reach += 4) { const c = this.cellAt(x + 8 + hx * reach, y + 8 + hy * reach); if (c === MUD || c === STONE) break; }
+        if (far) for (reach = 10; reach < 210; reach += 4) { const c = this.cellAt(x + 8 + hx * reach, y + 8 + hy * reach); if (c === MUD || c === STONE || glass(c)) break; }
         for (let k = 10; k < reach; k += far ? 3 : 5) g.fillRect(this.fine(x + 8 + hx * k) - 0.5, this.fine(y + 8 + hy * k) - 0.5, far ? 1.35 : 1, far ? 1.35 : 1);
       }
       const paint = el && t.elite === 'gold' && pal === 'enemy' ? 'gold' : pal, step = (t.anim >> 2) & 1;
       this.drawTurned(g, d => S.vehicle(design, paint, step, d), t.a, x, y);
+      if (t.btype === 'titan' && t.phase < 3) this.drawPlates(g, t, x, y);
       g.globalAlpha = 1;
       if (t.shield > 0) g.drawImage((t.size === 32 ? fx.shieldBig : fx.shield)[(this.t >> 1) & 1], x, y);
       if (t.team === 'e' && this.whirl > 0) g.drawImage(fx.swirl[(this.t >> 2) & 3], x + (t.size - 16) / 2, y + (t.size - 16) / 2);
@@ -4925,5 +5124,5 @@
   }
 
   TB.Game = Game;
-  TB.consts = { BOSSES, BASES, CAPS_TO_WIN, FIELD, NC, EMPTY, MUD, STONE, WATER, PALM, DUNE, QUICK, BRIDGE, BUILDS, BUILD_ORDER, BUILD_TIME, WELL, P_SPAWN, TOP_SPAWNS, ENEMY, BOSS, PLAYER, DIFF, POWERUPS, FORTRESS, PALETTES, WEAPONS, AMMO, WEAPON_NAME, PERKS, VEHICLES, VEHICLE_ORDER, ELITES, ELITE_ORDER, CARDS, CARD_ORDER };
+  TB.consts = { BOSSES, BASES, CAPS_TO_WIN, FIELD, NC, EMPTY, MUD, STONE, WATER, PALM, DUNE, QUICK, BRIDGE, GLASS_A, GLASS_B, BUILDS, BUILD_ORDER, BUILD_TIME, WELL, P_SPAWN, TOP_SPAWNS, ENEMY, BOSS, PLAYER, DIFF, POWERUPS, FORTRESS, PALETTES, WEAPONS, AMMO, WEAPON_NAME, PERKS, VEHICLES, VEHICLE_ORDER, ELITES, ELITE_ORDER, CARDS, CARD_ORDER };
 })();

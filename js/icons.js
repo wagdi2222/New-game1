@@ -19,6 +19,7 @@
     enemy: ['#141317', '#38363F', '#6A6773', '#C9C6D2', '#D2412E'],
     wood: ['#2A1E14', '#6E4322', '#A86B3C', '#E2C9A0', '#D2412E'],
     ship: ['#3E2412', '#7A4A24', '#A86B3C', '#F1E4C8', '#D2412E'],
+    brass: ['#3A2508', '#96681A', '#D2A038', '#FFE9A0', '#FF6A2A'],
     sea: ['#16323C', '#2F5C68', '#4F8794', '#B9E2E6', '#E0442E'],
     vip: ['#4A4038', '#C9C2B2', '#F6F2E8', '#FFFFFF', '#1F8A55'],
   };
@@ -175,6 +176,12 @@
       barrel(29.7, 3, 4.6, 13, p) + `<ellipse cx="32" cy="33" rx="9" ry="12" fill="url(#tur)" ${O}/><path d="M23.5 38H40.5" stroke="${p[4]}" stroke-width="3.4"/>` +
       `<circle cx="32" cy="29" r="4" fill="${INK}"/><circle cx="32" cy="29" r="2.2" fill="#9CE8FF"/>` +
       `<path d="M25 62Q28.5 58 32 62Q35.5 58 39 62" stroke="${p[3]}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,
+    // the brass giant: fists and shoulders, a dome with one burning eye, the furnace at its back
+    titan: p => `<rect x="19" y="44" width="10" height="17" rx="3" fill="${p[1]}" ${O}/><rect x="35" y="44" width="10" height="17" rx="3" fill="${p[1]}" ${O}/>` +
+      [10, 54].map(x => `<rect x="${x - 4}" y="14" width="8" height="18" rx="3" fill="${p[1]}" ${O}/><circle cx="${x}" cy="12" r="8.5" fill="url(#tur)" ${O}/><path d="M${x - 4} 6V10M${x} 5V9M${x + 4} 6V10" stroke="${p[0]}" stroke-width="1.8" stroke-linecap="round"/>`).join('') +
+      `<circle cx="32" cy="36" r="20" fill="url(#hull)" ${O}/><path d="M15 40H49" stroke="#4C9A86" stroke-width="3"/>` + [11, 53].map(x => `<circle cx="${x}" cy="31" r="9" fill="url(#tur)" ${O}/><circle cx="${x}" cy="31" r="2.6" fill="#4C9A86"/>`).join('') +
+      `<rect x="24" y="44" width="16" height="9" rx="2" fill="${p[4]}" ${O}/><path d="M28 45V52M32 45V52M36 45V52" stroke="${p[0]}" stroke-width="2"/>` +
+      `<circle cx="32" cy="25" r="12" fill="url(#tur)" ${O}/><path d="M32 27V36" stroke="#4C9A86" stroke-width="2.6"/><rect x="23" y="16" width="18" height="7" rx="3.5" fill="${INK}"/><rect x="25" y="17.5" width="14" height="4" rx="2" fill="${p[4]}"/><circle cx="32" cy="19.5" r="2" fill="#FFF3B0"/>`,
     // the vizier's armoured locomotive, nose up: plough, riveted boiler and smokestack, driving wheels and a gun cab
     train: p => [8, 22, 36, 50].map(y => wheel(3, y, 8, 11, p) + wheel(53, y, 8, 11, p)).join('') +
       `<path d="M14 12L32 1L50 12Z" fill="${p[4]}" ${O}/><path d="M20 10L32 3.5L44 10" stroke="${p[0]}" stroke-width="1.6" fill="none"/>` +
@@ -305,6 +312,11 @@
     sultan: () => vehicle('sultan', 'enemy'),
     train: () => vehicle('train', 'enemy'),
     sub: () => vehicle('sub', 'sea'),
+    titan: () => vehicle('titan', 'brass'),
+    // a copper mirror on its plinth, with a shell glancing off it
+    mirror: () => svg(`<path d="M20 6H44L58 20V44L44 58H20L6 44V20Z" fill="#4C9A86" ${O}/><path d="M22 10H42L54 22" stroke="#93DCC6" stroke-width="2.4" fill="none" stroke-linecap="round"/>` +
+      `<path d="M16 48L48 16" stroke="${INK}" stroke-width="11" stroke-linecap="round"/><path d="M16 48L48 16" stroke="#C98A2E" stroke-width="7.5" stroke-linecap="round"/><path d="M15 46L46 15" stroke="#FFE9A0" stroke-width="3.2" stroke-linecap="round"/>` +
+      `<path d="M4 32H27V8" stroke="#FF6A2A" stroke-width="3.4" fill="none" stroke-dasharray="5 3.4"/><path d="M21 13L27 4L33 13Z" fill="#FF6A2A" ${O}/>`),
     // what the guardians build between waves
     bwall: () => svg(`<rect x="8" y="12" width="48" height="42" rx="3" fill="#5A4B36" ${O}/>` + [[10, 14, 20], [32, 14, 22], [10, 24.5, 10], [22, 24.5, 20], [44, 24.5, 10], [10, 35, 20], [32, 35, 22], [10, 45.5, 10], [22, 45.5, 20], [44, 45.5, 10]].map(([x, y, w], k) =>
       `<rect x="${x}" y="${y}" width="${w}" height="8" rx="1.6" fill="${k % 3 ? '#C9B48E' : '#B39C72'}"/><path d="M${x + 1.5} ${y + 1.4}H${x + w - 1.5}" stroke="#EFE2C4" stroke-width="1.6" stroke-linecap="round"/>`).join('')),
@@ -506,6 +518,11 @@
       `<path d="M24 41Q34 34 44 44" stroke="${INK}" stroke-width="7" fill="none"/><path d="M24 41Q34 34 44 44" stroke="#BC8D58" stroke-width="4" fill="none" stroke-dasharray="3 1.4"/>` +
       `<path d="M12 41Q13 30 10 24" stroke="#7A4E2A" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M10 24Q2 20 -1 27M10 24Q18 18 22 25M10 24Q6 15 0 16M10 24Q14 14 20 15" stroke="#3E9A4A" stroke-width="3.2" fill="none" stroke-linecap="round"/>` +
       `<circle cx="54" cy="44" r="4" fill="#FFFFFF" stroke="${INK}" stroke-width="1.8"/><path d="M8 57Q14 54 20 57M34 59Q40 56 46 59" stroke="#C9F6FA" stroke-width="2" fill="none" stroke-linecap="round"/>`),
+    // the City of Brass: green copper domes and a golden gate under a dusky sky
+    brass: () => vignette([[0, '#5B3F7A'], [1, '#FFB66A']],
+      `<circle cx="49" cy="13" r="5" fill="#FFF1B0" stroke="${INK}" stroke-width="2"/><g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"><path d="M4 60V38H18V60ZM46 60V38H60V60Z" fill="#C8962E"/>` +
+      `<path d="M2 38Q3 27 11 22Q19 27 20 38ZM44 38Q45 27 53 22Q61 27 62 38Z" fill="#4C9A86"/><path d="M18 60V32H46V60Z" fill="#E2B24A"/><path d="M15 32Q16 16 32 8Q48 16 49 32Z" fill="#5FAE99"/><path d="M25 60V48Q32 38 39 48V60Z" fill="#3A2508"/></g>` +
+      `<path d="M22 28Q24 19 31 15" stroke="#B6F0DD" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M32 8V3" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><circle cx="32" cy="3" r="2" fill="#F2C24E"/><path d="M-4 58H68V70H-4Z" fill="#B7926F" stroke="${INK}" stroke-width="2.2"/>`),
     // the salt flats: a white crust in polygons, a pink brine lake and the railway on the horizon
     salt: () => vignette([[0, '#8CC9EE'], [1, '#FBE9F0']],
       `<circle cx="46" cy="16" r="6" fill="#FFF1B0" stroke="${INK}" stroke-width="2"/><path d="M-4 34H68V70H-4Z" fill="#F2F4F5" stroke="${INK}" stroke-width="2.2"/>` +

@@ -1,6 +1,6 @@
 // The journey: six regions, twenty-four stages with different missions and a final battle in the gang's lair,
 // then a second chapter on the salt flats ending with the armoured train, a third on the pearl islands ending
-// with the giant submarine, endless stages after that,
+// with the giant submarine, a fourth in the City of Brass ending with the brass giant, endless stages after that,
 // a daily challenge everyone shares, and codes for sharing maps made in the editor.
 // Maps are 13x13 tiles of 16px:
 //   .  sand        #  mud wall     @  fort stone   ~  water       %  palm        -  dune       *  quicksand
@@ -10,6 +10,7 @@
 //   =  the dry bed of a wadi, where the flash floods run
 //   :  salt crust, smooth and slippery      r  railway sleepers and rails (ground the armoured train runs on)
 //   b v  wooden bridge crossed sideways / up and down (a blast sinks it for a while)      h u  the same planks, too strong to sink
+//   m n  copper mirrors standing on the slant of \ and /: shells and beams glance off them
 (function () {
   'use strict';
   const TB = window.TB = window.TB || {};
@@ -28,13 +29,15 @@
     salt: { name: 'سبخة الملح', maqam: 'ajam', mix: [3, 4, 4, 4, 4], icon: 'salt', chapter: 2 },
     // the third chapter: sandy islands in a turquoise sea, joined by wooden bridges
     pearl: { name: 'جزر اللؤلؤ', maqam: 'nawaathar', mix: [4, 4, 4, 2, 4], icon: 'pearl', chapter: 3 },
+    // the fourth chapter: the City of Brass out of the old tales, with its copper mirrors
+    brass: { name: 'مدينة النحاس', maqam: 'nikriz', mix: [3, 4, 3, 2, 4], icon: 'brass', chapter: 4 },
   };
-  const FINALE = 'harra', CHAPTER2 = 'salt', CHAPTER3 = 'pearl';
-  const LATER = [FINALE, CHAPTER2, CHAPTER3];
+  const FINALE = 'harra', CHAPTER2 = 'salt', CHAPTER3 = 'pearl', CHAPTER4 = 'brass';
+  const LATER = [FINALE, CHAPTER2, CHAPTER3, CHAPTER4];
   const regionIndex = r => (LATER.includes(r) ? REGION_ORDER.length + LATER.indexOf(r) : REGION_ORDER.indexOf(r));
   // the endless arenas after the journey visit the salt flats and the islands too; the survival arena, with its
   // big land bosses and its building between waves, stays on solid ground
-  const ROTATION = REGION_ORDER.concat(CHAPTER2, CHAPTER3), DRY = REGION_ORDER.concat(CHAPTER2);
+  const ROTATION = REGION_ORDER.concat(CHAPTER2, CHAPTER3, CHAPTER4), DRY = REGION_ORDER.concat(CHAPTER2, CHAPTER4);
 
   const MISSIONS = {
     defend: { name: 'دافع عن البئر', well: true },
@@ -98,6 +101,13 @@
     { region: 'pearl', mission: 'vip', time: 'day', seed: 353, name: 'موكب الجسور', brief: 'سأعبر الجسور بنفسي لأطمئن على الغوّاصين. احمِ عربتي من جزيرة إلى جزيرة حتى أنهي جولتي.' },
     { region: 'pearl', mission: 'survive', time: 'night', seed: 367, tune: { well: 3 }, name: 'ليلة المنارة', brief: 'انطفأت المنارة، والعصابة تعبر الجسور في الظلام. أضواء عربتك تكشف ما أمامك وتكشفك أيضاً، فأطفئها حين تريد أن تختبئ. اصمد حتى الفجر.' },
     { region: 'pearl', mission: 'boss', time: 'dusk', seed: 373, tune: { well: 1 }, final: true, epilogue: 'end3', name: 'الغوّاصة العملاقة', brief: 'الوزير في غوّاصة عملاقة تحت الماء! لا تصيبها وهي غاطسة. راقب الفقاعات لتعرف أين تصعد، واضربها وهي على السطح، وابتعد عن الجسر حين ترى طوربيدها قادماً.' },
+    // ---------- the fourth chapter: with the key he hid, the vizier wakes the giant of the City of Brass ----------
+    { region: 'brass', mission: 'defend', time: 'day', seed: 431, name: 'بوابة النحاس', brief: 'هذه مدينة النحاس التي حكت عنها الجدّات! مراياها المائلة تردّ القذيفة إلى جهة أخرى، فأصب بها من يختبئ خلف الجدران. لكن احذر: قذائفهم ترتدّ أيضاً.' },
+    { region: 'brass', mission: 'rescue', time: 'dawn', seed: 443, tune: { spare: 1, tough: 2 }, name: 'أسرى المرايا', brief: 'حبس الوزير صنّاع النحاس في أقفاص ليصلحوا له المارد. حطّم الأقفاص وأعد الصنّاع إلى البئر.' },
+    { region: 'brass', mission: 'towers', time: 'day', seed: 457, tune: { well: 1, towerHp: 24 }, name: 'أبراج المرايا', brief: 'أبراج الوزير تحرس ساحات المدينة. اهدمها كلها، وتذكّر أن القذيفة التي ترتدّ عن المرآة تضرب أقوى.' },
+    { region: 'brass', mission: 'intercept', time: 'dusk', seed: 461, tune: { wagons: 6, wagonHp: 9 }, name: 'قافلة التروس', brief: 'عربات الوزير تحمل تروس المارد إلى ساحة القصر. أوقفها قبل أن تخرج من المدينة!' },
+    { region: 'brass', mission: 'survive', time: 'night', seed: 479, tune: { well: 3 }, name: 'ليلة الهمس', brief: 'في الليل تهمس تماثيل المدينة، والعصابة تتسلّل بين المرايا. راقب اللمعان واصمد حتى الفجر.' },
+    { region: 'brass', mission: 'boss', time: 'dusk', seed: 487, tune: { well: 5 }, final: true, epilogue: 'end4', name: 'مارد النحاس', brief: 'استيقظ المارد! صفائحه تدور حوله وتردّ القذائف، فأطلق من الفراغ بينها. وحين يحمرّ خطّه ابتعد: شعاعه ينعكس في المرايا، وقد يعود إليه هو!' },
   ];
 
   // Stages that no road leads to: each opens when enough pieces of the treasure map have been dug up
@@ -124,7 +134,7 @@
     return !!(o.road && o.road.has(x + ',' + y));
   }
 
-  const MIRROR = { '[': ']', ']': '[', '{': '}', '}': '{' };
+  const MIRROR = { '[': ']', ']': '[', '{': '}', '}': '{', m: 'n', n: 'm' };
 
   // ---------- region painters ----------
   function painter(grid, rand, mirrored) {
@@ -283,8 +293,39 @@
     for (let x = 0; x < 13; x++) grid[0][x] = '.';
   }
 
+  // The City of Brass: short walls of weathered copper and gold blocks along paved streets, basins of quicksilver,
+  // and slanted mirrors out in the open, each with clear ground on all four sides so a shell can come and go
+  PAINT.brass = function (grid, rand, k) {
+    const { line, put, blob, ri } = painter(grid, rand, true);
+    for (const y of [2, 5, 8]) for (const x of [0, 3]) {
+      if (rand() < 0.12) continue;
+      if (rand() < 0.55) line(x + ri(0, 1), y, ri(2, 3), true, '#'); else line(x + ri(0, 2), y - ri(0, 1), ri(2, 3), false, '#');
+    }
+    for (let i = 0; i < 1 + k; i++) put(ri(0, 5), ri(2, 9), '@');
+    for (let i = 0; i < 2; i++) blob(ri(0, 5), ri(1, 10), 2, 1, '-', 0.8);
+    if (rand() < 0.7) { const y = ri(4, 7); put(6, y, '~'); if (rand() < 0.5) { put(5, y, '~'); } }
+    glasses(grid, rand, 2 + Math.round(k));
+  };
+  function glasses(grid, rand, pairs) {
+    const { put, ri } = painter(grid, rand, true), done = [];
+    for (let tries = 0; tries < 60 && done.length < pairs; tries++) {
+      const x = ri(1, 5), y = ri(2, 9);
+      if (done.some(([a, b]) => Math.abs(a - x) + Math.abs(b - y) < 3)) continue;
+      done.push([x, y]);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) put(x + dx, y + dy, '.');
+    }
+    for (const [x, y] of done) put(x, y, rand() < 0.5 ? 'm' : 'n');
+  }
+  // The giant's court: a wide open square with mirrors round it and a few low walls to hide behind
+  function court(grid, rand) {
+    const { put, line, ri } = painter(grid, rand, true);
+    line(ri(0, 1), 6, 2, true, '#'); line(ri(3, 4), 9, 2, true, '#'); put(ri(0, 1), 9, '#'); put(ri(0, 2), 3, '#');
+    put(0, ri(4, 5), '@'); put(ri(0, 5), 10, '-'); put(ri(1, 4), 5, '-');
+    for (const [x, y] of [[2, 4 + ri(0, 1)], [4, 7], [1, 8]]) put(x, y, rand() < 0.5 ? 'm' : 'n');
+  }
+
   // ---------- reachability: steel, water and boats block, everything else can be crossed or shot ----------
-  const blocked = ch => ch === '@' || ch === '~' || ch === 'B' || ch === 'w' || ch === '{' || ch === '}' || ch === '/' || ch === '\\';
+  const blocked = ch => ch === '@' || ch === '~' || ch === 'B' || ch === 'w' || ch === 'm' || ch === 'n' || ch === '{' || ch === '}' || ch === '/' || ch === '\\';
   function flood(grid, sx, sy) {
     const seen = new Set([sx + ',' + sy]), queue = [[sx, sy]];
     while (queue.length) {
@@ -332,10 +373,11 @@
     const grid = Array.from({ length: 13 }, () => Array(13).fill('.'));
     const boss = def.mission === 'boss';
     const sea = def.region === CHAPTER3, deep = boss && sea;
-    const painted = (deep ? lagoon(grid, rand) : PAINT[def.region](grid, rand, boss ? Math.max(0, k - 0.5) : k)) || {};
+    const square = boss && def.region === CHAPTER4;
+    const painted = (deep ? lagoon(grid, rand) : square ? court(grid, rand) : PAINT[def.region](grid, rand, boss ? Math.max(0, k - 0.5) : k)) || {};
     const wadiRow = painted.wadi == null ? null : painted.wadi;
     // The boss is 32px wide: thin the arena out so it has room to move
-    if (boss && !deep) for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (grid[y][x] !== '.' && grid[y][x] !== 'B' && grid[y][x] !== '=' && rand() < 0.2) grid[y][x] = '.';
+    if (boss && !deep && !square) for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (grid[y][x] !== '.' && grid[y][x] !== 'B' && grid[y][x] !== '=' && rand() < 0.2) grid[y][x] = '.';
     // The armoured train's line crosses the salt flats two tiles below the gates
     const rails = boss && def.region === CHAPTER2 ? 2 : null;
     // The pirate ship sails the two water tiles down the left edge; the top row stays a way past it
@@ -438,7 +480,7 @@
       case 'vip': return { vipHp: 8 };
       case 'intercept': return { wagons: 4 + (regionIdx >= 3 ? 1 : 0), wagonHp: 4 + Math.floor(regionIdx / 2) };
       case 'survive': return { seconds: Math.min(120, 60 + regionIdx * 15) };
-      case 'boss': return { bossHp: region === FINALE ? 150 : region === CHAPTER2 ? 100 : region === CHAPTER3 ? 120 : Math.min(110, 50 + regionIdx * 15), boss: BOSS_OF[region] };
+      case 'boss': return { bossHp: region === FINALE ? 150 : region === CHAPTER2 ? 100 : region === CHAPTER3 ? 120 : region === CHAPTER4 ? 165 : Math.min(110, 50 + regionIdx * 15), boss: BOSS_OF[region] };
     }
     return {};
   }
@@ -455,7 +497,7 @@
     };
   }
 
-  const BOSS_OF = { desert: 'king', oasis: 'fort', mountains: 'catapult', coast: 'ship', oldcity: 'chief', wadi: 'driller', harra: 'sultan', salt: 'train', pearl: 'sub' };
+  const BOSS_OF = { desert: 'king', oasis: 'fort', mountains: 'catapult', coast: 'ship', oldcity: 'chief', wadi: 'driller', harra: 'sultan', salt: 'train', pearl: 'sub', brass: 'titan' };
   const MISSION_CYCLE = ['defend', 'collect', 'towers', 'escort', 'rescue', 'survive', 'intercept', 'vip', 'boss'];
   const DEFAULT_BRIEF = {
     defend: 'موجة جديدة من العقارب تقترب. احمِ البئر.',
@@ -530,11 +572,12 @@
   }
 
   TB.levels = {
-    REGION_ORDER, REGIONS, MISSIONS, BOSS_OF, FINALE, CHAPTER2, CHAPTER3, ROTATION, mirror,
+    REGION_ORDER, REGIONS, MISSIONS, BOSS_OF, FINALE, CHAPTER2, CHAPTER3, CHAPTER4, ROTATION, mirror,
     count: CAMPAIGN.length,
     // the stages of the second chapter, on the journey map after the final battle
     chapter2: CAMPAIGN.map((d, i) => (d.region === CHAPTER2 ? i + 1 : 0)).filter(Boolean),
     chapter3: CAMPAIGN.map((d, i) => (d.region === CHAPTER3 ? i + 1 : 0)).filter(Boolean),
+    chapter4: CAMPAIGN.map((d, i) => (d.region === CHAPTER4 ? i + 1 : 0)).filter(Boolean),
     regionOf: n => CAMPAIGN[Math.min(n, CAMPAIGN.length) - 1].region,
     get(n) {
       if (n <= CAMPAIGN.length) return stageFrom(CAMPAIGN[n - 1], n, n - 1);

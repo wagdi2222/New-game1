@@ -97,11 +97,28 @@
         [0, 'طفت الغوّاصة على الماء بلا حراك، وخرج الوزير رافعاً رايته البيضاء!'],
         [0, 'أضاءت المنارة من جديد، وعادت مراكب الغوص تغنّي بين الجزر.'],
         [0, 'هذه أكبر لؤلؤة في البحر، أهداها لك أهل الجزر. أنت سيّد اللؤلؤ يا حارس!'],
+        [0, 'لكن الراية كانت خدعة! أفلت الوزير ليلاً ومعه مفتاح نحاسي عتيق... فالجزء الرابع ينتظرك!'],
+      ],
+    },
+    // ---------- part four: the City of Brass ----------
+    brass: {
+      title: 'الجزء الرابع', boss: 'titan', lines: [
+        [0, 'أترى القباب الخضراء يا حارس؟ إنها مدينة النحاس! ظننّاها حكاية من حكايات الجدّات.'],
+        [0, 'مراياها المائلة صنعها القدماء ليضيئوا الأزقّة. القذيفة ترتدّ عنها، فأصب بها من يختبئ.'],
+        [1, 'مفتاحي يوقظ مارد النحاس! صفائحه تردّ قذائفكم، وشعاعه يصل إلى كل زقاق.'],
+        [0, 'كل درع فيه فراغ، وكل شعاع قد يعود إلى صاحبه. هيّا إلى البوابة!'],
+      ],
+    },
+    end4: {
+      title: 'خاتمة الجزء الرابع', art: 'end4', lines: [
+        [0, 'انطفأت عين المارد، وصار تمثالاً يحرس الساحة كما كان قبل ألف عام.'],
+        [0, 'وانكسر المفتاح في يد الوزير، فلم يبقَ له مهرب. هذه المرة سلّمناه إلى قاضي الواحات!'],
+        [0, 'أشعل أهل المدينة مصابيحهم، فامتلأت المرايا نوراً. أنت سيّد النحاس يا حارس!'],
         [0, 'ومن ظنّ أنه رأى كل شيء... فليجرّب «الكابوس» من الإعدادات. إلى اللقاء!'],
       ],
     },
   };
-  const ORDER = ['desert', 'oasis', 'mountains', 'coast', 'oldcity', 'wadi', 'harra', 'end', 'salt', 'end2', 'pearl', 'end3'];
+  const ORDER = ['desert', 'oasis', 'mountains', 'coast', 'oldcity', 'wadi', 'harra', 'end', 'salt', 'end2', 'pearl', 'end3', 'brass', 'end4'];
 
   // ---------- the pictures: a 400x225 landscape per region, in layers that move a little ----------
   const lin = (id, stops, vertical) => `<linearGradient id="${id}" x1="0" y1="0" x2="${vertical ? 0 : 1}" y2="${vertical ? 1 : 0}">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`;
@@ -266,7 +283,34 @@
         `<g transform="translate(150 200)"><path d="M-15 0Q0 9 15 0Q12 -5 0 -5T-15 0Z" fill="#C98CA0" ${S}/><circle cx="0" cy="-7" r="7" fill="#FFFFFF" ${S}/><circle class="twinkle" cx="-2.4" cy="-9.4" r="2" fill="#DDE6FF"/></g></g>`,
     }),
   });
-  const SKY0 = { desert: '#F6A55E', oasis: '#6FC3E0', mountains: '#9C94CF', coast: '#7EC4F0', oldcity: '#2E2A66', wadi: '#5E6A7E', harra: '#1E1024', end: '#141E46', salt: '#7FC6EE', end2: '#1A2250', pearl: '#58C4E8', end3: '#241C54' };
+  // copper domes, a golden gate, slanted mirrors and the giant, for part four
+  const dome = (x, y, k, lit) => `<g transform="translate(${x} ${y}) scale(${k})"><rect x="-20" y="-22" width="40" height="22" fill="#C8962E" ${S}/><path d="M-22 -22Q-20 -48 0 -58Q20 -48 22 -22Z" fill="#4C9A86" ${S}/><path d="M-13 -28Q-12 -42 -2 -50" stroke="#93DCC6" stroke-width="3" fill="none" stroke-linecap="round"/>` +
+    `<path d="M0 -58V-68" stroke="${INK}" stroke-width="2"/><circle cx="0" cy="-69" r="2.6" fill="#F2C24E"/>` + [-11, 0, 11].map(q => `<path d="M${q - 3} -4V-11Q${q} -16 ${q + 3} -11V-4Z" fill="${lit ? '#FFE27A' : '#3A2508'}"/>`).join('') + `</g>`;
+  const looking = (x, y, k, flip) => `<g transform="translate(${x} ${y}) scale(${flip ? -k : k} ${k})"><path d="M-10 4H12L8 -2H-6Z" fill="#397A6A" ${S}/><path d="M-6 -2L-2 -30L12 -26L8 -2Z" fill="#C98A2E" ${S}/><path d="M-3 -4L0 -27L10 -24L6 -4Z" fill="#FFE9A0"/><path d="M0 -8L6 -22" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/></g>`;
+  const giant = (x, y, k, awake) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-16 0V-22H-4V0ZM4 0V-22H16V0Z" fill="#96681A" ${S}/><path d="M-24 -20L-28 -54Q0 -68 28 -54L24 -20Z" fill="#D2A038" ${S}/><path d="M-26 -36H26" stroke="#4C9A86" stroke-width="4"/>` +
+    `<path d="M-30 -52L-40 -22M30 -52L40 -22" stroke="${INK}" stroke-width="13" stroke-linecap="round"/><path d="M-30 -52L-40 -22M30 -52L40 -22" stroke="#D2A038" stroke-width="10" stroke-linecap="round"/><circle cx="-41" cy="-16" r="7" fill="#C08A2C" ${S}/><circle cx="41" cy="-16" r="7" fill="#C08A2C" ${S}/>` +
+    `<path d="M-13 -58Q-13 -82 0 -84Q13 -82 13 -58Z" fill="#E2B24A" ${S}/><rect x="-9" y="-73" width="18" height="6" rx="3" fill="${INK}"/>` + (awake ? `<rect class="flick" x="-7" y="-72" width="14" height="4" rx="2" fill="#FF6A2A"/>` : '') + `<rect x="-9" y="-34" width="18" height="10" rx="2" fill="${awake ? '#FF8A3A' : '#5A3E0E'}" ${S}/></g>`;
+  Object.assign(ART, {
+    brass: () => ({
+      defs: lin('sky', [[0, '#4A3A78'], [0.5, '#C2607A'], [1, '#FFC27A']], true) + glow('sunglow', '#FFD9A0'),
+      body: sun(306, 92, 18, '#FFF1C8') + birds(120, 58) + cloud(80, 40, 1, '#8A5A8C') +
+        `<g class="far"><path d="M-20 132H420V225H-20Z" fill="#8A5A5E"/>` + dome(40, 134, 0.62) + dome(96, 132, 0.78) + dome(258, 132, 0.7) + dome(372, 134, 0.82) + `</g>` +
+        `<g class="mid"><path d="M-20 154H420V225H-20Z" fill="#B7926F"/><path d="M-20 166H420M-20 182H420M40 154L20 225M120 154L108 225M200 154V225M280 154L292 225M360 154L380 225" stroke="#97745A" stroke-width="1.4"/>` +
+        giant(190, 178, 0.92, true) + looking(66, 176, 1.05) + looking(330, 176, 1.05, true) + `<path class="flick" d="M194 113L322 158L268 190" stroke="#FFC14A" stroke-width="3.4" fill="none" stroke-linejoin="round" opacity=".85"/></g>` +
+        `<g class="near"><path d="M-20 208H420V225H-20Z" fill="#8E6C50"/>` + tank(140, 206, 1.35) + `</g>`,
+    }),
+    end4: () => ({
+      defs: lin('sky', [[0, '#1C1A4A'], [0.6, '#5B3F7A'], [1, '#E58A5A']], true) + glow('sunglow', '#FFD9A0'),
+      body: [[30, 24], [84, 40], [146, 20], [236, 34], [306, 22], [374, 44], [200, 52]].map(([x, y]) => `<circle class="twinkle" cx="${x}" cy="${y}" r="1.4" fill="#FFF4D6"/>`).join('') +
+        [[110, 52, '#6FE0C0'], [282, 44, '#FFD36B'], [196, 24, '#FF9A6A']].map(([x, y, c]) => `<g transform="translate(${x} ${y})"><g class="burst" stroke="${c}" stroke-width="2" stroke-linecap="round">` +
+          Array.from({ length: 10 }, (_, k) => { const q = k / 10 * Math.PI * 2; return `<path d="M${(Math.cos(q) * 6).toFixed(1)} ${(Math.sin(q) * 6).toFixed(1)}L${(Math.cos(q) * 15).toFixed(1)} ${(Math.sin(q) * 15).toFixed(1)}"/>`; }).join('') + `</g></g>`).join('') +
+        `<g class="far"><path d="M-20 134H420V225H-20Z" fill="#4A3050"/>` + dome(44, 136, 0.7, true) + dome(108, 134, 0.85, true) + dome(292, 134, 0.85, true) + dome(362, 136, 0.7, true) + `</g>` +
+        `<g class="mid"><path d="M-20 156H420V225H-20Z" fill="#7A5A5A"/>` + giant(200, 172, 0.84) + looking(70, 176, 1) + looking(334, 176, 1, true) + `<path class="shimmer" d="M78 160L200 148L326 160" stroke="#FFE9A0" stroke-width="2.4" fill="none" opacity=".8"/>` +
+        [[130, 172], [164, 168], [240, 168], [272, 172]].map(([x, y]) => `<g class="lantern" transform="translate(${x} ${y})"><path d="M0 -28V-14" stroke="#6E4322" stroke-width="1.4"/><rect x="-4" y="-14" width="8" height="11" rx="2" fill="#FFD36B" ${S}/></g>`).join('') + `</g>` +
+        `<g class="near"><path d="M-20 208H420V225H-20Z" fill="#3A2438"/>` + tank(206, 206, 1.45) + `</g>`,
+    }),
+  });
+  const SKY0 = { desert: '#F6A55E', oasis: '#6FC3E0', mountains: '#9C94CF', coast: '#7EC4F0', oldcity: '#2E2A66', wadi: '#5E6A7E', harra: '#1E1024', end: '#141E46', salt: '#7FC6EE', end2: '#1A2250', pearl: '#58C4E8', end3: '#241C54', brass: '#4A3A78', end4: '#1C1A4A' };
   function art(key) {
     const a = (ART[key] || ART.desert)();
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" preserveAspectRatio="xMidYMax slice"><defs>${a.defs}</defs><rect width="400" height="225" fill="url(#sky)"/>${a.body}</svg>`;

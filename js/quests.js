@@ -18,6 +18,7 @@
     { id: 'weapons', icon: 'missile', n: 3, text: n => 'دمّر ' + n + ' مركبات بالألغام والصواريخ', have: c => c.s.weaponKills || 0 },
     { id: 'elites', icon: 'hammer', n: 3, from: 6, text: n => 'دمّر ' + n + ' من عقارب النخبة', have: c => c.s.eliteKills || 0 },
     { id: 'wardens', icon: 'warden', n: 3, from: 9, text: n => 'دمّر ' + n + ' من حاملي الترس', have: c => (c.s.kills || [])[5] || 0 },
+    { id: 'banks', icon: 'mirror', n: 3, from: 39, text: n => 'أصب ' + n + ' أهداف بقذائف ترتدّ عن المرايا', have: c => c.s.banks || 0 },
     { id: 'waves', icon: 'shield', n: 4, best: true, from: 3, text: n => 'اصمد ' + n + ' موجات في ساحة الصمود', have: c => c.waves || 0 },
     { id: 'daily', icon: 'dates', n: 1, from: 4, text: () => 'افز بتحدي اليوم', have: c => (c.won && c.mode === 'daily' ? 1 : 0) },
     { id: 'duel', icon: 'duel', n: 1, from: 3, text: () => 'افز بمبارزة ضد الآلة أو صديق', have: c => (c.duel && c.won ? 1 : 0) },

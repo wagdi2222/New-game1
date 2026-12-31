@@ -27,7 +27,7 @@
       let c = 1;
       for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
         const t = g.map[(y * 2 + j) * NC + x * 2 + i];
-        if (t === STONE || t === WATER) c = Infinity; else if (t === MUD) c = Math.max(c, g.well && Math.hypot(x * 8 - g.well.x, y * 8 - g.well.y) < 44 ? 40 : 5); else if (t === QUICK) c = Math.max(c, 4); else if (t === DUNE) c = Math.max(c, 1.7);
+        if (t === STONE || t === WATER || t >= 9) c = Infinity; else if (t === MUD) c = Math.max(c, g.well && Math.hypot(x * 8 - g.well.x, y * 8 - g.well.y) < 44 ? 40 : 5); else if (t === QUICK) c = Math.max(c, 4); else if (t === DUNE) c = Math.max(c, 1.7);
       }
       for (const s of solids) if (x * 8 < s.x + 16 && x * 8 + 16 > s.x && y * 8 < s.y + 16 && y * 8 + 16 > s.y) c = Infinity;
       cost[y * N + x] = c;
@@ -149,6 +149,13 @@
       if (r() < 0.2 + ai.skill * 0.6) { ai.dodge = 14; ai.dodgeA = Math.atan2(b.vy, b.vx) + (side > 0 ? -1 : 1) * Math.PI / 2; }
     }
     for (const s of g.shells) if ((s.pid == null || (g.duel && s.pid !== pl.pid)) && !s[seen] && Math.hypot(s.tx - me.x, s.ty - me.y) < 18) { s[seen] = 1; if (r() < ai.skill) { ai.dodge = 24; ai.dodgeA = Math.atan2(me.y - s.ty, me.x - s.tx); } }
+    // the giant's beam, once it holds still before firing
+    const giant = g.boss;
+    if (giant && giant.btype === 'titan' && giant.aimT > 0 && giant.aimT < 72 && ai.dodge <= 0) for (const a of g.beams(giant)) {
+      if (g.offLine(g.trace(giant.x + 16 + Math.cos(a) * 15, giant.y + 16 + Math.sin(a) * 15, a, 4, 420).pts, me.x, me.y) > 15) continue;
+      const q = Math.atan2(me.y - giant.y - 16, me.x - giant.x - 16);
+      ai.dodge = 18; ai.dodgeA = q + (Math.sin(q - a) > 0 ? 1 : -1) * Math.PI / 2;
+    }
     // never stand in the player's way
     const lead = !g.duel && leaderOf(g, me);
     if (lead && lead.blocked && ai.dodge <= 0 && far(mid(lead), me) < 21) { ai.dodge = 16; ai.dodgeA = Math.atan2(me.y - lead.y - 8, me.x - lead.x - 8) + (r() < 0.5 ? 1 : -1) * 0.9; }

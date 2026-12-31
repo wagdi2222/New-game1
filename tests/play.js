@@ -162,12 +162,47 @@ function check() {
     for (let i = 0; i < 300 && p.hp === was; i++) { e.special = 1e9; g.update(); if (e.aimT > 0) warned++; }
     if (p.hp === was || warned < 60) throw new Error('hit ' + (p.hp !== was) + ' after ' + warned + ' ticks of warning');
   });
+  // the City of Brass: shells and beams off the mirrors, the plates of the giant, and its own beam thrown back
+  const brass = rows => { const g = battle({ region: 'brass', mission: 'defend', time: 'day', level: 12, rows, well: true, params: { enemies: 5 } }, { gear: { armor: 3 } }); g.bots = []; g.queue = []; g.checkMission = () => {}; g.evNext = g.dropNext = g.stormNext = -1; g.barrels = []; for (let i = 0; i < 80; i++) g.update(); return g; };
+  const open = (...at) => { const m = Array.from({ length: 13 }, () => Array(13).fill('.')); for (const [x, y, c] of at) m[y][x] = c; return m.map(r => r.join('')); };
+  const shell = (g, x, y, vx, vy) => { const n = Math.hypot(vx, vy), b = { id: 9999, x, y, vx: vx / n, vy: vy / n, dir: Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 1 : 3) : vy > 0 ? 2 : 0, speed: 2.5, dmg: 1, power: false, owner: g.players[0].tank, team: 'p', dead: false, age: 0 }; g.bullets.push(b); return b; };
+  attempt('mirrors', () => {
+    for (const [c, from, want] of [['m', [1, 0], [0, 1]], ['m', [0, -1], [-1, 0]], ['n', [1, 0], [0, -1]], ['n', [0, 1], [-1, 0]], ['m', [3, 1], [1, 3]], ['n', [-2, 1], [-1, 2]]]) {
+      const g = brass(open([6, 5, c])), b = shell(g, 104 - from[0] * 14, 88 - from[1] * 14, from[0], from[1]), n = Math.hypot(...from);
+      for (let i = 0; i < 24 && !b.turns; i++) g.update();
+      if (b.turns !== 1 || Math.abs(b.vx - want[0] / n) + Math.abs(b.vy - want[1] / n) > 1e-6 || b.dmg !== 2) throw new Error(c + ' from ' + from + ' went ' + [b.vx, b.vy, b.turns, b.dmg]);
+      for (let i = 0; i < 6; i++) g.update();
+      if (b.turns !== 1) throw new Error(c + ' turned it ' + b.turns + ' times');
+    }
+    const g = brass(open([6, 5, 'm'])), t = g.players[0].tank;
+    if (!g.tankBlocked(t, 96, 72) || g.tankBlocked(t, 96, 60)) throw new Error('cars and mirrors');
+  });
+  attempt('the giant', () => {
+    let kept = 0, through = 0;
+    for (let k = 0; k < 48; k++) {
+      const g = brass(open()), e = put(g, -1, 88, 70, { btype: 'titan', phase: 1, dummy: true }), a = k / 48 * Math.PI * 2;
+      e.size = 32; e.hp = e.max = 50; g.boss = e;
+      shell(g, 104 + Math.cos(a) * 40, 86 + Math.sin(a) * 40, -Math.cos(a), -Math.sin(a));
+      for (let i = 0; i < 16; i++) g.update();
+      if (e.hp === 50) kept++; else through++;
+    }
+    if (kept < 12 || through < 12) throw new Error(kept + ' stopped, ' + through + ' through');
+    // a guardian on the mirror's own slant draws the beam straight back
+    const g = brass(open([9, 9, 'm'])), e = put(g, -1, 168, 40, { btype: 'titan', phase: 1 });
+    e.size = 32; e.hp = e.max = 50; e.beamCd = 1e9; g.boss = e; e.a = e.aimA = Math.atan2(152 - 56, 152 - 184);
+    const mirror = [152, 152], line = g.trace(184 + Math.cos(e.a) * 15, 56 + Math.sin(e.a) * 15, e.a, 4, 420);
+    if (!line.n) throw new Error('the beam missed the mirror at ' + mirror);
+    const h = brass(open([8, 5, 'n'])), q = put(h, -1, 40, 0, { btype: 'titan', phase: 1 });
+    q.size = 32; q.hp = q.max = 50; h.boss = q; q.x = 136 - 72 - 16; q.y = 88 - 72 - 16; q.a = q.aimA = Math.PI / 4; q.aimT = 48; q.burnt = []; h.nearestGuardian = () => null;
+    for (let i = 0; i < 12; i++) h.update();
+    if (!(q.hp < 50)) throw new Error('its own beam never came back');
+  });
   attempt('daily tasks', () => {
     const Q = TB.quests;
     for (let d = 0; d < 200; d++) for (const u of [1, 3, 9, 40]) { const l = Q.pick('day ' + d, u); if (l.length !== 3 || new Set(l).size !== 3) throw new Error('day ' + d + ' at stage ' + u + ' has ' + l); }
     for (let d = 0; d < 60; d++) {
       const save = { unlocked: 40, dirhams: 0, falcons: 1, stats: {} };
-      const s = { kills: [30, 0, 0, 0, 0, 5, 0, 0], maxCombo: 5, furies: 3, crates: 2, barrels: 5, weaponKills: 4, eliteKills: 4, deaths: 0 };
+      const s = { kills: [30, 0, 0, 0, 0, 5, 0, 0], maxCombo: 5, furies: 3, crates: 2, barrels: 5, weaponKills: 4, eliteKills: 4, banks: 4, deaths: 0 };
       for (let k = 0; k < 2; k++) for (const veh of ['guard', 'gazelle', 'mountain', 'archer']) for (const duel of [false, true]) Q.count(save, 'day ' + d, { s, won: true, mode: 'daily', waves: 5, together: true, veh, duel });
       if (save.dirhams !== 3 * Q.REWARD + Q.BONUS || save.falcons !== 2) throw new Error('day ' + d + ' paid ' + save.dirhams);
     }

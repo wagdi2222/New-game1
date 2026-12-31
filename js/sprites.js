@@ -18,6 +18,7 @@
     sea: [null, '#16323C', '#2F5C68', '#4F8794', '#B9E2E6', '#E0442E'],
     wood: [null, '#2A1E14', '#6E4322', '#9C6431', '#C9C2B4', '#D2412E'],
     vip: [null, '#4A4038', '#D9D2C2', '#F6F2E8', '#FFFFFF', '#1F8A55'],
+    brass: [null, '#3A2508', '#96681A', '#D2A038', '#FFE9A0', '#FF6A2A'],
     gold: [null, '#4A3208', '#A87A14', '#E0B23A', '#FFF2B8', '#D2412E'],
   };
 
@@ -204,6 +205,16 @@
       quick: C('#CDAF78'), quickDark: C('#A3875A'),
       shallow: [C('#F2FFFF'), C('#8FE6E6'), C('#63D6DA'), C('#46C6D0')],
     },
+    // the City of Brass: rosy paving, walls of copper gone green, blocks of polished brass, basins of quicksilver
+    brass: {
+      g: ['#C9A684', '#C09C7A', '#D3B28F', '#B7926F'].map(C), speck: C('#D9A63A'), joint: C('#A17F60'), paving: true,
+      road: [C('#B89470'), C('#AE8A67')], rut: C('#957352'),
+      mud: C('#4C9A86'), mudHi: C('#83D0B8'), mudLo: C('#397A6A'), mudJoint: C('#1F4B43'), mudSpeck: C('#C9964A'),
+      stone: C('#C8962E'), stoneHi: C('#F5D67A'), stoneLo: C('#94691A'), stoneJoint: C('#553A0C'),
+      water: C('#93A7BA'), waterHi: C('#FFFFFF'), waterMid: C('#C6D5E2'), shallow: [C('#FFFFFF'), C('#D7E2EC'), C('#B7C7D6'), C('#A3B5C6')],
+      dune: C('#E2C49C'), duneLight: C('#EED6B4'), duneLine: C('#C19F74'),
+      quick: C('#B08A64'), quickDark: C('#866645'),
+    },
   };
 
   // 16px palm crown seen from above; dates hang near the trunk
@@ -296,10 +307,28 @@
     return off === 1 ? (wave ? K[1] : K[2]) : K[off];
   }
 
-  // type codes match the engine: 1 mud, 2 stone, 3 water, 4 palm, 5 dune, 6 quicksand, 7 salt crust, 8 wooden bridge
+  // A copper mirror from above: an eight-sided plinth of green copper, two brass posts, and the polished sheet
+  // standing between them on the slant (type 9 leans like \, 10 like /), with a glint running along it
+  const GLASS = { rim: C('#1F4B43'), top: C('#5FAE99'), lit: C('#93DCC6'), low: C('#3F8473'), post: C('#F2C24E'), postLo: C('#8A6118'), sheet: C('#FFD98A'), hot: C('#FFFFFF'), back: C('#B8772A'), line: C('#4A2F0A') };
+  function glassPixel(type, x, y, frame, R) {
+    const lx = x & 15, ly = y & 15, cut = Math.min(lx, 15 - lx) + Math.min(ly, 15 - ly);
+    if (cut < 3) return groundPixel(x, y, R, 0);
+    const off = type === 9 ? ly - lx : lx + ly - 15, along = lx;
+    if ((along <= 3 || along >= 12) && Math.abs(off) <= 3) return Math.abs(off) === 3 || along === 0 || along === 15 ? GLASS.line : off < 0 ? GLASS.post : GLASS.postLo;
+    if (Math.abs(off) <= 2) {
+      if (off === 2 || off === -2) return off < 0 ? GLASS.line : GLASS.back;
+      return (along + frame * 2) % 9 < 2 ? GLASS.hot : off === 1 ? GLASS.back : GLASS.sheet;
+    }
+    if (cut === 3 || lx === 0 || ly === 0 || lx === 15 || ly === 15) return GLASS.rim;
+    if (cut === 4 || lx === 1 || ly === 1) return lx + ly < 15 ? GLASS.lit : GLASS.low;
+    return lx === 14 || ly === 14 ? GLASS.low : GLASS.top;
+  }
+
+  // type codes match the engine: 1 mud, 2 stone, 3 water, 4 palm, 5 dune, 6 quicksand, 7 salt crust, 8 wooden bridge, 9 and 10 mirrors
   function terrainPixel(type, x, y, frame, region, road) {
     const R = REGIONS[region] || REGIONS.desert;
     if (type === 7) return crustPixel(x, y, R);
+    if (type >= 9) return glassPixel(type, x, y, frame, R);
     if (type === 8 || (!type && road >= 4)) return plankPixel(x, y, road);
     if (type === 1) {
       const row = y >> 2, off = row & 1 ? 4 : 0, lx = (x + off) & 7, ly = y & 3;
@@ -338,7 +367,7 @@
 
   // ---------- vehicles (16px, or 32px for the boss), all facing up ----------
   function vehicleGrid(design, frame) {
-    const n = ['boss', 'king', 'catapult', 'ship', 'chief', 'driller', 'sultan', 'train', 'traincar', 'sub'].includes(design) ? 32 : 16, g = blank(n, n);
+    const n = ['boss', 'king', 'catapult', 'ship', 'chief', 'driller', 'sultan', 'train', 'traincar', 'sub', 'titan'].includes(design) ? 32 : 16, g = blank(n, n);
     const px = (x, y, c) => { if (x >= 0 && y >= 0 && x < n && y < n) g[y][x] = c; };
     const rect = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) px(i, j, c); };
     const tread = (x0, w, y0, y1, outerLeft) => {
@@ -682,6 +711,24 @@
         rect(12, 18, 8, 2, 5);
         rect(15, 13, 2, 3, '#1C1712'); px(15, 13, '#9CE8FF'); px(16, 13, '#9CE8FF');
         for (let i = 0; i < 4; i++) { px(12 + i + (frame ? 4 : 0), 31, 4); px(19 - i - (frame ? 4 : 0), 30, 1); }
+        break;
+      }
+      // The brass giant from above, facing up: great shoulders and fists, a domed head with one burning eye,
+      // green copper seams, and the glowing grate of its furnace at the back
+      case 'titan': {
+        const ball = (cx, cy, r, core) => { for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy); if (d <= r) px(x, y, d > r - 1.1 ? 1 : x + y < cx + cy - r * 0.7 ? 4 : x + y > cx + cy + r * 0.7 ? 2 : core || 3); } };
+        const T = '#4C9A86', step = frame ? 1 : -1;
+        for (const [fx, q] of [[9, step], [19, -step]]) { rect(fx, 21 + q, 5, 9, 1); rect(fx + 1, 22 + q, 3, 7, 2); }
+        for (const [cx, q] of [[5, step], [27, -step]]) { rect(cx - 2, 7 + q, 4, 9, 1); rect(cx - 1, 7 + q, 2, 9, 2); ball(cx, 6 + q, 4.3); for (const k of [-2, 0, 2]) px(cx + k - (cx > 16 ? 1 : 0), 3 + q, 1); }
+        ball(16, 18, 10.6);
+        for (let x = 8; x <= 23; x++) px(x, 20, T);
+        for (let y = 12; y <= 27; y++) { px(9, y, y & 1 ? T : 1); px(22, y, y & 1 ? T : 1); }
+        ball(5.5, 15.5, 4.8); ball(26.5, 15.5, 4.8);
+        px(5, 15, T); px(6, 15, T); px(25, 15, T); px(26, 15, T);
+        for (let y = 22; y <= 26; y++) for (let x = 12; x <= 19; x++) px(x, y, y === 22 || y === 26 || x === 12 || x === 19 ? 1 : (x + frame) & 1 ? 5 : '#FFC14A');
+        ball(16, 12, 6);
+        rect(12, 8, 8, 3, 1); rect(13, 8, 6, 2, 5); rect(15, 8, 2, 2, '#FFF3B0');
+        for (let y = 11; y <= 17; y++) { px(15, y, T); px(16, y, 1); }
         break;
       }
       // An armoured flatcar on two bogies, couplings at both ends, with a gun turret in the middle
