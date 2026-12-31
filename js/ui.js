@@ -24,6 +24,9 @@
   // A save from any version, or one brought from another phone, filled out with everything it lacks
   function fillSave(s) {
     s = Object.assign({ unlocked: 1, stars: {}, best: {}, dirhams: 0, falcons: 1, medals: {}, dailyBest: {}, xp: 0, gift: {}, skins: [], skin: '' }, s);
+    for (const k of ['stars', 'best', 'medals', 'dailyBest', 'gift']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
+    for (const k of ['dirhams', 'falcons', 'xp']) s[k] = Math.max(0, Math.floor(+s[k]) || 0);
+    s.unlocked = Math.max(1, Math.floor(+s.unlocked) || 1);
     if (!Array.isArray(s.skins)) s.skins = [];
     if (s.skin && !s.skins.includes(s.skin)) s.skin = '';
     s.upg = Object.assign({ armor: 0, cannon: 0, engine: 0 }, s.upg);
@@ -84,6 +87,8 @@
   }
   const save = fillSave(store.get('save', {}));
   const persist = () => store.set('save', save);
+  // ask the browser not to clear the player's progress when the phone runs short of space
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   // What this player brings into a battle: upgrade levels, chosen skills and the souq's kit of extra weapons
   const myGear = () => Object.assign({}, save.upg, {
     perks: { armor: save.perks.armor, cannon: save.perks.cannon, engine: save.perks.engine },
@@ -107,7 +112,7 @@
     b.onclick = e => { e.stopPropagation(); playScene(key); };
     return b;
   }
-  if ((store.get('save', {}).v || 0) < 5) persist();
+  if (((store.get('save', null) || {}).v || 0) < 5) persist();
   // The nightmare opens once the first two parts are finished
   const nightmareOpen = () => save.unlocked >= L.chapter3[0];
   if (settings.difficulty === 'nightmare' && !nightmareOpen()) settings.difficulty = 'normal';
@@ -482,7 +487,7 @@
     return thumbCache[key];
   }
   // A red moon on a stage won in the nightmare
-  const moon = (b, n) => { if (save.dark[n]) b.append(img(V('nightmare'), 'moon')); };
+  const moon = (b, n) => { if (save.dark[n]) b.firstChild.append(img(V('nightmare'), 'moon')); };
   function chapterCard(list, cls, title, endKey, sealText) {
     const first = L.get(list[0]), info = L.REGIONS[first.region], sealed = save.unlocked < list[0];
     const card = el('div', 'region ' + cls + (sealed ? ' sealed' : ''));
@@ -531,7 +536,7 @@
     card.append(head, bar, nodes);
     return card;
   }
-  const pieceMark = (b, n) => { if (save.pieces.includes(n)) b.append(img(V('treasure'), 'piece')); };
+  const pieceMark = (b, n) => { if (save.pieces.includes(n)) b.firstChild.append(img(V('treasure'), 'piece')); };
   $('j-pieces').onclick = () => { const c = $('treasure-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   function buildJourney() {
     $('j-pieces-n').textContent = fmt(save.pieces.length);
@@ -663,7 +668,7 @@
     const kept = !NET.active && keptBattle();
     $('br-kept').hidden = !kept;
     if (kept) $('br-kept').textContent = 'لديك معركة لم تكتمل (' + battleName(kept) + ')، وبدء معركة جديدة يلغيها.';
-    if (NET.active) $('br-goal').textContent = goalText(stage) + ' · ' + fmt(NET.players.length) + ' لاعبين';
+    if (NET.active) $('br-goal').textContent = goalText(stage) + '، ' + fmt(NET.players.length) + ' لاعبين';
     $('briefing').hidden = false;
   }
   function renderPlayers() { for (const b of $('br-players').children) b.setAttribute('aria-pressed', String(b.dataset.v === (playersWanted === 2 ? '2' : settings.mate ? 'mate' : '1'))); renderVehicles(); }
@@ -795,7 +800,7 @@
     Object.assign(save, fresh);
     persist();
     refreshMenu();
-    gtoast(myTankIcon(), 'انتقل تقدّمك!', fmt(totalStars()) + ' نجمة و' + fmt(save.dirhams) + ' درهم · ' + myRank().name);
+    gtoast(myTankIcon(), 'انتقل تقدّمك!', fmt(totalStars()) + ' نجمة و' + fmt(save.dirhams) + ' درهم، ' + myRank().name);
     TB.audio.play('medal');
     return true;
   });
@@ -828,7 +833,7 @@
     for (const [type, name, text] of TERRAIN) $('help-terrain').append(item(V('terrain:' + type), name, text));
     const C = TB.consts;
     const FOE_HELP = ['سريع لكنه ضعيف', 'يطلق رشقتين متتاليتين', 'تقذف من فوق الجدران؛ ابتعد عن الدائرة الحمراء', 'يزرع ألغاماً خلفه؛ دمّرها بقذيفة', 'مدرّع ثقيل يحتاج ٤ إصابات'];
-    C.ENEMY.forEach((e, k) => $('help-foes').append(item(V('vehicle:' + e.design + ':enemy'), e.name, FOE_HELP[k] + ' · ' + fmt(e.score) + ' نقطة')));
+    C.ENEMY.forEach((e, k) => $('help-foes').append(item(V('vehicle:' + e.design + ':enemy'), e.name, FOE_HELP[k] + ' (' + fmt(e.score) + ' نقطة)')));
     const BOSS_HELP = {
       king: 'زعيم الصحراء: يرتجف ثم يندفع نحو من يقف في خطّه ويحطّم الطين، ويطلق من كلّابتيه',
       fort: 'زعيم الواحات: ثلاثة مدافع وقذائف من فوق الجدران',
@@ -890,7 +895,7 @@
       for (let i = 0; i < w.max; i++) pips.append(el('i', i < level ? 'on' : ''));
       const done = level >= w.max, price = done ? 0 : cut(w.price(level));
       const btn = el('button', 'btn' + (done || save.dirhams < price ? ' ghost' : ''));
-      btn.textContent = done ? (w.id === 'falcon' ? 'معك ثلاثة صقور' : w.id === 'kit' ? 'الحقيبة معك' : 'اكتملت الدرجات') : 'اشترِ · ' + fmt(price) + ' درهم';
+      btn.textContent = done ? (w.id === 'falcon' ? 'معك ثلاثة صقور' : w.id === 'kit' ? 'الحقيبة معك' : 'اكتملت الدرجات') : 'اشترِ بـ ' + fmt(price) + ' درهم';
       btn.disabled = done || save.dirhams < price;
       btn.onclick = () => {
         if (save.dirhams < price) return;
@@ -927,7 +932,7 @@
         if (!open) { btn.textContent = 'يحتاج درجة من ' + LINE_NAME[line]; btn.disabled = true; btn.className = 'btn ghost'; }
         else if (chosen) btn.textContent = 'مفعّلة · إلغاء';
         else if (owned) btn.textContent = 'فعّلها';
-        else { btn.textContent = 'تعلّمها · ' + fmt(cut(pk.price)) + ' درهم'; btn.disabled = save.dirhams < cut(pk.price); if (btn.disabled) btn.className = 'btn ghost'; }
+        else { btn.textContent = 'تعلّمها بـ ' + fmt(cut(pk.price)) + ' درهم'; btn.disabled = save.dirhams < cut(pk.price); if (btn.disabled) btn.className = 'btn ghost'; }
         btn.onclick = () => {
           TB.audio.init();
           if (!owned) {
@@ -1112,7 +1117,7 @@
     const b = store.get('battle', null);
     return b && b.data && b.data.v === TB.resume.FORMAT ? b : null;
   }
-  const battleName = b => (b.mode === 'rush' ? 'تحدي الزعماء · الزعيم ' + fmt((b.rush ? b.rush.i : 0) + 1) : b.mode === 'secret' ? 'المرحلة السرّية: ' + b.stage : b.mode === 'arena' ? 'ساحة الصمود' + (b.wave ? ' · الموجة ' + fmt(b.wave) : '') : b.mode === 'daily' ? 'تحدي اليوم' : b.mode === 'custom' ? 'خريطتي' : b.mode === 'endless' ? 'الساحة ' + fmt(b.n - L.count) : 'المرحلة ' + fmt(b.n) + ': ' + b.stage);
+  const battleName = b => (b.mode === 'rush' ? 'تحدي الزعماء، الزعيم ' + fmt((b.rush ? b.rush.i : 0) + 1) : b.mode === 'secret' ? 'المرحلة السرّية: ' + b.stage : b.mode === 'arena' ? 'ساحة الصمود' + (b.wave ? '، الموجة ' + fmt(b.wave) : '') : b.mode === 'daily' ? 'تحدي اليوم' : b.mode === 'custom' ? 'خريطتي' : b.mode === 'endless' ? 'الساحة ' + fmt(b.n - L.count) : 'المرحلة ' + fmt(b.n) + ': ' + b.stage);
   function resumeBattle() {
     const b = keptBattle();
     if (!b) { refreshMenu(); return; }
@@ -1219,7 +1224,7 @@
       keepBattle();
       TB.audio.play('pause');
       if (!guest()) { TB.audio.engine('off'); TB.audio.stopMusic(); musicKey = ''; }
-      $('pause-info').textContent = guest() ? 'المعركة مستمرة عند أصدقائك' : game.stage.name + ' · النقاط ' + fmt(game.score);
+      $('pause-info').textContent = guest() ? 'المعركة مستمرة عند أصدقائك' : game.stage.name + '، النقاط ' + fmt(game.score);
     } else {
       calibrate();
       if (!guest()) musicFor('play');
@@ -1345,7 +1350,7 @@
       const won = r.winner && (r.winner.pid === x.pid || (r.winner.team != null && (x.pid & 1) === r.winner.team));
       const row = el('div', 'rk' + (won ? ' win' : ''));
       row.append(el('b', null, fmt(i + 1)), img(vehIcon(game.players[x.pid] && game.players[x.pid].veh, game.paletteOf(x.pid))), el('span', null, x.pid === myPid ? 'أنت' : nameOf(x.pid)),
-        el('small', null, (r.duel === 'hill' ? 'البئر ' + fmt(x.hold || 0) + ' ث · ' : '') + '⚔ ' + fmt(x.kills) + (r.duel === 'flag' ? ' · رايات ' + fmt(x.caps) : '')));
+        el('small', null, (r.duel === 'hill' ? 'البئر ' + fmt(x.hold || 0) + ' ث، ' : '') + '⚔ ' + fmt(x.kills) + (r.duel === 'flag' ? '، رايات ' + fmt(x.caps) : '')));
       box.append(row);
     });
     box.hidden = false;
@@ -1521,7 +1526,7 @@
       const record = !guest() && r.waves > (save.arenaBest || 0) && r.waves > 0;
       if (!guest()) { save.arenaBest = Math.max(save.arenaBest || 0, r.waves); persist(); }
       $('o-reason').textContent = (r.waves ? (NET.active || r.players > 1 ? 'صمدتم ' : 'صمدت ') + fmt(r.waves) + ' ' + (r.waves > 2 && r.waves < 11 ? 'موجات' : 'موجة') : 'سقطت الواحة في الموجة الأولى') +
-        (record ? ' · رقم قياسي جديد!' : save.arenaBest ? ' · أطول صمود: ' + fmt(save.arenaBest) : '');
+        (record ? ' · رقم قياسي جديد!' : save.arenaBest ? '، أطول صمود: ' + fmt(save.arenaBest) : '');
     }
     const earned = $('o-earned');
     earned.textContent = '';
@@ -1645,7 +1650,7 @@
       document.querySelector('#result .result-stars').hidden = true;
       $('r-rank').hidden = true;
       $('r-title').textContent = 'هزمت الزعماء التسعة!';
-      $('r-why').textContent = DIFF_NAME[q.diff] + ' · ' + (record ? 'أفضل زمن لك!' : 'أفضل زمن: ' + clock(old));
+      $('r-why').textContent = DIFF_NAME[q.diff] + '، ' + (record ? 'أفضل زمن لك!' : 'أفضل زمن: ' + clock(old));
       $('r-score').textContent = clock(q.time);
       const earned = $('r-earned'), coins = el('span', 'pill'); earned.textContent = '';
       coins.append(el('i', 'coin'), document.createTextNode('+' + fmt(q.coins) + ' درهم')); earned.append(coins);
@@ -1686,7 +1691,7 @@
   function showRush() {
     const q = run.rush, st = L.rushStage(q.i), names2 = TB.consts.BOSSES;
     $('ru-title').textContent = 'سقط ' + names2[bossOf(L.rushStage(q.i - 1))].name + '!';
-    $('ru-info').textContent = 'هزمت ' + fmt(q.i) + ' من ' + fmt(L.rush.length) + ' · الزمن ' + clock(q.time);
+    $('ru-info').textContent = 'هزمت ' + fmt(q.i) + ' من ' + fmt(L.rush.length) + '، الزمن ' + clock(q.time);
     const row = $('ru-row');
     row.textContent = '';
     L.rush.forEach((n, i) => { const d = el('div', 'rb' + (i < q.i ? ' done' : i === q.i ? ' next' : '')); d.append(img(ICON.bosses[bossOf(L.get(n))] || ICON.boss)); row.append(d); });
@@ -1714,7 +1719,7 @@
   function rushLost() {
     const q = run.rush, far = save.rush.far[q.diff] || 0;
     $('o-title').textContent = 'انتهى تحدي الزعماء';
-    $('o-reason').textContent = q.i ? 'هزمت ' + fmt(q.i) + ' من ' + fmt(L.rush.length) + ' · أبعد ما وصلت: ' + fmt(far) : 'غلبك الزعيم الأول هذه المرة';
+    $('o-reason').textContent = q.i ? 'هزمت ' + fmt(q.i) + ' من ' + fmt(L.rush.length) + '، أبعد ما وصلت: ' + fmt(far) : 'غلبك الزعيم الأول هذه المرة';
   }
 
   // ---------- the treasure map ----------
@@ -1756,7 +1761,7 @@
       head.append(img(PLACE_ICON[p.id]), t);
       const pipsBox = el('div', 'pips');
       for (let i = 0; i < VL.MAX; i++) pipsBox.append(el('i', i < l ? 'on' : ''));
-      const btn = el('button', 'btn' + (done || save.dirhams < price ? ' ghost' : ''), done ? 'اكتمل البناء' : (l ? 'وسّعه · ' : 'ابنِه · ') + fmt(price) + ' درهم');
+      const btn = el('button', 'btn' + (done || save.dirhams < price ? ' ghost' : ''), done ? 'اكتمل البناء' : (l ? 'وسّعه بـ ' : 'ابنِه بـ ') + fmt(price) + ' درهم');
       btn.disabled = done || save.dirhams < price;
       btn.onclick = () => {
         if (!VL.buy(save, p.id, L.dayKey())) return;
@@ -2023,7 +2028,7 @@
       if (!chip) return;
       set('p' + i, [pl.lives, t ? t.hp : 0, max, pl.level, names && names[i], pl.kills, Math.floor((pl.hold || 0) / 60)].join(), () => {
         chip.lives.textContent = game.duel === 'flag' || game.duel === 'hill' ? '∞' : fmt(Math.max(0, pl.lives));
-        chip.kills.textContent = game.duel === 'hill' ? '⌂ ' + fmt(Math.floor((pl.hold || 0) / 60)) + ' · ⚔ ' + fmt(pl.kills || 0) : '⚔ ' + fmt(pl.kills || 0);
+        chip.kills.textContent = game.duel === 'hill' ? '⌂ ' + fmt(Math.floor((pl.hold || 0) / 60)) + '  ⚔ ' + fmt(pl.kills || 0) : '⚔ ' + fmt(pl.kills || 0);
         pips(chip.hp, t ? Math.max(0, t.hp) : 0, max);
         [...chip.lvl.children].forEach((s, j) => s.classList.toggle('on', j < pl.level));
         chip.c.classList.toggle('gone', pl.lives <= 0 && !t);
@@ -2736,6 +2741,15 @@
     if (screen === 'menu') menuSand(dt);
     if ((screen === 'menu' || screen === 'oasis') && now - oasisAt > 90) { oasisAt = now; TB.village.draw($(screen === 'menu' ? 'm-oasis' : 'o-scene'), save.village, now); }
     if (screen !== 'play') return;
+    try { playFrame(now, dt); faults = Math.max(0, faults - 0.2); } catch (e) {
+      // one bad moment is skipped; if the battle can't go on, leave it instead of standing still for ever
+      if (!faults) console.error(e);
+      acc = 0;
+      if (++faults > 60) { faults = 0; if (NET.active) NET.leave(true); dropBattle(); goMenu(); gtoast(ICON.lantern, 'توقّفت المعركة', 'حدث خطأ غير متوقع، وتقدّمك محفوظ'); }
+    }
+  }
+  let faults = 0;
+  function playFrame(now, dt) {
     if (!paused && game.state === 'play') watchPace(dt); else resetPace();
     if (game.remote) {
       // A guest only draws what the host sends, and sends back its stick and fire button

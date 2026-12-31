@@ -539,7 +539,7 @@
     get(n) {
       if (n <= CAMPAIGN.length) return stageFrom(CAMPAIGN[n - 1], n, n - 1);
       const i = n - CAMPAIGN.length - 1, region = ROTATION[i % ROTATION.length], mission = MISSION_CYCLE[i % MISSION_CYCLE.length];
-      return generated(n, n * 7919 + 13, region, mission, Math.min(30, n - 1), REGIONS[region].name + ' · ' + (n - CAMPAIGN.length));
+      return generated(n, n * 7919 + 13, region, mission, Math.min(30, n - 1), REGIONS[region].name + ' ' + (n - CAMPAIGN.length));
     },
     // The secret stages (k from 0) and how many map pieces each needs
     secrets: SECRETS.map(d => ({ need: d.need, reward: d.reward, name: d.name })),

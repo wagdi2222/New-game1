@@ -3974,7 +3974,7 @@
     // ---------- what the HUD shows ----------
     objective() {
       if (this.remote) return this.remoteObjective || { icon: 'foe', value: 0 };
-      if (this.duel) return { icon: this.duel, value: Math.ceil(this.timer / 60), time: true, label: this.duel === 'hill' ? 'الوقت · الفوز بدقيقة' : 'الوقت', caps: this.caps && this.caps.slice() };
+      if (this.duel) return { icon: this.duel, value: Math.ceil(this.timer / 60), time: true, label: this.duel === 'hill' ? 'الوقت (الفوز بدقيقة)' : 'الوقت', caps: this.caps && this.caps.slice() };
       const st = this.stats;
       switch (this.mission) {
         case 'defend': return { icon: 'foe', value: this.queue.length + this.tanks.filter(t => t.team === 'e').length + this.spawns.filter(s => s.team === 'e').length, label: 'الأعداء' };
@@ -3987,7 +3987,7 @@
         case 'arena': {
           const a = this.arena, left = this.queue.length + this.tanks.filter(t => t.team === 'e').length + this.spawns.filter(s => s.team === 'e').length;
           if (a.phase === 'build') return { icon: 'coin', value: this.coins, label: 'دراهم للبناء', wave: a.wave };
-          return { icon: 'foe', value: a.phase === 'fight' ? left : a.wave, label: a.phase === 'cards' ? 'اختاروا بطاقة · الموجة' : a.phase === 'rest' ? 'استعدّوا · الموجة' : 'الموجة ' + arabic(a.wave) + ' · الأعداء', wave: a.wave };
+          return { icon: 'foe', value: a.phase === 'fight' ? left : a.wave, label: a.phase === 'cards' ? 'اختاروا بطاقة، الموجة' : a.phase === 'rest' ? 'استعدّوا، الموجة' : 'الموجة ' + arabic(a.wave) + '، الأعداء', wave: a.wave };
         }
         case 'vip': return { icon: 'vip', value: this.vip ? Math.max(0, this.vip.hp) : 0, max: this.vip ? this.vip.max : 6, label: 'عربة سالم' };
         case 'intercept': return { icon: 'loot', value: st.wagonsStopped, max: this.need, label: 'العربات' };

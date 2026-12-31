@@ -143,7 +143,7 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 .row>.btn{flex:1}
 .back{border:1px solid var(--line);background:var(--indigo-2);border-radius:12px;padding:8px 14px;font-weight:700}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;width:min(880px,100%);margin-bottom:12px}
-.top h2{margin:0;font-size:1.35rem;font-weight:900;color:var(--gold)}
+.top h2{margin:0;white-space:nowrap;font-size:1.35rem;font-weight:900;color:var(--gold)}
 .purse{display:flex;gap:8px;flex-wrap:wrap}
 .pill{display:inline-flex;align-items:center;gap:6px;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:99px;padding:4px 12px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pill img{width:18px;height:18px}
@@ -220,7 +220,7 @@ img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 .region.chapter3 .chap{font-size:.72rem;letter-spacing:.02em;padding:1px 10px;margin-bottom:3px}
 .region.chapter3 .seal{font-size:.74rem;color:var(--sand);background:rgba(10,16,30,.6);padding:3px 10px}
 /* a stage won in the nightmare */
-.node .moon{position:absolute;top:-4px;inset-inline-end:2px;width:24px;height:24px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.node .disc .moon{position:absolute;top:-7px;inset-inline-end:-7px;width:24px;height:24px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
 .set-note{margin:-4px 0 2px;font-size:.78rem;line-height:1.6;color:var(--muted)}
 .set-note:empty,.set-note[hidden]{display:none}
 .btn.keep{background:linear-gradient(180deg,#1F7A45,#0F4A28);border-color:#5BD17A;color:#EFFFF3}
@@ -526,6 +526,7 @@ kbd{direction:ltr;display:inline-block;background:rgba(0,0,0,.3);border:1px soli
 .oasis-scene canvas{max-height:46vh;object-fit:cover;border-radius:16px;border:1px solid rgba(242,177,52,.4)}
 .ware p.then{color:#BFE6A8}
 img.mini{width:18px;height:18px}
+@media (max-width:480px){#journey .top{flex-wrap:wrap;row-gap:8px}#journey .top .purse{order:3;width:100%;justify-content:center}}
 button.pill{color:inherit;font:inherit;cursor:pointer}
 .region.treasure{border-color:var(--gold)}
 .region.treasure header{flex-wrap:nowrap}
@@ -536,7 +537,7 @@ button.pill{color:inherit;font:inherit;cursor:pointer}
 .nodes.three{grid-template-columns:repeat(3,1fr)}
 .nodes.three::before{right:17%;left:17%}
 .node .need{color:var(--sand);font-size:.74rem}
-.node .piece{position:absolute;top:-4px;inset-inline-start:2px;width:24px;height:24px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.node .disc .piece{position:absolute;top:-7px;inset-inline-start:-7px;width:24px;height:24px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
 .chip.order{border-color:#6FB3F2;color:inherit;font:inherit;font-weight:800;min-height:38px;cursor:pointer;touch-action:none}
 .chip.order:active{background:#24406E}
 .rushrow{display:flex;justify-content:center;gap:4px;flex-wrap:wrap}
